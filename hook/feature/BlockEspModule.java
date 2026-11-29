@@ -247,7 +247,7 @@ extends Module {
         class_1923 here = this.mc.field_1724.method_31476();
         List<Long> order = new ArrayList<Long>(this.queued);
         order.sort(Comparator.comparingInt(k -> Math.max(Math.abs(class_1923.method_8325((long)k) - here.field_9181), Math.abs(class_1923.method_8332((long)k) - here.field_9180))));
-        long end = System.nanoTime() + 4_000_000L;
+        long end = hook.utils.Perf.deadline(4.0);
         int done = 0;
         for (Long key : order) {
             if (done > 0 && System.nanoTime() > end) break;
@@ -305,6 +305,10 @@ extends Module {
         return n;
     }
 
+    private List<Long> sortedKeys;
+    private long sortedFingerprint;
+    private class_1923 sortedHere;
+
     private void pruneUnloaded() {
         this.results.keySet().removeIf(key -> !this.mc.field_1687.method_8393(class_1923.method_8325((long)key), class_1923.method_8332((long)key)));
     }
@@ -326,16 +330,28 @@ extends Module {
         int index = 0;
         // closest chunks first, so the block limit never hides the ores right next to you
         class_1923 here = this.mc.field_1724 != null ? this.mc.field_1724.method_31476() : new class_1923(0, 0);
-        List<Long> keys = new ArrayList<Long>(this.results.keySet());
-        keys.sort(Comparator.comparingInt(k -> Math.max(Math.abs(class_1923.method_8325((long)k) - here.field_9181), Math.abs(class_1923.method_8332((long)k) - here.field_9180))));
-        block0: for (Long chunkKey : keys) {
+        // the order only changes when you enter another chunk or chunks are added/removed: sort then, not every frame
+        long fingerprint = this.results.size();
+        for (Long k : this.results.keySet()) fingerprint += k * 0x9E3779B97F4A7C15L;
+        if (this.sortedKeys == null || fingerprint != this.sortedFingerprint || !here.equals(this.sortedHere)) {
+            List<Long> keys = new ArrayList<Long>(this.results.keySet());
+            keys.sort(Comparator.comparingInt(k -> Math.max(Math.abs(class_1923.method_8325((long)k) - here.field_9181), Math.abs(class_1923.method_8332((long)k) - here.field_9180))));
+            this.sortedKeys = keys;
+            this.sortedFingerprint = fingerprint;
+            this.sortedHere = here;
+        }
+        // merged shapes draw the whole vein (faces off screen are skipped later), so turning your head reuses the
+        // cached shape instead of rebuilding it every frame
+        boolean cull = !this.style.wantsTracers() && !this.style.merging();
+        block0: for (Long chunkKey : this.sortedKeys) {
             List<BlockEntry> chunkEntries = this.results.get(chunkKey);
+            if (chunkEntries == null) continue;
             for (BlockEntry blockEntry : chunkEntries) {
                 class_2338 pos = blockEntry.pos();
                 StorageBlocksSetting.Entry entry = this.selected.get(blockEntry.block());
                 if (entry == null) continue;
                 if (!this.style.inRange(pos.method_10263() + 0.5, pos.method_10264() + 0.5, pos.method_10260() + 0.5)) continue;
-                if (!this.style.wantsTracers() && !RenderVisibility.box(pos.method_10263(), pos.method_10264(), pos.method_10260(), pos.method_10263() + 1, pos.method_10264() + 1, pos.method_10260() + 1)) continue;
+                if (cull && !RenderVisibility.box(pos.method_10263(), pos.method_10264(), pos.method_10260(), pos.method_10263() + 1, pos.method_10264() + 1, pos.method_10260() + 1)) continue;
                 this.style.block(pos.method_10263(), pos.method_10264(), pos.method_10260(), inset, entry.color(), index++);
                 if (++rendered < 4096) continue;
                 break block0;

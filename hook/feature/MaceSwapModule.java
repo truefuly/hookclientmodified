@@ -56,7 +56,7 @@ public final class MaceSwapModule extends Module {
         this.followUp.follow(this.speed, 0, 3);
         this.holdTime.follow(this.speed, 2, 8);
         this.addSettings(this.preferred, this.onlySmash, this.onlyPlayers, this.stunSlam, this.speed, this.switchBack, this.messages);
-        this.moreSettings(this.stunSlam, this.messages);
+        this.moreSettings(this.messages);
         instance = this;
     }
 

@@ -342,7 +342,18 @@ public final class RenderUtils {
 
     /** Quads with one colour per corner (soft gradients), drawn through walls like the ESP boxes. */
     public static void renderQuads(class_4587 matrices, Iterable<ColoredQuad> quads) {
+        renderQuads(matrices, quads, 1.0);
+    }
+
+    private static int scaleAlpha(int argb, double scale) {
+        int a = (int) Math.max(0, Math.min(255, Math.round((argb >>> 24) * scale)));
+        return a << 24 | argb & 0xFFFFFF;
+    }
+
+    /** Same, with every corner's alpha multiplied by {@code alphaScale} (pulse effects without rebuilding). */
+    public static void renderQuads(class_4587 matrices, Iterable<ColoredQuad> quads, double alphaScale) {
         if (matrices == null || quads == null) return;
+        boolean scaled = Math.abs(alphaScale - 1.0) > 1.0E-3;
         class_1921 layer = EspRenderLayers.FILLED;
         class_287 buf = null;
         Matrix4f m = matrices.method_23760().method_23761();
@@ -355,9 +366,10 @@ public final class RenderUtils {
             double minZ = Math.min(Math.min(p[2], p[5]), Math.min(p[8], p[11])), maxZ = Math.max(Math.max(p[2], p[5]), Math.max(p[8], p[11]));
             if (!RenderVisibility.box(minX, minY, minZ, maxX, maxY, maxZ)) continue;
             if (buf == null) buf = class_289.method_1348().method_60827(layer.method_23033(), layer.method_23031());
-            int[] c = {q.c0(), q.c1(), q.c2(), q.c3()};
             for (int i = 0; i < 4; i++) {
-                buf.method_22918((Matrix4fc) m, (float) (p[i * 3] - o.field_1352), (float) (p[i * 3 + 1] - o.field_1351), (float) (p[i * 3 + 2] - o.field_1350)).method_39415(c[i]);
+                int c = i == 0 ? q.c0() : i == 1 ? q.c1() : i == 2 ? q.c2() : q.c3();
+                if (scaled) c = scaleAlpha(c, alphaScale);
+                buf.method_22918((Matrix4fc) m, (float) (p[i * 3] - o.field_1352), (float) (p[i * 3 + 1] - o.field_1351), (float) (p[i * 3 + 2] - o.field_1350)).method_39415(c);
             }
         }
         class_9801 built = buf == null ? null : buf.method_60794();
@@ -409,6 +421,12 @@ public final class RenderUtils {
 
     /** throughWalls = false: lines are hidden behind blocks like normal world lines (depth tested). */
     public static void renderLines(class_4587 var0, Iterable<ColoredLine> var1, boolean throughWalls) {
+        renderLines(var0, var1, throughWalls, 1.0);
+    }
+
+    /** Same, with every line's alpha multiplied by {@code alphaScale}. */
+    public static void renderLines(class_4587 var0, Iterable<ColoredLine> var1, boolean throughWalls, double alphaScale) {
+        boolean scaled = Math.abs(alphaScale - 1.0) > 1.0E-3;
         if (var0 != null && var1 != null) {
             class_9801 var27;
             class_1921 var2 = throughWalls ? EspRenderLayers.LINES : EspRenderLayers.LINES_DEPTH;
@@ -436,6 +454,7 @@ public final class RenderUtils {
                     var3 = class_289.method_1348().method_60827(var2.method_23033(), var2.method_23031());
                 }
                 int var25 = var6.color().getRGB();
+                if (scaled) var25 = scaleAlpha(var25, alphaScale);
                 float var26 = class_3532.method_15363((float)var6.width(), (float)1.0f, (float)10.0f);
                 var3.method_56824(var4, (float)var9, (float)var11, (float)var13).method_39415(var25).method_60831(var4, var21, var22, var23).method_75298(var26);
                 var3.method_56824(var4, (float)var15, (float)var17, (float)var19).method_39415(var25).method_60831(var4, var21, var22, var23).method_75298(var26);

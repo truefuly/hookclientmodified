@@ -46,6 +46,7 @@ public final class EspStyle {
     private final List<RenderUtils.ColoredLine> lines = new ArrayList<>();
     private final List<Target> targets = new ArrayList<>();
     private final List<RenderUtils.ColoredQuad> quads = new ArrayList<>();
+    private final List<RenderUtils.ColoredLine> shapeLines = new ArrayList<>();
     private final java.util.Map<Integer, MergedShape> shapes = new java.util.LinkedHashMap<>();
     private final Shape defaultShape;
     private double cellInset;
@@ -95,7 +96,7 @@ public final class EspStyle {
         for (EspStyle s : NEW_LOOK) s.shape.setMode(s.defaultShape);
     }
 
-    private boolean merging() {
+    public boolean merging() {
         Shape s = (Shape) this.shape.getValue();
         return s == Shape.Merged || s == Shape.MergedEdges || s == Shape.SoftFill;
     }
@@ -131,7 +132,8 @@ public final class EspStyle {
         this.lines.clear();
         this.targets.clear();
         this.quads.clear();
-        this.shapes.clear();
+        this.shapeLines.clear();
+        for (MergedShape m : this.shapes.values()) m.reset();
         this.tracerCount = 0;
         if (cam == null) return false;
         this.camera = cam.method_71156();
@@ -228,15 +230,20 @@ public final class EspStyle {
         }
         if (!this.shapes.isEmpty()) {
             MergedShape.Style ms = sel == Shape.MergedEdges ? MergedShape.Style.EDGES : sel == Shape.SoftFill ? MergedShape.Style.SOFT : MergedShape.Style.SHAPE;
-            double fill = this.fillOpacity.getValue() * this.pulseFactor, line = this.outlineOpacity.getValue() * this.pulseFactor;
+            // built without the pulse so the cached shape stays valid; the pulse is applied while drawing
+            double fill = this.fillOpacity.getValue(), line = this.outlineOpacity.getValue();
             double glow = this.glow.getValue() ? this.glowStrength.getValue() / 45.0 : 0.0;
             if (ms == MergedShape.Style.EDGES) glow = Math.max(glow, 0.8);
-            for (java.util.Map.Entry<Integer, MergedShape> e : this.shapes.entrySet()) {
-                e.getValue().build(ms, new Color(e.getKey()), fill, line, width, glow, this.cellInset, this.quads, this.lines);
+            var it = this.shapes.entrySet().iterator();
+            while (it.hasNext()) {
+                java.util.Map.Entry<Integer, MergedShape> e = it.next();
+                if (e.getValue().isEmpty()) { it.remove(); continue; }
+                e.getValue().build(ms, new Color(e.getKey()), fill, line, width, glow, this.cellInset, this.quads, this.shapeLines);
             }
         }
         RenderUtils.renderFilledBoxes(matrices, this.fills);
-        if (!this.quads.isEmpty()) RenderUtils.renderQuads(matrices, this.quads);
+        if (!this.quads.isEmpty()) RenderUtils.renderQuads(matrices, this.quads, this.pulseFactor);
+        if (!this.shapeLines.isEmpty()) RenderUtils.renderLines(matrices, this.shapeLines, true, this.pulseFactor);
         RenderUtils.renderLines(matrices, this.lines);
     }
 

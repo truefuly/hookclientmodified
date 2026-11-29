@@ -401,8 +401,16 @@ public final class BaseFinder {
         } else if (pk instanceof net.minecraft.class_2672 c) markDirty(c.method_11523() << 4, c.method_11524() << 4);
     }
 
+    private static final Map<Object, String> ENTITY_IDS = new java.util.IdentityHashMap<>();
+
     static String entityId(class_1297 e) {
-        try { return class_7923.field_41177.method_10221(e.method_5864()).method_12832(); } catch (Throwable t) { return "?"; }
+        Object type = e.method_5864();
+        String s = ENTITY_IDS.get(type);
+        if (s == null) {
+            try { s = class_7923.field_41177.method_10221(e.method_5864()).method_12832(); } catch (Throwable t) { return "?"; }
+            ENTITY_IDS.put(type, s);
+        }
+        return s;
     }
 
     /** Walled in on all four sides (a trading-hall cell, a boat, a minecart...). */
@@ -474,7 +482,7 @@ public final class BaseFinder {
         }
         boolean air = wantAir;
         wantAir = false;
-        long budget = System.nanoTime() + 3_000_000L; // 3 ms per tick
+        long budget = hook.utils.Perf.deadline(3.0); // up to 3 ms per tick, less on a slow PC
         while (!QUEUE.isEmpty() && System.nanoTime() < budget) {
             long k = QUEUE.poll();
             QUEUED.remove(k);

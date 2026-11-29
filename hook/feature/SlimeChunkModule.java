@@ -128,8 +128,22 @@ public final class SlimeChunkModule extends Module {
         return ((long) x << 32) | (z & 0xFFFFFFFFL);
     }
 
+    /** Seed checks are remembered: drawing used to run thousands of seed checks every frame. */
+    private final it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap known = new it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap();
+    private long knownSeed;
+
     private boolean slime(Long seed, int x, int z) {
-        if (seed != null) return isSlimeChunk(seed, x, z);
+        if (seed != null) {
+            if (seed != this.knownSeed || this.known.size() > 200_000) {
+                this.known.clear();
+                this.knownSeed = seed;
+            }
+            long k = pack(x, z);
+            if (this.known.containsKey(k)) return this.known.get(k);
+            boolean s = isSlimeChunk(seed, x, z);
+            this.known.put(k, s);
+            return s;
+        }
         return this.found.contains(pack(x, z));
     }
 
