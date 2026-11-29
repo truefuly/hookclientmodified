@@ -610,31 +610,54 @@ public final class BaseFinderModules {
         private final BooleanSetting sources = new BooleanSetting(EncryptedString.of("Placed Light"), true);
         private final BooleanSetting hidden = new BooleanSetting(EncryptedString.of("Lit Caves"), true);
         private final NumberSetting minLit = new NumberSetting(EncryptedString.of("Lit Cave Spots"), 2.0, 60.0, 6.0, 1.0);
+        private final NumberSetting minLevel = new NumberSetting(EncryptedString.of("Min Light Level"), 6.0, 14.0, 8.0, 1.0);
+        private final BooleanSetting undergroundOnly = new BooleanSetting(EncryptedString.of("Only Underground"), false);
+        private final NumberSetting minUnderground = new NumberSetting(EncryptedString.of("Underground Lights Alert"), 1.0, 10.0, 2.0, 1.0);
 
         public Light() {
-            super("Light ESP", "Torches, lanterns, glowstone, sea lanterns, froglights, candles, bulbs... that players place (not the ones villages, strongholds, ancient cities etc. come with), plus cave spots lit by light no natural source explains.", 0xFFFFE066);
+            super("Light ESP", "Torches, lanterns, glowstone, sea lanterns, froglights, candles, bulbs... that players place, plus caves and dug-out rooms lit brighter than anything natural could. Lights and lit spots in natural structures (trial chambers, ancient cities, strongholds, mineshafts, villages, ruined portals...) are ignored.", 0xFFFFE066);
             this.sources.setDescription(EncryptedString.of("Boxes every placed light source."));
-            this.hidden.setDescription(EncryptedString.of("Marks dark-cave air that is lit (9+) where no lava, glow lichen, magma, glow berries, sea pickles... in reach could do it: someone put light there."));
+            this.hidden.setDescription(EncryptedString.of("Marks enclosed air (caves, dug-out rooms, bases in hills - any height) that is lit where no lava, glow lichen, magma, glow berries, sea pickles... in reach could make it that bright: someone put light there. Orange = brighter, the big box is the brightest spot (closest to the light)."));
             this.minLit.setDescription(EncryptedString.of("Unexplained lit spots a chunk needs before it is marked."));
-            this.addSettings(this.color, this.sources, this.hidden, this.minLit, this.range, this.fill, this.tracers, this.walls, this.alerts);
-            this.moreSettings(this.minLit, this.range, this.fill, this.walls);
+            this.minLevel.setDescription(EncryptedString.of("Light level a spot needs to count. Lower finds lights further away (a torch is 14 and drops 1 per block)."));
+            this.undergroundOnly.setDescription(EncryptedString.of("Only shows placed lights with no sky above them (caves, tunnels, hidden rooms)."));
+            this.minUnderground.setDescription(EncryptedString.of("Placed lights without sky in one chunk before a chat alert."));
+            this.addSettings(this.color, this.sources, this.undergroundOnly, this.hidden, this.minLevel, this.minLit, this.minUnderground, this.range, this.fill, this.tracers, this.walls, this.alerts);
+            this.moreSettings(this.minLit, this.minUnderground, this.range, this.fill, this.walls);
         }
 
         @Override
         boolean needAir() {
+            if (this.hidden.getValue()) BaseFinder.wantLit = true;
             return this.hidden.getValue();
+        }
+
+        /** A placed light nobody sees from the sky: in a cave, a tunnel or a hidden room. */
+        private static boolean underground(class_2338 p) {
+            return BaseFinder.overworld() && (p.method_10264() < 40 || BaseFinder.skyLight(p) == 0);
         }
 
         @Override
         void check() {
             if (this.mc.field_1724.field_6012 % 10 != 0) return;
+            int level = this.minLevel.getIntValue();
             for (BaseFinder.ChunkData cd : BaseFinder.all()) {
-                if (!BaseFinder.settled(cd)) continue;
+                if (!BaseFinder.settled(cd) || BaseFinder.natural(cd)) continue;
+                long key = BaseFinder.key(cd.cx, cd.cz);
+                if (this.alerted.contains(key) && !this.hidden.getValue()) continue;
                 int below = 0;
-                for (class_2338 p : BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W)) if (p.method_10264() < 40 && BaseFinder.overworld()) below++;
-                if (below >= 3) this.alertOnce(BaseFinder.key(cd.cx, cd.cz), below + " placed lights underground at " + xz(cd));
-                else if (this.hidden.getValue() && BaseFinder.litByPlayer(cd, this.minLit.getIntValue())) this.alertOnce(BaseFinder.key(cd.cx, cd.cz), "cave lit by a player at " + xz(cd));
+                class_2338 first = null;
+                for (class_2338 p : BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W)) if (underground(p)) { below++; if (first == null) first = p; }
+                if (below >= this.minUnderground.getIntValue()) this.alertOnce(key, below + " placed light" + (below == 1 ? "" : "s") + " underground at " + pos(first));
+                else if (this.hidden.getValue() && BaseFinder.litByPlayer(cd, this.minLit.getIntValue(), level) && cd.litPeak != null)
+                    this.alertOnce(key, "lit by a player at " + pos(cd.litPeak) + " (light " + cd.litPeakLevel + ", " + cd.litSpots.size() + " spots)");
             }
+        }
+
+        /** Yellow at the threshold to deep orange at 15. */
+        private Color heat(int light, int alpha) {
+            double t = Math.max(0.0, Math.min(1.0, (light - this.minLevel.getValue()) / Math.max(1.0, 15.0 - this.minLevel.getValue())));
+            return new Color(255, (int) (220 - 120 * t), (int) (70 - 50 * t), alpha);
         }
 
         @EventListener
@@ -642,15 +665,31 @@ public final class BaseFinderModules {
             BaseFinder.Draw d = new BaseFinder.Draw();
             Color c = BaseFinder.col(this.color.getArgb(), 230);
             int n = 0;
-            Color h = new Color(255, 150, 40, 200);
+            int level = this.minLevel.getIntValue();
             for (BaseFinder.ChunkData cd : BaseFinder.all()) {
-                if (this.sources.getValue()) n = drawList(this, d, c, BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W), n);
-                if (this.hidden.getValue() && cd.litVerdict == Boolean.TRUE) {
+                if (this.sources.getValue()) {
+                    List<class_2338> lights = BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W);
+                    if (this.undergroundOnly.getValue() && !lights.isEmpty()) {
+                        List<class_2338> under = new java.util.ArrayList<>();
+                        for (class_2338 p : lights) if (underground(p)) under.add(p);
+                        lights = under;
+                    }
+                    n = drawList(this, d, c, lights, n);
+                }
+                if (this.hidden.getValue() && cd.litVerdict == Boolean.TRUE && cd.litVerdictLevel == level) {
                     int m = 0;
-                    for (class_2338 p : cd.hits[BaseFinder.LIT_CAVE]) {
+                    for (class_2338 p : cd.litSpots) {
                         if (!this.inRange(p)) continue;
-                        d.box(p.method_10263() + 0.35, p.method_10264() + 0.35, p.method_10260() + 0.35, p.method_10263() + 0.65, p.method_10264() + 0.65, p.method_10260() + 0.65, h, 60);
-                        if (++m > 80) break;
+                        int light = BaseFinder.blockLight(p);
+                        double s = 0.22 + 0.1 * Math.max(0, light - level) / Math.max(1.0, 15.0 - level);
+                        d.box(p.method_10263() + 0.5 - s, p.method_10264() + 0.5 - s, p.method_10260() + 0.5 - s, p.method_10263() + 0.5 + s, p.method_10264() + 0.5 + s, p.method_10260() + 0.5 + s, this.heat(light, 190), 70);
+                        if (++m > 120) break;
+                    }
+                    class_2338 peak = cd.litPeak;
+                    if (peak != null && this.inRange(peak)) {
+                        Color pc = this.heat(15, 255);
+                        d.box(peak.method_10263() + 0.1, peak.method_10264() + 0.1, peak.method_10260() + 0.1, peak.method_10263() + 0.9, peak.method_10264() + 0.9, peak.method_10260() + 0.9, pc, 90);
+                        if (this.tracers.getValue()) d.tracer(class_243.method_24953(peak), pc);
                     }
                 }
             }

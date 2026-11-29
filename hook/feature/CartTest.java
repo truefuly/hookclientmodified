@@ -64,6 +64,7 @@ final class CartTest {
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
+        if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
         if ("newchunks".equals(ONLY)) { newChunks(mc, p); return; }
         if ("builder".equals(ONLY)) { builder(mc, p); return; }
@@ -759,6 +760,45 @@ final class CartTest {
         if (clock == 210) cmd("setblock 1 150 1 air");
         if (clock > 210 && clock <= 240 && clock % 2 == 0) System.out.println("CARTTEST BLOCKESP mined t=" + (clock - 210) + " count=" + m.testCount());
         if (clock == 245) { System.out.println("CARTTEST DONE blockesp"); mc.method_1592(); phase = 99; }
+    }
+
+    /**
+     * -Dhook.carttest.only=lightesp: three sealed rooms. A: torch (player) -> lit. B: lava only (natural) -> not lit.
+     * C: tuff bricks + lit copper bulbs (trial chamber look) -> structure, ignored.
+     */
+    private static void lightEsp(class_310 mc, net.minecraft.class_746 p) {
+        if (clock == 100) {
+            cmd("gamemode creative");
+            // far from the test world's village and dungeons
+            cmd("tp @s 8000 170 8000");
+            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
+                if (m instanceof BaseFinderModules.Light && !m.isEnabled()) m.setEnabled(true);
+                if (m instanceof SchematicBuilderModule && m.isEnabled()) m.setEnabled(false);
+            }
+        }
+        if (clock == 180) {
+            // A at chunk (502,500), B at chunk (505,500), C at chunk (494,500)
+            cmd("fill 8034 140 8002 8042 146 8010 stone hollow");
+            cmd("setblock 8038 141 8006 torch");
+            cmd("fill 8082 140 8002 8090 146 8010 stone hollow");
+            cmd("setblock 8086 141 8006 lava");
+            cmd("fill 7904 140 8002 7912 146 8010 tuff_bricks hollow");
+            cmd("setblock 7908 141 8006 waxed_copper_bulb[lit=true]");
+            cmd("setblock 7908 145 8006 waxed_copper_bulb[lit=true]");
+        }
+        if (clock == 400) {
+            int[][] cs = {{502, 500}, {505, 500}, {494, 500}};
+            String[] names = {"torchRoom", "lavaRoom", "trialRoom"};
+            for (int i = 0; i < 3; i++) {
+                BaseFinder.ChunkData cd = BaseFinder.get(cs[i][0], cs[i][1]);
+                if (cd == null) { System.out.println("CARTTEST LIGHT " + names[i] + " no data"); continue; }
+                boolean lit = BaseFinder.litByPlayer(cd, 6, 8);
+                System.out.println("CARTTEST LIGHT " + names[i] + " litSpotsRaw=" + cd.hits[BaseFinder.LIT_CAVE].size() + " lit=" + lit + " unexplained=" + cd.litSpots.size()
+                    + " peak=" + (cd.litPeak == null ? "-" : cd.litPeak.method_10263() + "," + cd.litPeak.method_10264() + "," + cd.litPeak.method_10260() + " L" + cd.litPeakLevel)
+                    + " natural=" + BaseFinder.naturalZone(cd.cx, cd.cz) + " lights=" + BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W).size());
+            }
+        }
+        if (clock == 405) { System.out.println("CARTTEST DONE lightesp"); mc.method_1592(); phase = 99; }
     }
 
     /** -Dhook.carttest.only=esplook: the new ESP looks (glow players + mobs, item frames, soft storage, merged blocks). */

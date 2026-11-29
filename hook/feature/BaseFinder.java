@@ -94,7 +94,7 @@ public final class BaseFinder {
         "hopper", "dropper", "dispenser", "furnace", "blast_furnace", "smoker", "brewing_stand", "crafter", "chiseled_bookshelf", "decorated_pot");
     /** Light a player places. */
     private static final Set<String> PLAYER_LIGHT = Set.of("torch", "wall_torch", "soul_torch", "soul_wall_torch", "redstone_torch",
-        "redstone_wall_torch", "copper_torch", "copper_wall_torch", "lantern", "soul_lantern", "jack_o_lantern", "glowstone",
+        "redstone_wall_torch", "copper_torch", "copper_wall_torch", "lantern", "soul_lantern", "jack_o_lantern", "glowstone", "shroomlight",
         "sea_lantern", "redstone_lamp", "end_rod", "beacon", "conduit", "ochre_froglight", "verdant_froglight", "pearlescent_froglight",
         "campfire", "soul_campfire", "candle", "copper_bulb", "exposed_copper_bulb", "weathered_copper_bulb", "oxidized_copper_bulb",
         "waxed_copper_bulb", "waxed_exposed_copper_bulb", "waxed_weathered_copper_bulb", "waxed_oxidized_copper_bulb", "copper_lantern",
@@ -251,6 +251,11 @@ public final class BaseFinder {
         int distinct;
         boolean settled;
         Boolean litVerdict;
+        /** Threshold the verdict was made with, the lit spots nothing natural explains and the brightest of them. */
+        int litVerdictLevel = -1;
+        List<class_2338> litSpots = List.of();
+        class_2338 litPeak;
+        int litPeakLevel;
 
         ChunkData(int cx, int cz) {
             this.cx = cx;
@@ -282,6 +287,10 @@ public final class BaseFinder {
     private static String dim = "overworld";
     private static int lastTick = Integer.MIN_VALUE;
     private static boolean wantAir;
+    /** Light ESP wants lit enclosed air above y 56 too (mountains, dug-out bases), set each tick like wantAir. */
+    static boolean wantLit;
+    /** Lowest block light stored as a lit spot (the ESP's own threshold filters further). */
+    static final int LIT_STORE_MIN = 6;
     /** Bumped whenever a structure zone appears or disappears. */
     private static int zoneVersion;
     private static final int MAX_ZONE = 5;
@@ -388,8 +397,16 @@ public final class BaseFinder {
 
     /** A block changed (packet): rescan that chunk soon. Called from the network thread. */
     static void markDirty(int bx, int bz) {
-        synchronized (DIRTY) { DIRTY.add(key(bx >> 4, bz >> 4)); }
+        long k = key(bx >> 4, bz >> 4);
+        synchronized (DIRTY) {
+            DIRTY.add(k);
+            // light spreads a moment after the block changes: look again once it has (lit caves)
+            LATE.put(k, System.currentTimeMillis() + 1500L);
+        }
     }
+
+    /** Chunks to scan again a bit later (by time), guarded by DIRTY's lock. */
+    private static final Map<Long, Long> LATE = new HashMap<>();
 
     /** Block changes from the server: the chunks they are in get scanned again. */
     static void onPacket(Object pk) {
@@ -443,7 +460,7 @@ public final class BaseFinder {
             MOB_ZONE.clear();
             MOB_ZONE_NAME.clear();
             zoneVersion++;
-            synchronized (DIRTY) { DIRTY.clear(); }
+            synchronized (DIRTY) { DIRTY.clear(); LATE.clear(); }
         }
         int pcx = (int) Math.floor(p.method_23317()) >> 4, pcz = (int) Math.floor(p.method_23321()) >> 4;
         int r = Math.max(2, mc.field_1690.method_38521()) + 1;
@@ -479,9 +496,21 @@ public final class BaseFinder {
         synchronized (DIRTY) {
             for (Long k : DIRTY) if (QUEUED.add(k)) QUEUE.addFirst(k);
             DIRTY.clear();
+            if (!LATE.isEmpty()) {
+                long now = System.currentTimeMillis();
+                var late = LATE.entrySet().iterator();
+                while (late.hasNext()) {
+                    Map.Entry<Long, Long> e = late.next();
+                    if (e.getValue() > now) continue;
+                    if (QUEUED.add(e.getKey())) QUEUE.addFirst(e.getKey());
+                    late.remove();
+                }
+            }
         }
         boolean air = wantAir;
         wantAir = false;
+        boolean lit = wantLit;
+        wantLit = false;
         long budget = hook.utils.Perf.deadline(3.0); // up to 3 ms per tick, less on a slow PC
         while (!QUEUE.isEmpty() && System.nanoTime() < budget) {
             long k = QUEUE.poll();
@@ -490,13 +519,13 @@ public final class BaseFinder {
             Object c = mc.field_1687.method_2935().method_2857(cx, cz, net.minecraft.class_2806.field_12803, false);
             if (!(c instanceof class_2818 chunk)) continue;
             ChunkData old = DATA.get(k);
-            ChunkData d = scan(chunk, cx, cz, air);
+            ChunkData d = scan(chunk, cx, cz, air, lit);
             DATA.put(k, d);
             if (d.zone >= 0 || (old != null && old.zone >= 0)) zoneVersion++;
         }
     }
 
-    private static ChunkData scan(class_2818 chunk, int cx, int cz, boolean air) {
+    private static ChunkData scan(class_2818 chunk, int cx, int cz, boolean air, boolean lit) {
         ChunkData d = new ChunkData(cx, cz);
         d.scannedAt = System.currentTimeMillis();
         class_2826[] sections = chunk.method_12006();
@@ -511,7 +540,9 @@ public final class BaseFinder {
             boolean interesting = sec.method_19523(st -> kindOf(((class_2680) st).method_26204()) != 0);
             // caves: overworld below the surface, and the whole nether (highways, roof tunnels)
             boolean underground = air && (nether || (overworld() && by < 56));
-            if (!interesting && !underground) continue;
+            // above y 56 only lit enclosed air is looked for (caves in mountains, bases dug into hills), sampled sparser
+            boolean litHigh = lit && !underground && overworld();
+            if (!interesting && !underground && !litHigh) continue;
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
@@ -519,6 +550,7 @@ public final class BaseFinder {
                         int bits = interesting ? kindOf(st.method_26204()) : 0;
                         if (bits != 0) add(d, st, bits, bx + x, by + y, bz + z, zoneCounts);
                         else if (underground && ((x + z) & 1) == 0 && st.method_26215()) caveAir(d, bx + x, by + y, bz + z, nether);
+                        else if (litHigh && ((x + z + y) & 1) == 0 && (y & 1) == 0 && st.method_26215()) litAir(d, new class_2338(bx + x, by + y, bz + z));
                     }
                 }
             }
@@ -527,7 +559,8 @@ public final class BaseFinder {
             int r = ZONE.get(e.getKey());
             if (e.getValue() >= ZONE_MIN.getOrDefault(e.getKey(), 1) && r > d.zone) { d.zone = r; d.zoneBlock = e.getKey().replace('_', ' '); }
         }
-        if (d.hits[NATURAL_LIGHT].size() > 3000) { d.naturalFlood = true; d.hits[NATURAL_LIGHT].subList(3000, d.hits[NATURAL_LIGHT].size()).clear(); }
+        // lava lakes: lit spots near them are checked through a spatial index, so only true floods give up
+        if (d.hits[NATURAL_LIGHT].size() > 20000) { d.naturalFlood = true; d.hits[NATURAL_LIGHT].subList(20000, d.hits[NATURAL_LIGHT].size()).clear(); }
         return d;
     }
 
@@ -556,7 +589,7 @@ public final class BaseFinder {
                     d.hits[k].add(pos);
                 }
                 case LIGHT, LIGHT_W -> {
-                    if (id.equals("glowstone") && !overworld()) { d.hits[NATURAL_LIGHT].add(pos); continue; } // nether ceilings
+                    if ((id.equals("glowstone") || id.equals("shroomlight")) && !overworld()) { d.hits[NATURAL_LIGHT].add(pos); continue; } // nether ceilings
                     if ((id.equals("redstone_lamp") || id.endsWith("candle") || id.endsWith("campfire") || id.endsWith("copper_bulb")) && !boolProp(st, "lit")) {
                         d.hits[k == LIGHT ? BASE : BASE_W].add(pos);
                         continue;
@@ -596,10 +629,8 @@ public final class BaseFinder {
     private static void caveAir(ChunkData d, int x, int y, int z, boolean nether) {
         class_2338 pos = new class_2338(x, y, z);
         if (!nether) {
-            int sky = world.method_8314(class_1944.field_9284, pos);
-            if (sky > 0) return;
-            int block = world.method_8314(class_1944.field_9282, pos);
-            if (block >= 9) d.hits[LIT_CAVE].add(pos);
+            if (world.method_8314(class_1944.field_9284, pos) > 0) return;
+            if (world.method_8314(class_1944.field_9282, pos) >= LIT_STORE_MIN) d.hits[LIT_CAVE].add(pos);
         }
         for (int w = 1; w <= 3; w++) {
             for (int h = 2; h <= 3; h++) {
@@ -647,40 +678,82 @@ public final class BaseFinder {
         return n >= need;
     }
 
+    /** Enclosed (no sky light) air above y 56 that is lit. */
+    private static void litAir(ChunkData d, class_2338 pos) {
+        if (world.method_8314(class_1944.field_9284, pos) > 0) return;
+        if (world.method_8314(class_1944.field_9282, pos) >= LIT_STORE_MIN) d.hits[LIT_CAVE].add(pos);
+    }
+
+    private static long cell(int x, int y, int z) {
+        return ((long) (x >> 3) & 0x1FFFFFL) << 42 | ((long) (z >> 3) & 0x1FFFFFL) << 21 | (long) (y >> 3) & 0x1FFFFFL;
+    }
+
     /**
-     * Is this cave chunk lit by something a player placed? Every lit spot is checked against every natural light source
-     * in reach (light falls off by one per block); only spots nothing natural explains count. Cached once the chunk and
-     * its neighbours are scanned.
+     * Is this cave chunk lit by something a player placed? Every lit spot (at least {@code minLevel}) is checked against
+     * every natural light source in reach (light falls off by one per block, so a source can only explain a spot when
+     * its brightness minus the distance reaches the spot's level); only spots nothing natural explains count. Chunks in
+     * or next to a natural structure (trial chambers, ancient cities, strongholds, mineshafts, villages...) never count.
+     * Cached until the chunk is rescanned or the level changes.
      */
-    static boolean litByPlayer(ChunkData cd, int minSpots) {
+    static boolean litByPlayer(ChunkData cd, int minSpots, int minLevel) {
         if (cd.count(LIT_CAVE) < minSpots) return false;
-        if (cd.litVerdict != null) return cd.litVerdict;
+        if (cd.litVerdict != null && cd.litVerdictLevel == minLevel) return cd.litVerdict;
         List<ChunkData> around = new ArrayList<>();
         boolean complete = true;
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             ChunkData n = get(cd.cx + dx, cd.cz + dz);
             if (n == null) { complete = false; continue; }
-            if (n.naturalFlood) { cd.litVerdict = false; return false; }
+            if (n.naturalFlood) return verdict(cd, minLevel, false, List.of());
             around.add(n);
         }
         if (!complete || !settled(cd)) return false;
-        if (natural(cd)) { cd.litVerdict = false; return false; }
-        int unexplained = 0;
+        if (natural(cd)) return verdict(cd, minLevel, false, List.of());
+        // natural lights by 8-block cell, so each spot only looks at the sources that can reach it
+        it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<List<class_2338>> index = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+        for (ChunkData n : around) for (class_2338 q : n.hits[NATURAL_LIGHT]) index.computeIfAbsent(cell(q.method_10263(), q.method_10264(), q.method_10260()), k -> new ArrayList<>()).add(q);
+        List<class_2338> spots = new ArrayList<>();
+        class_2338 peak = null;
+        int peakLevel = 0, checked = 0;
         for (class_2338 p : cd.hits[LIT_CAVE]) {
             int level = world.method_8314(class_1944.field_9282, p);
+            if (level < minLevel) continue;
+            if (++checked > 1500) break;
             boolean explained = false;
-            for (ChunkData n : around) {
-                for (class_2338 q : n.hits[NATURAL_LIGHT]) {
-                    int dist = Math.abs(q.method_10263() - p.method_10263()) + Math.abs(q.method_10264() - p.method_10264()) + Math.abs(q.method_10260() - p.method_10260());
+            int px = p.method_10263(), py = p.method_10264(), pz = p.method_10260();
+            search:
+            for (int ox = -16; ox <= 16; ox += 8) for (int oy = -16; oy <= 16; oy += 8) for (int oz = -16; oz <= 16; oz += 8) {
+                List<class_2338> list = index.get(cell(px + ox, py + oy, pz + oz));
+                if (list == null) continue;
+                for (class_2338 q : list) {
+                    int dist = Math.abs(q.method_10263() - px) + Math.abs(q.method_10264() - py) + Math.abs(q.method_10260() - pz);
                     if (dist > 15) continue;
-                    if (world.method_8320(q).method_26213() - dist >= level) { explained = true; break; }
+                    if (world.method_8320(q).method_26213() - dist >= level) { explained = true; break search; }
                 }
-                if (explained) break;
             }
-            if (!explained) unexplained++;
+            if (explained) continue;
+            spots.add(p);
+            if (level > peakLevel) { peakLevel = level; peak = p; }
         }
-        cd.litVerdict = unexplained >= minSpots;
-        return cd.litVerdict;
+        cd.litPeak = peak;
+        cd.litPeakLevel = peakLevel;
+        return verdict(cd, minLevel, spots.size() >= minSpots, spots);
+    }
+
+    private static boolean verdict(ChunkData cd, int level, boolean lit, List<class_2338> spots) {
+        cd.litVerdict = lit;
+        cd.litVerdictLevel = level;
+        cd.litSpots = lit ? spots : List.of();
+        if (!lit) cd.litPeak = null;
+        return lit;
+    }
+
+    /** Sky light at a spot (0 = enclosed: a cave, a dug-out room or under a roof of blocks). */
+    static int skyLight(class_2338 p) {
+        return world == null ? 15 : world.method_8314(class_1944.field_9284, p);
+    }
+
+    static int blockLight(class_2338 p) {
+        return world == null ? 0 : world.method_8314(class_1944.field_9282, p);
     }
 
     // ------------------------------------------------------------------ drawing helpers
