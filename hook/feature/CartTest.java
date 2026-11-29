@@ -63,6 +63,7 @@ final class CartTest {
         if ("autominer".equals(ONLY)) { autominer(mc, p); return; }
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
+        if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
         if ("newchunks".equals(ONLY)) { newChunks(mc, p); return; }
         if ("builder".equals(ONLY)) { builder(mc, p); return; }
@@ -742,6 +743,24 @@ final class CartTest {
     }
 
     /** -Dhook.carttest.only=esp:Player ESP / Mob ESP on a mob zoo, then every click GUI tab with its sections. */
+    /** -Dhook.carttest.only=blockesp: how fast Block ESP sees placed and mined blocks. */
+    private static void blockEsp(class_310 mc, net.minecraft.class_746 p) {
+        BlockEspModule m = (BlockEspModule) hook.Hook.INSTANCE.getModuleManager().getModuleByClass(BlockEspModule.class);
+        if (clock == 100) {
+            cmd("gamemode creative");
+            cmd("tp @s 0 151 0");
+            cmd("fill -3 148 -3 3 150 3 stone");
+            m.testSelect("minecraft:diamond_ore");
+            if (!m.isEnabled()) m.setEnabled(true);
+        }
+        if (clock == 140) System.out.println("CARTTEST BLOCKESP before=" + m.testCount());
+        if (clock == 150) { cmd("setblock 1 150 1 diamond_ore"); cmd("setblock 2 150 1 diamond_ore"); }
+        if (clock > 150 && clock <= 200 && clock % 2 == 0) System.out.println("CARTTEST BLOCKESP placed t=" + (clock - 150) + " count=" + m.testCount());
+        if (clock == 210) cmd("setblock 1 150 1 air");
+        if (clock > 210 && clock <= 240 && clock % 2 == 0) System.out.println("CARTTEST BLOCKESP mined t=" + (clock - 210) + " count=" + m.testCount());
+        if (clock == 245) { System.out.println("CARTTEST DONE blockesp"); mc.method_1592(); phase = 99; }
+    }
+
     /** -Dhook.carttest.only=esplook: the new ESP looks (glow players + mobs, item frames, soft storage, merged blocks). */
     private static void espLook(class_310 mc, net.minecraft.class_746 p) {
         if (clock == 100) {

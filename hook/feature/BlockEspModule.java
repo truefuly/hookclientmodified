@@ -137,7 +137,23 @@ extends Module {
 
     @EventListener
     public void onChunkData(ChunkDataEvent event) {
-        this.enqueue(event.packet.method_11523(), event.packet.method_11524());
+        this.enqueue(event.packet.method_11523(), event.packet.method_11524(), true);
+    }
+
+    /** A block changed (mined, placed, updated by the server): update that one spot right away. */
+    @EventListener
+    public void onBlockChange(hook.event.events.SetBlockStateEvent event) {
+        if (event.pos == null || event.newState == null || this.selected.isEmpty()) return;
+        class_2338 pos = event.pos.method_10062();
+        long key = class_1923.method_8331(pos.method_10263() >> 4, pos.method_10260() >> 4);
+        List<BlockEntry> list = this.results.get(key);
+        if (list != null) list.removeIf(e -> e.pos().equals(pos));
+        class_2248 block = event.newState.method_26204();
+        if (this.selected.containsKey(block) && (!this.rotatedOnly || BlockEspModule.hasUnnaturalAxis(event.newState.toString()))) {
+            if (list == null) this.results.put(key, list = new ArrayList<BlockEntry>());
+            list.add(new BlockEntry(pos, block));
+        }
+        if (list != null && list.isEmpty()) this.results.remove(key);
     }
 
     @EventListener
@@ -162,13 +178,18 @@ extends Module {
             return;
         }
         ++this.ticks;
-        if (this.ticks % 100 == 1) {
+        if (this.ticks % 10 == 0) {
+            // the chunks around you are checked twice a second, so mined or new blocks show at once
+            class_1923 here = this.mc.field_1724.method_31476();
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) this.enqueue(here.field_9181 + dx, here.field_9180 + dz, true);
+        }
+        if (this.ticks % 40 == 1) {
             this.enqueueLoadedChunks();
         }
-        if (this.ticks % 400 == 0) {
+        if (this.ticks % 600 == 0) {
             this.scanned.clear();
         }
-        this.scanNextChunk();
+        this.scanBudget();
         if (this.ticks % 20 == 0) {
             this.pruneUnloaded();
         }
@@ -208,25 +229,42 @@ extends Module {
     }
 
     private void enqueue(int chunkX, int chunkZ) {
+        this.enqueue(chunkX, chunkZ, false);
+    }
+
+    /** force: scan again even if it was scanned already (new chunk data, chunks around you). */
+    private void enqueue(int chunkX, int chunkZ, boolean force) {
         long key = class_1923.method_8331((int)chunkX, (int)chunkZ);
-        if (!this.selected.isEmpty() && !this.scanned.contains(key) && this.queued.add(key)) {
-            this.scanQueue.offer(key);
+        if (force) this.scanned.remove(key);
+        if (!this.selected.isEmpty() && !this.scanned.contains(key)) {
+            this.queued.add(key);
         }
     }
 
-    private void scanNextChunk() {
-        Long key = this.scanQueue.poll();
-        if (key == null) {
-            return;
+    /** Scans queued chunks, closest first, for up to 4 ms per tick (was one chunk per tick, minutes for a full view). */
+    private void scanBudget() {
+        if (this.queued.isEmpty()) return;
+        class_1923 here = this.mc.field_1724.method_31476();
+        List<Long> order = new ArrayList<Long>(this.queued);
+        order.sort(Comparator.comparingInt(k -> Math.max(Math.abs(class_1923.method_8325((long)k) - here.field_9181), Math.abs(class_1923.method_8332((long)k) - here.field_9180))));
+        long end = System.nanoTime() + 4_000_000L;
+        int done = 0;
+        for (Long key : order) {
+            if (done > 0 && System.nanoTime() > end) break;
+            this.queued.remove(key);
+            this.scanChunk(key);
+            done++;
         }
-        this.queued.remove(key);
-        this.scanned.add(key);
+    }
+
+    private void scanChunk(Long key) {
         int chunkX = class_1923.method_8325((long)key);
         int chunkZ = class_1923.method_8332((long)key);
         if (!this.mc.field_1687.method_8393(chunkX, chunkZ)) {
-            this.results.remove(key);
+            this.results.remove(key); // not loaded (yet): picked up again once it is
             return;
         }
+        this.scanned.add(key);
         class_2818 chunk = this.mc.field_1687.method_8497(chunkX, chunkZ);
         class_2826[] sections = chunk.method_12006();
         int bottomSection = chunk.method_32891();
@@ -252,8 +290,19 @@ extends Module {
         if (found.isEmpty()) {
             this.results.remove(key);
         } else {
-            this.results.put(key, List.copyOf(found));
+            this.results.put(key, found);
         }
+    }
+
+    /** Test harness only: selects one block and reports how many matches are known. */
+    void testSelect(String id) {
+        for (StorageBlocksSetting.Entry e : this.blocks.entries()) e.setEnabled(e.id().equals(id));
+    }
+
+    int testCount() {
+        int n = 0;
+        for (List<BlockEntry> l : this.results.values()) n += l.size();
+        return n;
     }
 
     private void pruneUnloaded() {
@@ -275,7 +324,12 @@ extends Module {
         double inset = (1.0 - this.boxSize.getValue() / 100.0) * 0.5;
         int rendered = 0;
         int index = 0;
-        block0: for (List<BlockEntry> chunkEntries : this.results.values()) {
+        // closest chunks first, so the block limit never hides the ores right next to you
+        class_1923 here = this.mc.field_1724 != null ? this.mc.field_1724.method_31476() : new class_1923(0, 0);
+        List<Long> keys = new ArrayList<Long>(this.results.keySet());
+        keys.sort(Comparator.comparingInt(k -> Math.max(Math.abs(class_1923.method_8325((long)k) - here.field_9181), Math.abs(class_1923.method_8332((long)k) - here.field_9180))));
+        block0: for (Long chunkKey : keys) {
+            List<BlockEntry> chunkEntries = this.results.get(chunkKey);
             for (BlockEntry blockEntry : chunkEntries) {
                 class_2338 pos = blockEntry.pos();
                 StorageBlocksSetting.Entry entry = this.selected.get(blockEntry.block());
