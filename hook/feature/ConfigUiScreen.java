@@ -49,6 +49,11 @@ public final class ConfigUiScreen {
     private String status = "";
     private String selection;
     private boolean error;
+    /** A share code found in the clipboard (checked about once a second while the menu is open) and its name. */
+    private String clipCode;
+    private String clipName;
+    private String clipDismissed;
+    private long clipCheckedAt;
 
     public ConfigUiScreen() {
         this(() -> Hook.INSTANCE.getSettingsManager().configs(), () -> class_310.method_1551().field_1774.method_1460(), var0 -> class_310.method_1551().field_1774.method_1455(var0));
@@ -153,9 +158,48 @@ public final class ConfigUiScreen {
             this.button(var1, "paste", "Paste config", UiIcon.COPY, this.x + this.d(164.0f), this.y + this.d(94.0f), this.d(132.0f), this.d(34.0f), var14 && !var16, false, () -> this.run(() -> {
                 this.selection = this.library.get().pasteCode(this.clipboard.get());
             }, "Imported. Click Load to apply."));
+            this.button(var1, "share", "Share current", UiIcon.COPY, this.x + this.d(306.0f), this.y + this.d(94.0f), this.d(140.0f), this.d(34.0f), var14, false, () -> this.run(() -> {
+                String code = this.library.get().copyCurrentCode(class_310.method_1551().method_1548().method_1676() + "'s config");
+                this.copy.accept(code);
+                this.clipDismissed = code;
+                this.clipCode = null;
+            }, "Copied! Send it to a friend: they open Configs and click Import."));
             this.button(var1, "reset", "Reset all", UiIcon.RESET, this.x + this.width - this.d(136.0f), this.y + this.d(94.0f), this.d(114.0f), this.d(34.0f), var14, false, () -> this.begin(PendingAction.RESET, null, ""));
             float var17 = this.y + this.d(144.0f);
             float var18 = this.width - this.d(44.0f);
+            // a friend's code in the clipboard: one click imports and loads it
+            long nowMs = System.currentTimeMillis();
+            if (this.opened && nowMs - this.clipCheckedAt > 1000L) {
+                this.clipCheckedAt = nowMs;
+                try {
+                    String clip = this.clipboard.get();
+                    String name = clip == null || clip.equals(this.clipDismissed) ? null : ConfigLibrary.peekName(clip);
+                    this.clipCode = name == null ? null : clip.strip();
+                    this.clipName = name;
+                } catch (Throwable t) {
+                    this.clipCode = null;
+                }
+            }
+            if (this.clipCode != null) {
+                float bh = this.d(50.0f);
+                var1.round(this.x + this.d(22.0f), var17, var18, bh, this.d(16.0f), UiPalette.accent(0.12f));
+                var1.outline(this.x + this.d(22.0f), var17, var18, bh, this.d(16.0f), Math.max(1.0f, this.unit * 0.9f), UiPalette.accent(0.35f));
+                var1.icon(UiIcon.COPY, this.x + this.d(37.0f), var17 + this.d(15.5f), this.d(19.0f), UiPalette.accent(0.95f));
+                var1.text("Config in your clipboard", this.x + this.d(69.0f), var17 + this.d(9.0f), this.d(13.0f), 1, TEXT);
+                var1.text(var1.ellipsize(this.clipName, var18 - this.d(330.0f), this.d(10.5f), 0), this.x + this.d(69.0f), var17 + this.d(29.0f), this.d(10.5f), 0, SUB);
+                String code = this.clipCode;
+                String name = this.clipName;
+                this.button(var1, "clipimport", "Import & Load", UiIcon.CHECK, this.x + var18 - this.d(196.0f), var17 + this.d(8.0f), this.d(142.0f), this.d(34.0f), var14 && !var16, true, () -> this.run(() -> {
+                    this.selection = this.library.get().pasteAndLoad(code);
+                    this.clipDismissed = code;
+                    this.clipCode = null;
+                }, "Loaded " + name + "."));
+                this.iconButton(var1, "clipclose", UiIcon.CLOSE, "Ignore", this.x + var18 - this.d(46.0f), var17 + this.d(9.0f), this.d(32.0f), var14, () -> {
+                    this.clipDismissed = code;
+                    this.clipCode = null;
+                });
+                var17 += bh + this.d(10.0f);
+            }
             if (var15.isEmpty()) {
                 var1.textCentered("No saved configs", this.x + this.width / 2.0f, this.y + this.d(281.0f), this.d(14.0f), 1, SUB);
                 var1.textCentered("Create new or paste a config.", this.x + this.width / 2.0f, this.y + this.d(308.0f), this.d(11.5f), 0, UiRenderer.white(0.34f));

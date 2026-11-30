@@ -61,6 +61,14 @@ implements HookUiController.UiDataSource {
         this.ui.testPage(module);
     }
 
+    public void testConfigs() {
+        this.ui.testConfigs();
+    }
+
+    public void testScrollEnd() {
+        this.ui.testScrollEnd();
+    }
+
     public void testTab(hook.module.Category category) {
         this.ui.testTab(category);
     }

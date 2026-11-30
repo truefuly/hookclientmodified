@@ -65,6 +65,7 @@ final class CartTest {
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
+        if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
         if ("newchunks".equals(ONLY)) { newChunks(mc, p); return; }
         if ("builder".equals(ONLY)) { builder(mc, p); return; }
@@ -762,6 +763,29 @@ final class CartTest {
         if (clock == 245) { System.out.println("CARTTEST DONE blockesp"); mc.method_1592(); phase = 99; }
     }
 
+    /** -Dhook.carttest.only=guiscroll: every tab scrolled to the bottom, the client settings page, then config sharing. */
+    private static void guiScroll(class_310 mc, net.minecraft.class_746 p) {
+        if (clock == 120) mc.method_1507(new HookClickGuiScreen());
+        int t = (clock - 150) / 30;
+        hook.module.Category[] tabs = hook.module.Category.values();
+        if (clock >= 150 && t < tabs.length && mc.field_1755 instanceof HookClickGuiScreen gui) {
+            if ((clock - 150) % 30 == 0) gui.testTab(tabs[t]);
+            if ((clock - 150) % 30 == 5) gui.testScrollEnd();
+            if ((clock - 150) % 30 == 25) shot(mc, "scroll_" + tabs[t].name());
+        }
+        int pg = clock - (150 + 30 * tabs.length);
+        if (pg == 0 && mc.field_1755 instanceof HookClickGuiScreen gui) gui.testPage(hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class));
+        if (pg == 25) shot(mc, "scroll_settings");
+        if (pg == 30) {
+            // a friend's code in the clipboard, then the config menu
+            String code = hook.Hook.INSTANCE.getSettingsManager().configs().copyCurrentCode("Friend's PvP config");
+            mc.field_1774.method_1455(code);
+            System.out.println("CARTTEST CONFIG codeLength=" + code.length() + " peek=" + hook.manager.ConfigLibrary.peekName(code));
+            if (mc.field_1755 instanceof HookClickGuiScreen gui) gui.testConfigs();
+        }
+        if (pg == 60) shot(mc, "scroll_configs");
+        if (pg == 65) { System.out.println("CARTTEST DONE guiscroll"); mc.method_1592(); phase = 99; }
+    }
     /**
      * -Dhook.carttest.only=lightesp: three sealed rooms. A: torch (player) -> lit. B: lava only (natural) -> not lit.
      * C: tuff bricks + lit copper bulbs (trial chamber look) -> structure, ignored.

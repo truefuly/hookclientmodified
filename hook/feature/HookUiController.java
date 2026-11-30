@@ -418,6 +418,16 @@ public final class HookUiController {
         this.tabT = 10.0f;
     }
 
+    public void testConfigs() {
+        this.configs.open();
+    }
+
+    /** Test hook: jump the module grid to its very bottom. */
+    public void testScrollEnd() {
+        this.gridScroll[1] = 1.0E9f;
+        this.gridScroll[0] = this.gridMax;
+    }
+
     public void testTab(Category var1) {
         this.selectTab(var1);
         this.tabT = 10.0f;
@@ -587,7 +597,8 @@ public final class HookUiController {
                 cursor += var18 + this.d(12.0f);
             }
         }
-        float var20 = var8.isEmpty() ? 0.0f : (col != 0 ? cursor + var18 : cursor - this.d(12.0f));
+        // room under the last row, so its card (border, shadow, hover lift) is never cut off at the bottom
+        float var20 = var8.isEmpty() ? 0.0f : (col != 0 ? cursor + var18 : cursor - this.d(12.0f)) + this.d(18.0f);
         this.gridMax = Math.max(0.0f, var20 - var15);
         float var21 = this.scroll(this.gridScroll, this.gridMax);
         if (var8.isEmpty()) {
@@ -822,7 +833,7 @@ public final class HookUiController {
         for (Object var31 : var28) {
             var29 += this.itemHeight(var31, var26) + this.d(8.0f);
         }
-        var29 = Math.max(0.0f, var29 - this.d(8.0f));
+        var29 = Math.max(0.0f, var29 - this.d(8.0f)) + this.d(18.0f);
         this.pageMax = Math.max(0.0f, var29 - var27);
         float var40 = this.scroll(this.pageScroll, this.pageMax);
         var1.pushClip(var37 - this.d(10.0f), var38, var26 + this.d(20.0f), var27);
@@ -873,8 +884,6 @@ public final class HookUiController {
         var2.add(LOBBY_GRID);
         var2.add("Sound");
         var2.addAll(List.of(var3));
-        var2.add("Halloween");
-        var2.addAll(List.of(var4));
         var2.add("Interface");
         for (Setting var6 : var1.getSettings()) {
             if (var6 == hook.module.modules.client.Hook.theme || var6 == hook.module.modules.client.Hook.lobbyTheme || List.of(var3).contains(var6) || List.of(var4).contains(var6)) continue;
@@ -888,7 +897,7 @@ public final class HookUiController {
             return this.d(62.0f);
         }
         if (var1 == THEME_GRID) {
-            int var3 = (UiPalette.values().length + 3) / 4;
+            int var3 = (UiPalette.shown().length + 3) / 4;
             return (float)var3 * this.d(108.0f) + (float)(var3 - 1) * this.d(12.0f);
         }
         if (var1 == SKY_PREVIEWS) return this.d(190.0f);
@@ -987,7 +996,7 @@ public final class HookUiController {
     }
 
     private void drawThemes(UiRenderer var1, float var2, float var3, float var4, boolean var5) {
-        UiPalette[] var6 = UiPalette.values();
+        UiPalette[] var6 = UiPalette.shown();
         UiPalette var7 = UiPalette.selected();
         int var8 = 4;
         float var9 = this.d(12.0f);

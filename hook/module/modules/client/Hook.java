@@ -29,9 +29,9 @@ extends Module {
     public static final ModeSetting<UiPalette> theme = new ModeSetting<UiPalette>(EncryptedString.of("Theme"), UiPalette.Hook, UiPalette.class).setDescription(EncryptedString.of("Accent, gradient and lighting colors of the client"));
     public static final BooleanSetting uiSounds = new BooleanSetting(EncryptedString.of("UI Sounds"), true).setDescription(EncryptedString.of("Soft sounds for clicks, toggles and menus"));
     public static final NumberSetting uiVolume = new NumberSetting(EncryptedString.of("UI Volume"), 0.0, 100.0, 70.0, 1.0).getValue(EncryptedString.of("Volume of the interface sounds in percent"));
-    public static final BooleanSetting halloweenMusic = new BooleanSetting(EncryptedString.of("Halloween Music"), true).setDescription(EncryptedString.of("Halloween song in the menu (Halloween theme)"));
+    public static final BooleanSetting halloweenMusic = new BooleanSetting(EncryptedString.of("Halloween Music"), false).setDescription(EncryptedString.of("Halloween song in the menu (Halloween theme)"));
     public static final NumberSetting halloweenVolume = new NumberSetting(EncryptedString.of("Halloween Music Volume"), 0.0, 100.0, 35.0, 1.0).getValue(EncryptedString.of("How loud the Halloween menu music is"));
-    public static final BooleanSetting beatShake = new BooleanSetting(EncryptedString.of("Beat Shake"), true).setDescription(EncryptedString.of("The backdrop moves gently with the beat"));
+    public static final BooleanSetting beatShake = new BooleanSetting(EncryptedString.of("Beat Shake"), false).setDescription(EncryptedString.of("The backdrop moves gently with the beat"));
     public static final NumberSetting shakeStrength = new NumberSetting(EncryptedString.of("Beat Shake Strength"), 0.0, 100.0, 50.0, 5.0).getValue(EncryptedString.of("How strongly the background reacts to the beat"));
     public static final NumberSetting guiSize = new NumberSetting(EncryptedString.of("GUI Size"), 70.0, 140.0, 100.0, 5.0).getValue(EncryptedString.of("Scale of the HookVisuals menu in percent"));
     private final BooleanSetting preventClose = new BooleanSetting(EncryptedString.of("Prevent Close"), true).setDescription(EncryptedString.of("For servers with freeze plugins that don't let you open the GUI"));
@@ -40,8 +40,8 @@ extends Module {
 
     public Hook() {
         super(EncryptedString.of("HookVisuals"), EncryptedString.of("Settings for the client"), 344, Category.CLIENT);
-        this.addSettings(theme, uiSounds, uiVolume, halloweenMusic, halloweenVolume, beatShake, shakeStrength, guiSize, this.preventClose, lobbyTheme);
-        this.moreSettings(uiVolume, halloweenMusic, halloweenVolume, beatShake, shakeStrength, this.preventClose);
+        this.addSettings(theme, uiSounds, uiVolume, guiSize, this.preventClose, lobbyTheme);
+        this.moreSettings(uiVolume, this.preventClose);
     }
 
     @Override

@@ -140,10 +140,36 @@ public final class ConfigLibrary {
     public synchronized String copyCode(String var1) {
         this.load();
         Profile var2 = this.find(var1);
+        return encode(var2.name(), var2.data());
+    }
+
+    /** Share code of the settings you are playing with right now (no saved config needed). */
+    public synchronized String copyCurrentCode(String name) {
+        return encode(cleanName(name), this.capture.get().deepCopy());
+    }
+
+    /** Name inside a share code, or null when the text is not a valid code (used to spot codes in the clipboard). */
+    public static String peekName(String text) {
+        if (text == null || !text.strip().startsWith("KRSP1:")) return null;
+        try {
+            return decode(text).get("name").getAsString();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Imports a share code as a new config and loads it straight away. */
+    public synchronized String pasteAndLoad(String code) {
+        String id = this.pasteCode(code);
+        this.loadConfig(id);
+        return id;
+    }
+
+    private static String encode(String name, JsonObject data) {
         JsonObject var3 = new JsonObject();
         var3.addProperty("version", (Number)1);
-        var3.addProperty("name", var2.name());
-        var3.add("settings", (JsonElement)var2.data());
+        var3.addProperty("name", name);
+        var3.add("settings", (JsonElement)data);
         try {
             byte[] var4 = var3.toString().getBytes(StandardCharsets.UTF_8);
             if (var4.length > 0x100000) {

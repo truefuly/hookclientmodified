@@ -68,11 +68,17 @@ public enum UiPalette {
         var0[var1 + 2] = var2 & 0xFF;
     }
 
+    /** Themes offered in the settings (Halloween is retired; it stays in the enum because configs store the index). */
+    public static UiPalette[] shown() {
+        return java.util.Arrays.stream(values()).filter(p -> p != Halloween).toArray(UiPalette[]::new);
+    }
+
     public static UiPalette selected() {
         try {
             UiPalette var1;
             Enum<UiPalette> enum_ = hook.module.modules.client.Hook.theme.getValue();
-            return enum_ instanceof UiPalette ? (var1 = (UiPalette)enum_) : Black;
+            // the Halloween theme is retired: anyone still on it gets the default look
+            return enum_ instanceof UiPalette && enum_ != Halloween ? (var1 = (UiPalette)enum_) : Black;
         }
         catch (Throwable var2) {
             return Black;
