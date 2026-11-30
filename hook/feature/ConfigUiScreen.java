@@ -106,6 +106,83 @@ public final class ConfigUiScreen {
         this.error = true;
     }
 
+    /** True while a share code is being uploaded or fetched. */
+    private volatile boolean busy;
+
+    /** Copies a short share code ("HV-XXXXXX") of your current settings; falls back to the long code when offline. */
+    private void shareCurrent() {
+        String longCode;
+        try {
+            longCode = this.library.get().copyCurrentCode(class_310.method_1551().method_1548().method_1676() + "'s config");
+        } catch (RuntimeException e) {
+            this.fail(e);
+            return;
+        }
+        this.busy = true;
+        this.status = "Making a share code...";
+        this.error = false;
+        Thread t = new Thread(() -> {
+            String shortCode = null;
+            try {
+                shortCode = hook.manager.ConfigShare.upload(longCode);
+            } catch (Exception ignored) {
+            }
+            String sc = shortCode;
+            class_310.method_1551().execute(() -> {
+                this.busy = false;
+                if (sc != null) {
+                    this.copy.accept(sc);
+                    this.clipDismissed = sc;
+                    this.status = "Copied " + sc + " - send it to a friend (even in chat). They copy it and open Configs.";
+                } else {
+                    this.copy.accept(longCode);
+                    this.clipDismissed = longCode;
+                    this.status = "Share server not reachable: copied the long code instead.";
+                }
+                this.clipCode = null;
+                this.error = false;
+                UiAudio.play(UiAudio.Cue.CONFIRM);
+            });
+        }, "HookVisuals config share");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Imports a long code or a short share code and loads it. */
+    private void importCode(String code, String name) {
+        this.clipDismissed = code;
+        this.clipCode = null;
+        if (code.startsWith("KRSP1:")) {
+            this.run(() -> this.selection = this.library.get().pasteAndLoad(code), "Loaded " + name + ".");
+            return;
+        }
+        this.busy = true;
+        this.status = "Getting " + code + "...";
+        this.error = false;
+        Thread t = new Thread(() -> {
+            String longCode = null;
+            String problem = null;
+            try {
+                longCode = hook.manager.ConfigShare.download(code);
+            } catch (Exception e) {
+                problem = e.getMessage() == null ? "Couldn't get that code." : e.getMessage();
+            }
+            String lc = longCode, pr = problem;
+            class_310.method_1551().execute(() -> {
+                this.busy = false;
+                if (lc == null) {
+                    this.status = pr;
+                    this.error = true;
+                    return;
+                }
+                String realName = ConfigLibrary.peekName(lc);
+                this.run(() -> this.selection = this.library.get().pasteAndLoad(lc), "Loaded " + (realName == null ? code : realName) + ".");
+            });
+        }, "HookVisuals config share");
+        t.setDaemon(true);
+        t.start();
+    }
+
     private void run(Runnable var1, String var2) {
         try {
             var1.run();
@@ -158,12 +235,7 @@ public final class ConfigUiScreen {
             this.button(var1, "paste", "Paste config", UiIcon.COPY, this.x + this.d(164.0f), this.y + this.d(94.0f), this.d(132.0f), this.d(34.0f), var14 && !var16, false, () -> this.run(() -> {
                 this.selection = this.library.get().pasteCode(this.clipboard.get());
             }, "Imported. Click Load to apply."));
-            this.button(var1, "share", "Share current", UiIcon.COPY, this.x + this.d(306.0f), this.y + this.d(94.0f), this.d(140.0f), this.d(34.0f), var14, false, () -> this.run(() -> {
-                String code = this.library.get().copyCurrentCode(class_310.method_1551().method_1548().method_1676() + "'s config");
-                this.copy.accept(code);
-                this.clipDismissed = code;
-                this.clipCode = null;
-            }, "Copied! Send it to a friend: they open Configs and click Import."));
+            this.button(var1, "share", "Share current", UiIcon.COPY, this.x + this.d(306.0f), this.y + this.d(94.0f), this.d(140.0f), this.d(34.0f), var14 && !this.busy, false, this::shareCurrent);
             this.button(var1, "reset", "Reset all", UiIcon.RESET, this.x + this.width - this.d(136.0f), this.y + this.d(94.0f), this.d(114.0f), this.d(34.0f), var14, false, () -> this.begin(PendingAction.RESET, null, ""));
             float var17 = this.y + this.d(144.0f);
             float var18 = this.width - this.d(44.0f);
@@ -174,8 +246,10 @@ public final class ConfigUiScreen {
                 try {
                     String clip = this.clipboard.get();
                     String name = clip == null || clip.equals(this.clipDismissed) ? null : ConfigLibrary.peekName(clip);
-                    this.clipCode = name == null ? null : clip.strip();
-                    this.clipName = name;
+                    String shortCode = name == null && clip != null ? hook.manager.ConfigShare.findShort(clip) : null;
+                    if (shortCode != null && shortCode.equals(this.clipDismissed)) shortCode = null;
+                    this.clipCode = name != null ? clip.strip() : shortCode;
+                    this.clipName = name != null ? name : shortCode == null ? null : "Share code " + shortCode;
                 } catch (Throwable t) {
                     this.clipCode = null;
                 }
@@ -189,11 +263,7 @@ public final class ConfigUiScreen {
                 var1.text(var1.ellipsize(this.clipName, var18 - this.d(330.0f), this.d(10.5f), 0), this.x + this.d(69.0f), var17 + this.d(29.0f), this.d(10.5f), 0, SUB);
                 String code = this.clipCode;
                 String name = this.clipName;
-                this.button(var1, "clipimport", "Import & Load", UiIcon.CHECK, this.x + var18 - this.d(196.0f), var17 + this.d(8.0f), this.d(142.0f), this.d(34.0f), var14 && !var16, true, () -> this.run(() -> {
-                    this.selection = this.library.get().pasteAndLoad(code);
-                    this.clipDismissed = code;
-                    this.clipCode = null;
-                }, "Loaded " + name + "."));
+                this.button(var1, "clipimport", "Import & Load", UiIcon.CHECK, this.x + var18 - this.d(196.0f), var17 + this.d(8.0f), this.d(142.0f), this.d(34.0f), var14 && !var16 && !this.busy, true, () -> this.importCode(code, name));
                 this.iconButton(var1, "clipclose", UiIcon.CLOSE, "Ignore", this.x + var18 - this.d(46.0f), var17 + this.d(9.0f), this.d(32.0f), var14, () -> {
                     this.clipDismissed = code;
                     this.clipCode = null;
