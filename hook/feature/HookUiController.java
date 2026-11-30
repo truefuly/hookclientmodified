@@ -806,6 +806,7 @@ public final class HookUiController {
                 this.hit(rx, ry, rw, rh, var2x -> {
                     if (var2 == this.resetArmed && System.currentTimeMillis() - this.resetArmedAt < 4000L) {
                         var2.resetSettings();
+                        hook.Hook.INSTANCE.getSettingsManager().resetModule(var2);
                         this.resetArmed = null;
                         UiAudio.play(UiAudio.Cue.CONFIRM);
                     } else {

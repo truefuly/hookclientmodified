@@ -66,6 +66,7 @@ final class CartTest {
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
+        if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
         if ("newchunks".equals(ONLY)) { newChunks(mc, p); return; }
         if ("builder".equals(ONLY)) { builder(mc, p); return; }
@@ -1441,5 +1442,23 @@ final class CartTest {
     private static void cmd(String c) {
         class_310 mc = class_310.method_1551();
         if (mc.method_1562() != null) mc.method_1562().method_45730(c);
+    }
+
+    /** -Dhook.carttest.only=settingsdump: writes every module and setting (with description) to settings-dump.txt. */
+    private static void settingsDump(net.minecraft.class_310 mc) {
+        StringBuilder sb = new StringBuilder();
+        for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
+            sb.append("## ").append(m.getName()).append(" | ").append(m.getDescription()).append((char) 10);
+            for (Object o : m.getSettings()) {
+                hook.module.setting.Setting st = (hook.module.setting.Setting) o;
+                sb.append(hook.module.setting.SettingVisibility.visible(st) ? "  + " : "  - ")
+                  .append(st.getName()).append(" [").append(st.getClass().getSimpleName().replace("Setting", "")).append("] : ")
+                  .append(st.getDescription()).append((char) 10);
+            }
+        }
+        try { java.nio.file.Files.writeString(java.nio.file.Path.of("settings-dump.txt"), sb); } catch (Exception e) { e.printStackTrace(); }
+        System.out.println("CARTTEST DONE settingsdump");
+        mc.method_1592();
+        phase = 99;
     }
 }

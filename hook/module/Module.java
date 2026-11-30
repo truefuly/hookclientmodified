@@ -141,6 +141,18 @@ implements Serializable {
         return more;
     }
 
+    /** Moves the given settings behind this module's "More Settings" switch (adds the switch when there is none). */
+    public void hideAdvanced(Setting... advanced) {
+        if (advanced.length == 0) return;
+        for (Setting s : this.settings) {
+            if (s instanceof hook.module.setting.BooleanSetting b && "More Settings".equals(String.valueOf(s.getName()))) {
+                hook.module.setting.SettingVisibility.advanced(b::getValue, advanced);
+                return;
+            }
+        }
+        this.moreSettings(advanced);
+    }
+
     /** Puts every setting of this module back to its default (keybinds stay). */
     public void resetSettings() {
         for (Object s : this.getSettings()) {

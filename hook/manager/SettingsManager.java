@@ -55,6 +55,43 @@ public final class SettingsManager {
     private final Path settingsPath;
     private final JsonObject defaults;
     private final ConfigLibrary configs;
+    /** Values written in the code, before the recommended setup is laid over them. */
+    private JsonObject codeDefaults;
+    /** The tested setup every new player starts with (hook/recommended.json). */
+    private JsonObject recommended = new JsonObject();
+
+    private void overlayRecommended() {
+        try (java.io.InputStream in = SettingsManager.class.getResourceAsStream("/hook/recommended.json")) {
+            if (in == null) return;
+            this.recommended = JsonParser.parseString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (Exception e) {
+            System.err.println("Hook: couldn't read the recommended setup: " + e);
+            return;
+        }
+        for (Map.Entry<String, JsonElement> m : this.recommended.entrySet()) {
+            JsonObject target = this.defaults.getAsJsonObject(m.getKey());
+            if (target == null || !m.getValue().isJsonObject()) continue;
+            for (Map.Entry<String, JsonElement> e : m.getValue().getAsJsonObject().entrySet()) {
+                if (target.has(e.getKey())) target.add(e.getKey(), e.getValue());
+            }
+        }
+    }
+
+    /** One time for existing players: every setting they never changed moves to the recommended value. */
+    private void upgradeUntouched(JsonObject saved) {
+        for (Map.Entry<String, JsonElement> m : this.recommended.entrySet()) {
+            JsonObject code = this.codeDefaults.getAsJsonObject(m.getKey());
+            if (code == null || !m.getValue().isJsonObject()) continue;
+            JsonElement cur = saved.get(m.getKey());
+            JsonObject mod = cur != null && cur.isJsonObject() ? cur.getAsJsonObject() : new JsonObject();
+            for (Map.Entry<String, JsonElement> e : m.getValue().getAsJsonObject().entrySet()) {
+                JsonElement was = code.get(e.getKey());
+                JsonElement now = mod.get(e.getKey());
+                if (was != null && (now == null || now.equals(was))) mod.add(e.getKey(), e.getValue());
+            }
+            if (cur == null) saved.add(m.getKey(), mod);
+        }
+    }
 
     public SettingsManager() {
         Path var1 = FabricLoader.getInstance().getConfigDir();
@@ -63,6 +100,8 @@ public final class SettingsManager {
         for (Map.Entry var3 : this.defaults.entrySet()) {
             ((JsonElement)var3.getValue()).getAsJsonObject().addProperty("enabled", Boolean.valueOf(false));
         }
+        this.codeDefaults = this.defaults.deepCopy();
+        this.overlayRecommended();
         this.defaults.add("_layout", (JsonElement)ConfigLayoutSupport.defaults());
         this.configs = new ConfigLibrary(var1.resolve("hook-configs.json"), this::capture, this::apply, this::validate, this::resetAll);
     }
@@ -387,6 +426,18 @@ public final class SettingsManager {
         }
     }
 
+    /** Puts one module back to the recommended setup (its keybind stays). */
+    public synchronized void resetModule(Module m) {
+        JsonObject d = this.defaults.getAsJsonObject(m.getName().toString());
+        if (d == null) return;
+        for (Setting st : m.getSettings()) {
+            String n = st.getName().toString();
+            if (n.equals("Keybind") || !d.has(n)) continue;
+            try { SettingsManager.set(st, d.get(n), m); } catch (RuntimeException ignored) { }
+        }
+        this.writeCurrent();
+    }
+
     public synchronized void resetAll() {
         this.apply(this.defaults.deepCopy());
     }
@@ -398,8 +449,15 @@ public final class SettingsManager {
                     throw new IllegalArgumentException("Settings file is too large");
                 }
                 JsonObject var1 = JsonParser.parseString((String)Files.readString(this.settingsPath)).getAsJsonObject();
+                java.nio.file.Path upgraded = this.settingsPath.resolveSibling("hook-recommended-v1");
+                boolean upgrade = !Files.exists(upgraded);
+                if (upgrade) this.upgradeUntouched(var1);
                 this.validate(var1);
                 this.applyInternal(var1);
+                if (upgrade) {
+                    this.writeCurrent();
+                    Files.writeString(upgraded, "1");
+                }
                 // drop saved data of modules that no longer exist, right away instead of on the next change
                 java.util.Set<String> known = new java.util.HashSet<String>();
                 for (Module m : this.modules()) known.add(m.getName().toString());
@@ -408,6 +466,12 @@ public final class SettingsManager {
                     if (!key.startsWith("_") && !known.contains(key)) { stale = true; break; }
                 }
                 if (stale) this.writeCurrent();
+            }
+            else {
+                // first start: the recommended setup
+                this.applyInternal(new JsonObject());
+                Files.writeString(this.settingsPath.resolveSibling("hook-recommended-v1"), "1");
+                this.writeCurrent();
             }
             // one time: existing configs switch to the new ESP looks (merged block shapes, glow, item frames)
             java.nio.file.Path looks = this.settingsPath.resolveSibling("hook-esp-looks-v1");

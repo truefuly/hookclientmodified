@@ -221,7 +221,8 @@ public final class ModuleManager {
     public void d() {
         hook.Hook.INSTANCE.getEventBus().register(this);
         for (Module var2 : this.modules) {
-            var2.addSetting(new BindSetting(EncryptedString.of("Keybind"), var2.getKeybind(), true).setDescription(EncryptedString.of("Key to enabled the module")));
+            hook.module.SettingHelp.apply(var2);
+            var2.addSetting(new BindSetting(EncryptedString.of("Keybind"), var2.getKeybind(), true).setDescription(EncryptedString.of("Press this key to turn the module on or off")));
         }
     }
 
