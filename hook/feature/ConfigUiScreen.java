@@ -118,6 +118,14 @@ public final class ConfigUiScreen {
             this.fail(e);
             return;
         }
+        // the old way: the full code goes straight into the clipboard (no server needed)
+        this.copy.accept(longCode);
+        this.clipDismissed = longCode;
+        this.clipCode = null;
+        this.status = "Copied! Send it to a friend: they copy it and open Configs.";
+        this.error = false;
+        UiAudio.play(UiAudio.Cue.CONFIRM);
+        if (longCode != null) return;
         this.busy = true;
         this.status = "Making a share code...";
         this.error = false;

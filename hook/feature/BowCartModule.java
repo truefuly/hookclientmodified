@@ -379,10 +379,8 @@ public final class BowCartModule extends Module {
         if (!cart) return; // cart is gone: it went off
         if (fired) {
             // the arrow came out and is gone, the cart is untouched: it hit the cart and the server stopped the blast
-            if (++this.tntBlockedHits >= 2) {
-                this.tntBlockedAt = new class_243(p.method_23317(), p.method_23318(), p.method_23321());
-                this.fail("arrow hit the cart twice but TNT doesn't explode here - Bow Cart paused here so no more carts are wasted");
-            } else this.fail("arrow fired and hit, but this server doesn't let TNT carts explode here (TNT off / protected area)");
+            // never pause on this: a missed arrow looks the same as blocked TNT
+            this.fail("cart didn't explode - the arrow probably missed it (or TNT is off here)");
             return;
         }
         if (!this.watchArrow) {
