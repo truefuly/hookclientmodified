@@ -1528,13 +1528,26 @@ final class CartTest {
             friendFake.method_5808(0.5, 154.0, 3.0, 180.0f, 0.0f);
         }
         if (clock == 230) webKey(mc);
-        if (clock == 236) {
-            System.out.println("CARTTEST WEB high in the air: webs=" + webs(mc) + " (want none)");
+        if (clock == 237) System.out.println("CARTTEST WEB high in the air: webs=" + webs(mc) + " (want none) " + p.method_31548().method_67532());
+        if (clock == 238) {
+            p.method_31548().method_61496(0);
+            friendFake.method_5808(-1.6, 150.0, 3.0, 180.0f, 0.0f);
+        }
+        if (clock > 238 && clock < 252) {
+            friendFake.field_6014 = friendFake.method_23317();
+            friendFake.method_5814(friendFake.method_23317() + 0.25, 150.0, 3.0);
+        }
+        if (clock == 246) {
+            System.out.println("CARTTEST WEB runner pressed at x=" + friendFake.method_23317());
+            webKey(mc);
+        }
+        if (clock == 252) {
+            System.out.println("CARTTEST WEB runner: webs=" + webs(mc) + " (want x=1, ahead of the press spot) slot=" + p.method_31548().method_67532() + " (want 0)");
             for (int i = 0; i < 14; i++) hook.manager.Friends.add("Buddy_" + i, null);
             HookClickGuiScreen g = new HookClickGuiScreen();
             mc.method_1507(g);
         }
-        if (clock == 265 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class));
+        if (clock == 268 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class));
         if (clock == 270 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPageScroll();
         if (clock == 290) shot(mc, "fr_settings");
         if (clock == 292 && mc.field_1755 instanceof HookClickGuiScreen g) g.openFriends();

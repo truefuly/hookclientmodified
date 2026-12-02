@@ -35,6 +35,14 @@ public final class AutoWebModule extends Module {
     private final BooleanSetting ignoreFriends = Friends.setting(true, "Never webs players on your friends list");
     private final BooleanSetting messages = new BooleanSetting(EncryptedString.of("Messages"), true).setDescription(EncryptedString.of("Tells you above the hotbar why no web was placed"));
 
+    /** A key press keeps trying this many ticks for a good spot, so a moment too early still works. */
+    private static final int TRY_TICKS = 6;
+
+    private final java.util.Map<Integer, double[]> speed = new java.util.HashMap<>();
+    private int lastAge = -1;
+    private int tryTicks;
+    private int webSlot = -1;
+    private String why;
     private int returnSlot = -1;
     private int ticks;
 
@@ -47,6 +55,8 @@ public final class AutoWebModule extends Module {
     @Override
     public void onDisable() {
         this.restore();
+        this.tryTicks = 0;
+        this.speed.clear();
         super.onDisable();
     }
 
@@ -55,10 +65,19 @@ public final class AutoWebModule extends Module {
         class_746 p = this.mc.field_1724;
         if (p == null || this.mc.field_1687 == null || this.mc.field_1761 == null) {
             this.returnSlot = -1;
+            this.tryTicks = 0;
+            this.speed.clear();
             return;
         }
-        if (this.returnSlot >= 0 && --this.ticks <= 0) this.restore();
-        if (this.returnSlot >= 0 || this.mc.field_1755 != null || p.method_7325() || !p.method_5805()) return;
+        // the tick event comes twice per game tick: timers count once, the key is read both times (before vanilla takes it)
+        boolean fresh = p.field_6012 != this.lastAge;
+        this.lastAge = p.field_6012;
+        if (fresh) this.track(p);
+        if (fresh && this.returnSlot >= 0 && --this.ticks <= 0) this.restore();
+        if (this.returnSlot >= 0 || this.mc.field_1755 != null || p.method_7325() || !p.method_5805()) {
+            this.tryTicks = 0;
+            return;
+        }
         int selected = p.method_31548().method_67532();
         class_304[] keys = this.mc.field_1690.field_1852;
         for (int slot = 0; slot < 9; slot++) {
@@ -66,17 +85,56 @@ public final class AutoWebModule extends Module {
             while (keys[slot].method_1436()) {
                 // several presses in one tick are one web
             }
-            InventoryUtil.swap(slot);
-            class_3965 spot = this.plan(p);
-            // nothing to web: the key just selects the cobweb like always
-            if (spot == null) return;
-            BlockUtil.interactWithBlock(spot, true);
-            if (slot == selected) return;
-            this.returnSlot = selected;
-            this.ticks = this.back.getIntValue();
-            if (this.ticks == 0) this.restore();
+            this.webSlot = slot;
+            this.tryTicks = TRY_TICKS;
+            break;
+        }
+        if (this.tryTicks <= 0) return;
+        if (p.method_31548().method_5438(this.webSlot).method_7909() != class_1802.field_8786) {
+            this.tryTicks = 0;
             return;
         }
+        // the spot first, the swap second: the hand only changes when a web is really placed
+        class_3965 spot = this.plan(p);
+        if (spot == null) {
+            if (fresh && --this.tryTicks == 0) {
+                // nothing to web: the key just selects the cobweb like always
+                InventoryUtil.swap(this.webSlot);
+                if (this.messages.getValue()) p.method_7353(class_2561.method_43470("§7Auto Web: " + this.why), true);
+            }
+            return;
+        }
+        this.tryTicks = 0;
+        InventoryUtil.swap(this.webSlot);
+        BlockUtil.interactWithBlock(spot, true);
+        if (this.webSlot == selected) return;
+        this.returnSlot = selected;
+        this.ticks = this.back.getIntValue();
+        if (this.ticks == 0) this.restore();
+    }
+
+    /** Averages every player's movement over the last ticks, so one jittery tick does not throw the prediction off. */
+    private void track(class_746 p) {
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (class_1657 e : this.mc.field_1687.method_18456()) {
+            if (e == p || p.method_5739(e) > 16.0f) continue;
+            seen.add(e.method_5628());
+            double x = e.method_23317(), z = e.method_23321();
+            // average x / z movement per tick, then the position of the last tick
+            double[] v = this.speed.get(e.method_5628());
+            if (v == null) {
+                this.speed.put(e.method_5628(), new double[]{0.0, 0.0, x, z});
+                continue;
+            }
+            double dx = x - v[2], dz = z - v[3];
+            v[2] = x;
+            v[3] = z;
+            // a teleport or an ender pearl is not running speed
+            if (dx * dx + dz * dz > 4.0) dx = dz = 0.0;
+            v[0] += (dx - v[0]) * 0.4;
+            v[1] += (dz - v[1]) * 0.4;
+        }
+        this.speed.keySet().retainAll(seen);
     }
 
     private void restore() {
@@ -99,8 +157,9 @@ public final class AutoWebModule extends Module {
             best = e;
         }
         if (best == null) return this.fail("no enemy in reach");
-        // where they will be: their movement over the last tick, carried on; shorter lead when that spot is no good
-        double vx = best.method_23317() - best.field_6014, vz = best.method_23321() - best.field_5969;
+        // where they will be: their averaged movement, carried on; shorter lead when that spot is no good
+        double[] v = this.speed.getOrDefault(best.method_5628(), new double[4]);
+        double vx = v[0], vz = v[1];
         boolean webbed = false;
         for (int t = this.predict.getIntValue(); t >= 0; t--) {
             class_2338 feet = class_2338.method_49637(best.method_23317() + vx * t, best.method_23318() + 0.2, best.method_23321() + vz * t);
@@ -147,7 +206,7 @@ public final class AutoWebModule extends Module {
     }
 
     private class_3965 fail(String why) {
-        if (this.messages.getValue()) this.mc.field_1724.method_7353(class_2561.method_43470("§7Auto Web: " + why), true);
+        this.why = why;
         return null;
     }
 }
