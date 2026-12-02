@@ -51,7 +51,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
 
     @Inject(method={"method_45729"}, at={@At(value="HEAD")}, cancellable=true, remap=false)
     private void onSendChat(String msg, CallbackInfo ci) {
-        if (hook.feature.SeedCrackerModule.onChat(msg)) ci.cancel();
+        if (hook.feature.SeedCrackerModule.onChat(msg) || hook.manager.Friends.onChat(msg)) ci.cancel();
     }
 
     @Inject(method={"method_11143"}, at={@At(value="TAIL")}, remap=false)

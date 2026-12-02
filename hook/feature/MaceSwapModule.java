@@ -50,12 +50,13 @@ public final class MaceSwapModule extends Module {
     private int slamOriginal = -1;
     private int returnSlot = -1;
     private int returnTicks;
+    private final BooleanSetting ignoreFriends = hook.manager.Friends.setting(true, "Does not swap when you hit a friend");
 
     public MaceSwapModule() {
         super(EncryptedString.of("Mace Swap"), EncryptedString.of("Swaps to your mace for smash hits, with optional Stun Slam against shields"), -1, Category.COMBAT);
         this.followUp.follow(this.speed, 0, 3);
         this.holdTime.follow(this.speed, 2, 8);
-        this.addSettings(this.preferred, this.onlySmash, this.onlyPlayers, this.stunSlam, this.speed, this.switchBack, this.messages);
+        this.addSettings(this.preferred, this.onlySmash, this.onlyPlayers, this.ignoreFriends, this.stunSlam, this.speed, this.switchBack, this.messages);
         this.moreSettings(this.messages);
         instance = this;
     }
@@ -128,6 +129,7 @@ public final class MaceSwapModule extends Module {
         if (this.onlyPlayers.getValue() && !(target instanceof class_1657)) {
             return;
         }
+        if (hook.manager.Friends.skip(this.ignoreFriends, target)) return;
         boolean smash = class_9362.method_58659(player);
         if (this.onlySmash.getValue() && !smash) {
             return;

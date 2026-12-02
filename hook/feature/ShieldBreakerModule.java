@@ -27,6 +27,7 @@ public final class ShieldBreakerModule extends Module {
     private final NumberSetting returnDelay = (NumberSetting) new NumberSetting(EncryptedString.of("Switch Back Delay"), 0.0, 10.0, 4.0, 1.0).setDescription(EncryptedString.of("Ticks before your old item comes back"));
     private final NumberSetting chance = (NumberSetting) new NumberSetting(EncryptedString.of("Consistency"), 50.0, 100.0, 100.0, 1.0).setDescription(EncryptedString.of("How often (%) a shield hit triggers the swap"));
     private final BooleanSetting playersOnly = new BooleanSetting(EncryptedString.of("Only Players"), true);
+    private final BooleanSetting ignoreFriends = hook.manager.Friends.setting(true, "Does not break your friends' shields");
     private final BooleanSetting groundOnly = new BooleanSetting(EncryptedString.of("Leave Air Hits To Mace"), true).setDescription(EncryptedString.of("While you fall for a mace slam, Mace Swap / Stun Slam handles the hit instead"));
 
     private int originalSlot = -1;
@@ -36,7 +37,7 @@ public final class ShieldBreakerModule extends Module {
     public ShieldBreakerModule() {
         super(EncryptedString.of("Shield Breaker"), EncryptedString.of("Swaps to your axe when you hit a shielding target, then back"), -1, Category.COMBAT);
         this.returnDelay.follow(this.speed, 1, 10);
-        this.addSettings(this.speed, this.chance, this.playersOnly, this.groundOnly);
+        this.addSettings(this.speed, this.chance, this.playersOnly, this.ignoreFriends, this.groundOnly);
         instance = this;
     }
 
@@ -48,6 +49,7 @@ public final class ShieldBreakerModule extends Module {
         if (mc.field_1724 != null && m.groundOnly.getValue() && !mc.field_1724.method_24828() && MaceSwapModule.handlesAirHit()) return;
         if (mc.field_1724 == null || !(target instanceof class_1309 living) || !isShielding(living)) return;
         if (m.playersOnly.getValue() && !(target instanceof class_1657)) return;
+        if (hook.manager.Friends.skip(m.ignoreFriends, target)) return;
         if (m.chance.getIntValue() < 100 && ThreadLocalRandom.current().nextInt(100) >= m.chance.getIntValue()) return;
         int axe = findAxeSlot();
         int current = mc.field_1724.method_31548().method_67532();

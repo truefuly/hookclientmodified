@@ -107,6 +107,7 @@ public final class ModuleManager {
         this.in(Category.COMBAT, new MaceSwapModule());
         this.in(Category.COMBAT, new ShieldBreakerModule());
         this.in(Category.COMBAT, new SpearMacroModule());
+        this.in(Category.COMBAT, new hook.feature.AutoWebModule());
         // Macros: scripted sequences you start with a key
         this.in(Category.COMBAT, new AnchorMacroModule());
         this.in(Category.COMBAT, new DoubleAnchorModule());
@@ -224,6 +225,16 @@ public final class ModuleManager {
             hook.module.SettingHelp.apply(var2);
             var2.addSetting(new BindSetting(EncryptedString.of("Keybind"), var2.getKeybind(), true).setDescription(EncryptedString.of("Press this key to turn the module on or off")));
         }
+    }
+
+    /** Middle-click a player: friend on / off. Works no matter which modules are on. */
+    @EventListener
+    public void middleClickFriend(hook.event.events.MouseButtonEvent event) {
+        net.minecraft.class_310 mc = net.minecraft.class_310.method_1551();
+        if (event.button != 2 || event.actions != 1 || mc.field_1755 != null || mc.field_1724 == null || !hook.module.modules.client.Hook.middleClickFriend.getValue()) return;
+        if (!(mc.field_1692 instanceof net.minecraft.class_1657 p) || p == mc.field_1724) return;
+        hook.manager.Friends.toggle(p);
+        event.cancel();
     }
 
     @EventListener

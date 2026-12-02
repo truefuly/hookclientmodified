@@ -192,7 +192,8 @@ public final class NametagsModule extends Module {
             texts.add(stack.method_7964().getString()); colors.add(UiRenderer.white(0.96f)); weights.add(1);
             if (stack.method_7947() > 1) { texts.add("x" + stack.method_7947()); colors.add(UiRenderer.white(0.55f)); weights.add(0); }
         } else {
-            int team = entity.method_22861() & 0xFFFFFF;
+            int friend = hook.manager.Friends.color(entity);
+            int team = friend >= 0 ? friend : entity.method_22861() & 0xFFFFFF;
             texts.add(entity.method_5477().getString()); colors.add(team == 0xFFFFFF ? UiRenderer.white(0.96f) : 0xFF000000 | team); weights.add(1);
         }
         float ratio = -1.0f;

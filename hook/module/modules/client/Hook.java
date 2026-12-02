@@ -36,11 +36,18 @@ extends Module {
     public static final NumberSetting guiSize = new NumberSetting(EncryptedString.of("GUI Size"), 70.0, 140.0, 100.0, 5.0).getValue(EncryptedString.of("Scale of the HookVisuals menu in percent"));
     private final BooleanSetting preventClose = new BooleanSetting(EncryptedString.of("Prevent Close"), true).setDescription(EncryptedString.of("For servers with freeze plugins that don't let you open the GUI"));
     public static final ModeSetting<hook.feature.LobbyTheme> lobbyTheme = new ModeSetting<hook.feature.LobbyTheme>(EncryptedString.of("Lobby Theme"), hook.feature.LobbyTheme.OverworldCastle, hook.feature.LobbyTheme.class).setDescription(EncryptedString.of("Background and buttons of the menus; Standard keeps vanilla"));
+    public static final hook.module.setting.ButtonSetting manageFriends = new hook.module.setting.ButtonSetting(EncryptedString.of("Manage Friends"), () -> hook.Hook.INSTANCE.GUI.openFriends());
+    public static final BooleanSetting middleClickFriend = new BooleanSetting(EncryptedString.of("Middle Click To Add"), true).setDescription(EncryptedString.of("Middle-click a player in game to add or remove them"));
+    public static final BooleanSetting protectFriends = new BooleanSetting(EncryptedString.of("Never Hit Friends"), false).setDescription(EncryptedString.of("Blocks all your hits on friends. Leave off to fight them for fun"));
+    public static final BooleanSetting colorFriends = new BooleanSetting(EncryptedString.of("Color Friends"), true).setDescription(EncryptedString.of("Own color in Player ESP, Nametags and Clean Hitboxes"));
+    public static final hook.module.setting.RgbSetting friendColor = new hook.module.setting.RgbSetting(EncryptedString.of("Friend Color"), 0xFF4DE1FF);
     public boolean shouldPreventClose;
 
     public Hook() {
         super(EncryptedString.of("HookVisuals"), EncryptedString.of("Settings for the client"), 344, Category.CLIENT);
-        this.addSettings(theme, uiSounds, uiVolume, guiSize, this.preventClose, lobbyTheme);
+        this.addSettings(theme, uiSounds, uiVolume, guiSize, this.preventClose, lobbyTheme, manageFriends, middleClickFriend, protectFriends, colorFriends, friendColor);
+        manageFriends.setDescription(EncryptedString.of("Add, remove and search friends"));
+        friendColor.setDescription(EncryptedString.of("The color of your friends"));
         this.moreSettings(uiVolume, this.preventClose);
     }
 

@@ -61,6 +61,14 @@ implements HookUiController.UiDataSource {
         this.ui.testPage(module);
     }
 
+    public void openFriends() {
+        this.ui.openFriends();
+    }
+
+    public void testPageScroll() {
+        this.ui.testPageScroll();
+    }
+
     public void testConfigs() {
         this.ui.testConfigs();
     }

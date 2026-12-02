@@ -33,13 +33,14 @@ public final class PlayerEspModule extends EntityEspBase {
     private final RgbSetting custom = new RgbSetting(EncryptedString.of("Custom Color"), 0xFFFF5A6E);
     private final BooleanSetting tracers = new BooleanSetting(EncryptedString.of("Tracers"), false)
             .setDescription(EncryptedString.of("A line from your crosshair to every player"));
+    private final BooleanSetting ignoreFriends = hook.manager.Friends.setting(false, "Does not show players on your friends list");
 
     public PlayerEspModule() {
         super("Player ESP", "Shows other players through walls: Minecraft glow or boxes, with tracers", Category.RENDER, 40, 0xFFFF5A6E, false);
         instance = this;
         this.expand.getValue(0.05);
         SettingVisibility.set(this.custom, () -> this.colors.getValue() == Colors.Custom);
-        this.addSettings(this.mode, this.colors, this.custom, this.tracers);
+        this.addSettings(this.mode, this.colors, this.custom, this.tracers, this.ignoreFriends);
     }
 
     /** One-time switch of existing configs to the new look (glowing outline). */
@@ -93,6 +94,7 @@ public final class PlayerEspModule extends EntityEspBase {
     @Override
     protected boolean wants(class_1297 e) {
         if (!(e instanceof class_1657 p)) return false;
+        if (this.ignoreFriends.getValue() && hook.manager.Friends.is(e)) return false;
         // bots / server NPCs are not in the tab list
         if (testBots || this.mc.method_1562() == null) return true;
         return this.mc.method_1562().method_2871(p.method_5667()) != null;
@@ -100,6 +102,8 @@ public final class PlayerEspModule extends EntityEspBase {
 
     @Override
     protected Color color(class_1297 e, class_243 pos) {
+        int friend = hook.manager.Friends.color(e);
+        if (friend >= 0) return new Color(friend);
         if (e instanceof class_1657 p && p.method_6032() + p.method_6067() < 12.0f && (System.currentTimeMillis() / 250L) % 2L == 0L) return new Color(0xFF2A2A);
         switch ((Colors) this.colors.getValue()) {
             case Team: {

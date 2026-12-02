@@ -24,6 +24,7 @@ import net.minecraft.class_3489;
 public final class TriggerBotModule extends Module {
     private final NumberSetting range = new NumberSetting(EncryptedString.of("Range"), 1.0, 6.0, 4.25, 0.05).getValue(EncryptedString.of("Maximum distance to the target in blocks"));
     private final BooleanSetting playersOnly = new BooleanSetting(EncryptedString.of("Players Only"), true).setDescription(EncryptedString.of("Ignores mobs and animals"));
+    private final BooleanSetting ignoreFriends = hook.manager.Friends.setting(true, "Never attacks players on your friends list");
     private final BooleanSetting weaponsOnly = new BooleanSetting(EncryptedString.of("Weapons Only"), false).setDescription(EncryptedString.of("Only attacks while holding a sword, axe, mace or spear"));
     private final BooleanSetting swordOnly = new BooleanSetting(EncryptedString.of("Sword Only"), false).setDescription(EncryptedString.of("Only attacks while holding a sword"));
     private final BooleanSetting onlyCrit = new BooleanSetting(EncryptedString.of("Only Crit"), false).setDescription(EncryptedString.of("Only hits while falling, so every hit is a critical hit"));
@@ -34,7 +35,7 @@ public final class TriggerBotModule extends Module {
 
     public TriggerBotModule() {
         super(EncryptedString.of("Trigger Bot"), EncryptedString.of("Hits the target under your crosshair automatically"), -1, Category.COMBAT);
-        this.addSettings(this.range, this.playersOnly, this.weaponsOnly, this.swordOnly, this.onlyCrit, this.verticalAim, this.verticalAimSpeed, this.requireCooldown, this.attackWhileUsing);
+        this.addSettings(this.range, this.playersOnly, this.ignoreFriends, this.weaponsOnly, this.swordOnly, this.onlyCrit, this.verticalAim, this.verticalAimSpeed, this.requireCooldown, this.attackWhileUsing);
         this.moreSettings(this.swordOnly, this.verticalAimSpeed, this.requireCooldown, this.attackWhileUsing);
     }
 
@@ -52,6 +53,7 @@ public final class TriggerBotModule extends Module {
         class_1297 target = hit.method_17782();
         if (!(target instanceof class_1309 living) || target == this.mc.field_1724 || !target.method_5805()) return;
         if (this.playersOnly.getValue() && !(target instanceof class_1657)) return;
+        if (hook.manager.Friends.skip(this.ignoreFriends, target)) return;
         if (target instanceof class_1657 player && player.method_68878()) return;
         if (this.mc.field_1724.method_5739(target) > this.range.getValue()) return;
         if (!this.mc.field_1724.method_6057(target)) return;

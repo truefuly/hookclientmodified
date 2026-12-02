@@ -76,6 +76,21 @@ public final class SwordcoreModuleSupport {
         }
     }
 
+    private static Field targetField;
+
+    /** The player Swordcore is fighting right now (null if none). */
+    private static net.minecraft.class_1657 target() {
+        try {
+            if (targetField == null) {
+                targetField = SwordcoreClient.class.getDeclaredField("targetPlayer");
+                targetField.setAccessible(true);
+            }
+            return (net.minecraft.class_1657) targetField.get(null);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
     private static void disableFeaturesUntilHookSync() {
         SwordcoreConfig config = SwordcoreClient.swordConfig;
         if (config == null) return;
@@ -106,7 +121,7 @@ public final class SwordcoreModuleSupport {
         config.autoWTapAutosprint = false;
 
         MovementSyncModule sync = (MovementSyncModule)manager.getModuleByClass(MovementSyncModule.class);
-        config.movementSyncing = sync != null && sync.isEnabled();
+        config.movementSyncing = sync != null && sync.isEnabled() && !hook.manager.Friends.skip(sync.ignoreFriends, target());
         if (sync != null) {
             config.movementSyncInnerRange = sync.innerRange.getFloatValue();
             config.airGate = sync.airGate.getValue();

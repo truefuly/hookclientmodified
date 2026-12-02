@@ -15,6 +15,7 @@ public final class MovementSyncModule extends Module {
     public final ChoiceSetting neutralMode = new ChoiceSetting(EncryptedString.of("Neutral Mode"), "Adaptable", List.of("Passive", "Aggressive", "Adaptable", "Adaptable Inverse"));
     public final ChoiceSetting equalizer = new ChoiceSetting(EncryptedString.of("Movement Equalizer"), "Adaptable Experimental", List.of("Off", "Jump", "Equalizer Jump", "Adaptable Experimental", "Equalizer"));
     public final NumberSetting equalizerRange = new NumberSetting(EncryptedString.of("Equalizer Range"), 0.0, 4.0, 1.0, 0.1);
+    public final BooleanSetting ignoreFriends = hook.manager.Friends.setting(true, "Does not follow your friends' movement");
 
     public MovementSyncModule() {
         super(EncryptedString.of("Movement Sync"), EncryptedString.of("Matches your movement to your target during melee fights."), -1, Category.COMBAT);
@@ -24,6 +25,6 @@ public final class MovementSyncModule extends Module {
         this.neutralMode.setDescription(EncryptedString.of("How to move when the target is neither approaching nor retreating."));
         this.equalizer.setDescription(EncryptedString.of("How your movement is equalized with the target."));
         this.equalizerRange.setDescription(EncryptedString.of("Extra range for movement equalizing."));
-        this.addSettings(this.innerRange, this.airGate, this.itemGate, this.neutralMode, this.equalizer, this.equalizerRange);
+        this.addSettings(this.ignoreFriends, this.innerRange, this.airGate, this.itemGate, this.neutralMode, this.equalizer, this.equalizerRange);
     }
 }

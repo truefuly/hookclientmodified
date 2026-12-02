@@ -21,11 +21,12 @@ public final class HitGlowModule extends Module {
     private final RgbSetting color = new RgbSetting(EncryptedString.of("Glow Color"), 0xFFFF5A5A);
     private final BooleanSetting blink = new BooleanSetting(EncryptedString.of("Blink Before Fading"), true).setDescription(EncryptedString.of("Flashes during the last 1.5 seconds"));
     private final StringSetting ignored = new StringSetting(EncryptedString.of("Ignored Players"), "").setDescription(EncryptedString.of("Comma separated names that never glow"));
+    private final BooleanSetting ignoreFriends = hook.manager.Friends.setting(false, "Friends you hit do not glow");
     private final Map<UUID, Long> glowing = new HashMap<>();
 
     public HitGlowModule() {
         super(EncryptedString.of("Hit Glow"), EncryptedString.of("Players you hit glow through walls for a few seconds"), -1, Category.RENDER);
-        this.addSettings(this.duration, this.color, this.blink, this.ignored);
+        this.addSettings(this.duration, this.color, this.blink, this.ignoreFriends, this.ignored);
         instance = this;
     }
 
@@ -38,7 +39,7 @@ public final class HitGlowModule extends Module {
     /** Called when the local player attacks an entity. */
     public static void onAttack(class_1297 target) {
         HitGlowModule module = instance;
-        if (module != null && module.isEnabled() && target instanceof class_1657 player && player != module.mc.field_1724) {
+        if (module != null && module.isEnabled() && target instanceof class_1657 player && player != module.mc.field_1724 && !hook.manager.Friends.skip(module.ignoreFriends, player)) {
             module.glowing.put(player.method_5667(), System.currentTimeMillis() + Math.round(module.duration.getValue() * 1000.0));
         }
     }

@@ -66,6 +66,7 @@ final class CartTest {
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
+        if ("friends".equals(ONLY)) { friends(mc, p); return; }
         if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
         if ("newchunks".equals(ONLY)) { newChunks(mc, p); return; }
@@ -1460,5 +1461,104 @@ final class CartTest {
         System.out.println("CARTTEST DONE settingsdump");
         mc.method_1592();
         phase = 99;
+    }
+
+    private static net.minecraft.class_745 friendFake;
+
+    /** -Dhook.carttest.only=friends: friends list, middle click, Trigger Bot / Never Hit, Auto Web, the friends page. */
+    private static void friends(class_310 mc, net.minecraft.class_746 p) {
+        hook.module.Module tb = null, web = null;
+        for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
+            if (m instanceof TriggerBotModule) tb = m;
+            if (m instanceof AutoWebModule) web = m;
+        }
+        if (clock == 100) {
+            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) if (m.isEnabled() && !(m instanceof hook.module.modules.client.Hook)) m.setEnabled(false);
+            cmd("gamemode survival");
+            cmd("fill -6 149 -6 6 149 10 stone");
+            cmd("fill -6 150 -6 6 154 10 air");
+            cmd("tp @s 0.5 150 0.5 0 10");
+            cmd("clear @s");
+            cmd("item replace entity @s hotbar.0 with diamond_sword");
+            cmd("item replace entity @s hotbar.1 with cobweb 16");
+            for (hook.manager.Friends.Friend x : hook.manager.Friends.all()) hook.manager.Friends.remove(x.name());
+        }
+        if (clock == 130) {
+            friendFake = new net.minecraft.class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "EspTest"));
+            friendFake.method_5808(0.5, 150.0, 3.0, 180.0f, 0.0f);
+            mc.field_1687.method_53875(friendFake);
+            p.method_31548().method_61496(0);
+        }
+        if (clock == 140 || clock == 145) {
+            System.out.println("CARTTEST FRIENDS aimed=" + mc.field_1692);
+            hook.manager.EventManager.b(new hook.event.events.MouseButtonEvent(2, 0L, 1));
+            System.out.println("CARTTEST FRIENDS middle click -> friend=" + hook.manager.Friends.is(friendFake) + " (want " + (clock == 140) + ")");
+        }
+        if (clock == 150) hook.manager.Friends.add("EspTest", null);
+        if (clock == 151) {
+            System.out.println("CARTTEST FRIENDS add own name: " + hook.manager.Friends.add(mc.method_1548().method_1676(), null) + " | bad: " + hook.manager.Friends.add("a b", null) + " | twice: " + hook.manager.Friends.add("esptest", null));
+            tb.setEnabled(true);
+        }
+        if (clock == 175) {
+            System.out.println("CARTTEST FRIENDS triggerbot friend: charge=" + p.method_7261(0.5f) + " (want 1.0, no hit)");
+            hook.manager.Friends.remove("EspTest");
+        }
+        if (clock >= 176 && clock <= 180) System.out.println("CARTTEST FRIENDS triggerbot enemy: charge=" + p.method_7261(0.5f) + " (want a drop)");
+        if (clock == 181) tb.setEnabled(false);
+        if (clock == 190) {
+            hook.manager.Friends.add("EspTest", null);
+            web.setEnabled(true);
+            webKey(mc);
+        }
+        if (clock == 196) {
+            System.out.println("CARTTEST WEB friend: webs=" + webs(mc) + " (want 0) slot=" + p.method_31548().method_67532());
+            hook.manager.Friends.remove("EspTest");
+            p.method_31548().method_61496(0);
+            webKey(mc);
+        }
+        if (clock == 206) {
+            System.out.println("CARTTEST WEB enemy: webs=" + webs(mc) + " (want 1 at 0 150 3 or 2) slot=" + p.method_31548().method_67532() + " (want 0)");
+            cmd("fill -6 150 -6 6 154 10 air");
+            friendFake.method_5808(0.5, 151.1, 3.0, 180.0f, 0.0f);
+        }
+        if (clock == 215) webKey(mc);
+        if (clock == 222) {
+            System.out.println("CARTTEST WEB jumping enemy: webs=" + webs(mc) + " (want y=150)");
+            cmd("fill -6 150 -6 6 154 10 air");
+            friendFake.method_5808(0.5, 154.0, 3.0, 180.0f, 0.0f);
+        }
+        if (clock == 230) webKey(mc);
+        if (clock == 236) {
+            System.out.println("CARTTEST WEB high in the air: webs=" + webs(mc) + " (want none)");
+            for (int i = 0; i < 14; i++) hook.manager.Friends.add("Buddy_" + i, null);
+            HookClickGuiScreen g = new HookClickGuiScreen();
+            mc.method_1507(g);
+        }
+        if (clock == 265 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class));
+        if (clock == 270 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPageScroll();
+        if (clock == 290) shot(mc, "fr_settings");
+        if (clock == 292 && mc.field_1755 instanceof HookClickGuiScreen g) g.openFriends();
+        if (clock == 320) shot(mc, "fr_page");
+        if (clock == 325) {
+            for (hook.manager.Friends.Friend x : hook.manager.Friends.all()) hook.manager.Friends.remove(x.name());
+            System.out.println("CARTTEST DONE friends");
+            mc.method_1592();
+            phase = 99;
+        }
+    }
+
+    private static void webKey(class_310 mc) {
+        net.minecraft.class_304.method_1420(net.minecraft.class_3675.method_15981(mc.field_1690.field_1852[1].method_1428()));
+    }
+
+    private static String webs(class_310 mc) {
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (net.minecraft.class_2338 b : net.minecraft.class_2338.method_10097(new net.minecraft.class_2338(-6, 150, -6), new net.minecraft.class_2338(6, 157, 10))) {
+            if (!mc.field_1687.method_8320(b).method_27852(net.minecraft.class_2246.field_10343)) continue;
+            n++;
+            sb.append(" ").append(b.method_23854());
+        }
+        return n + sb.toString();
     }
 }

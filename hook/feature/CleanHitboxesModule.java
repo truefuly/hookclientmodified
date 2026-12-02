@@ -130,7 +130,11 @@ public final class CleanHitboxesModule extends Module {
 
     /** Colour for this kind of entity, or null when that kind is turned off. */
     private Integer colorOf(class_1297 e) {
-        if (e instanceof class_1657) return this.players.getValue() ? this.playerColor.getArgb() : null;
+        if (e instanceof class_1657) {
+            if (!this.players.getValue()) return null;
+            int friend = hook.manager.Friends.color(e);
+            return friend >= 0 ? Integer.valueOf(0xFF000000 | friend) : Integer.valueOf(this.playerColor.getArgb());
+        }
         if (e instanceof class_1542) return this.items.getValue() ? this.itemColor.getArgb() : null;
         if (e instanceof class_1676) return this.projectiles.getValue() ? this.projectileColor.getArgb() : null;
         if (e instanceof class_1569) return this.hostile.getValue() ? this.hostileColor.getArgb() : null;

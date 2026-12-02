@@ -29,6 +29,7 @@ public final class AutoClickerModule extends Module {
     private final ModeSetting<ClickMode> rightMode = new ModeSetting<ClickMode>(EncryptedString.of("Right Click Mode"), ClickMode.Disabled, ClickMode.class).setDescription(EncryptedString.of("Hold keeps right click held down, Press clicks at the set rate"));
     private final NumberSetting rightClicks = new NumberSetting(EncryptedString.of("Right Clicks"), 1.0, 1200.0, 10.0, 1.0).getValue(EncryptedString.of("How many right clicks per second or minute"));
     private final ModeSetting<Per> rightPer = new ModeSetting<Per>(EncryptedString.of("Right Clicks Per"), Per.Second, Per.class).setDescription(EncryptedString.of("Whether Right Clicks counts per second or per minute"));
+    private final BooleanSetting ignoreFriends = hook.manager.Friends.setting(true, "Stops left-clicking while you look at a friend");
 
     private double leftDue;
     private double rightDue;
@@ -37,7 +38,7 @@ public final class AutoClickerModule extends Module {
 
     public AutoClickerModule() {
         super(EncryptedString.of("Auto Clicker"), EncryptedString.of("Clicks left and/or right for you at a set clicks per second or minute"), -1, Category.COMBAT);
-        this.addSettings(this.inScreens, this.leftMode, this.leftClicks, this.leftPer, this.rightMode, this.rightClicks, this.rightPer);
+        this.addSettings(this.ignoreFriends, this.inScreens, this.leftMode, this.leftClicks, this.leftPer, this.rightMode, this.rightClicks, this.rightPer);
         SettingVisibility.set(this.leftClicks, () -> this.leftMode.getValue() == ClickMode.Press);
         SettingVisibility.set(this.leftPer, () -> this.leftMode.getValue() == ClickMode.Press);
         SettingVisibility.set(this.rightClicks, () -> this.rightMode.getValue() == ClickMode.Press);
@@ -76,6 +77,7 @@ public final class AutoClickerModule extends Module {
                 this.leftDue += perTick(this.leftClicks, this.leftPer);
                 for (int i = 0; this.leftDue >= 1.0 && i < MAX_CLICKS_PER_TICK; i++) {
                     this.leftDue -= 1.0;
+                    if (hook.manager.Friends.skip(this.ignoreFriends, this.mc.field_1692)) continue;
                     ((MinecraftClientAccessor) this.mc).invokeDoAttack();
                 }
                 this.leftDue = Math.min(this.leftDue, 1.0);

@@ -61,6 +61,7 @@ public final class HookUiController {
     private static final int INK = UiRenderer.argb(1.0f, 22, 23, 27);
     private final UiDataSource host;
     private final ConfigUiScreen configs = new ConfigUiScreen();
+    private final FriendsUiScreen friends = new FriendsUiScreen();
     private final Map<String, float[]> anims = new HashMap<String, float[]>();
     private final List<ClickRegion> hits = new ArrayList<ClickRegion>();
     private final List<UiParticleState> particles = new ArrayList<UiParticleState>();
@@ -169,7 +170,7 @@ public final class HookUiController {
     }
 
     public boolean isTyping() {
-        return this.configs.active() || this.searchFocus || this.editing != null || this.listening != null || this.picking != null || this.coloring != null;
+        return this.configs.active() || this.friends.active() || this.searchFocus || this.editing != null || this.listening != null || this.picking != null || this.coloring != null;
     }
 
     public void render(UiRenderer var1, int var2, int var3, double var4, double var6, float var8) {
@@ -244,6 +245,7 @@ public final class HookUiController {
         this.drawColorPicker(var1);
         this.layerNow = 2;
         this.configs.render(var1, this.mainX(), this.wy, this.mainW(), this.mainH(), this.u, this.dt, this.mx, this.my, !this.closing && this.vis >= 0.6f);
+        this.friends.render(var1, this.mainX(), this.wy, this.mainW(), this.mainH(), this.u, this.dt, this.mx, this.my, !this.closing && this.vis >= 0.6f);
         var1.popAlpha();
         var1.popTransform();
     }
@@ -418,6 +420,18 @@ public final class HookUiController {
         this.tabT = 10.0f;
     }
 
+    public void openFriends() {
+        this.searchFocus = false;
+        this.editing = null;
+        this.listening = null;
+        this.sliding = null;
+        this.friends.open();
+    }
+
+    public void testPageScroll() {
+        this.pageScroll[1] = this.pageMax;
+    }
+
     public void testConfigs() {
         this.configs.open();
     }
@@ -498,7 +512,7 @@ public final class HookUiController {
         float var5 = this.mainH();
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 4.1f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw * 0.8f, false);
-        float var6 = this.configs.visibility();
+        float var6 = Math.max(this.configs.visibility(), this.friends.visibility());
         if (!(var6 >= 0.995f)) {
             var1.pushAlpha(1.0f - var6);
             float var7 = this.an("page", this.page != null ? 1.0f : 0.0f, 10.0f);
@@ -885,9 +899,12 @@ public final class HookUiController {
         var2.add(LOBBY_GRID);
         var2.add("Sound");
         var2.addAll(List.of(var3));
+        Setting[] fr = new Setting[]{hook.module.modules.client.Hook.manageFriends, hook.module.modules.client.Hook.middleClickFriend, hook.module.modules.client.Hook.protectFriends, hook.module.modules.client.Hook.colorFriends, hook.module.modules.client.Hook.friendColor};
+        var2.add("Friends");
+        var2.addAll(List.of(fr));
         var2.add("Interface");
         for (Setting var6 : var1.getSettings()) {
-            if (var6 == hook.module.modules.client.Hook.theme || var6 == hook.module.modules.client.Hook.lobbyTheme || List.of(var3).contains(var6) || List.of(var4).contains(var6)) continue;
+            if (var6 == hook.module.modules.client.Hook.theme || var6 == hook.module.modules.client.Hook.lobbyTheme || List.of(var3).contains(var6) || List.of(fr).contains(var6) || List.of(var4).contains(var6)) continue;
             var2.add(var6);
         }
         return var2;
@@ -1208,7 +1225,7 @@ public final class HookUiController {
             float var98 = this.an(var9 + ":press", 0.0f, 9.0f);
             var1.round(var64, var73, var44, var54, this.d(12.0f), UiEasing.mix(UiRenderer.white(0.06f + 0.06f * var89), UiPalette.accent(0.3f), var98));
             var1.outline(var64, var73, var44, var54, this.d(12.0f), Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.1f + 0.1f * var89), UiPalette.accent(0.6f), Math.max(var98, 0.4f * var89)));
-            var1.textCentered("Run", var64 + var44 / 2.0f, var18 - this.d(7.5f), this.d(12.5f), 1, TEXT);
+            var1.textCentered(String.valueOf(var24.getName()).startsWith("Manage") ? "Open" : "Run", var64 + var44 / 2.0f, var18 - this.d(7.5f), this.d(12.5f), 1, TEXT);
             if (var8) {
                 String var107 = var9 + ":press";
                 this.hit(var64, var73, var44, var54, var3x -> {
@@ -1461,7 +1478,7 @@ public final class HookUiController {
         float var3 = this.wy + this.d(644.0f);
         float var4 = this.d(56.0f);
         float var6 = this.d(10.0f);
-        float var7 = this.mainW() - (var4 + var6) * 3.0f;
+        float var7 = this.mainW() - (var4 + var6) * 4.0f;
         boolean var8 = this.hot(var2, var3, var7, var4);
         float var9 = this.an("search:f", this.searchFocus ? 1.0f : (var8 ? 0.45f : 0.0f), 13.0f);
         this.glass(var1, var2, var3, var7, var4, var4 / 2.0f, 6.3f);
@@ -1522,6 +1539,7 @@ public final class HookUiController {
             this.sliding = null;
             this.configs.open();
         });
+        this.utilityButton(var1, "friends", var24 += var4 + var6, var3, var4, UiIcon.HEART, "Friends", true, var1x -> this.openFriends());
         boolean var29 = this.host.inWorld();
         this.utilityButton(var1, "hud", var24 += var4 + var6, var3, var4, UiIcon.LAYOUT, var29 ? "Edit HUD" : "Edit HUD (join a world)", var29, var1x -> this.host.openHudEditor());
         this.utilityButton(var1, "cfg", var24 += var4 + var6, var3, var4, UiIcon.GEAR, "Client settings", true, var1x -> {
@@ -1976,7 +1994,7 @@ public final class HookUiController {
     }
 
     private int activeLayer() {
-        return this.configs.active() ? 2 : (this.picking == null && this.coloring == null ? 0 : 1);
+        return this.configs.active() || this.friends.active() ? 2 : (this.picking == null && this.coloring == null ? 0 : 1);
     }
 
     private boolean hot(float var1, float var2, float var3, float var4) {
@@ -1989,6 +2007,9 @@ public final class HookUiController {
     public boolean mouseClicked(double var1, double var3, int var5) {
         if (this.configs.active()) {
             return this.configs.mouseClicked(var1, var3, var5);
+        }
+        if (this.friends.active()) {
+            return this.friends.mouseClicked(var1, var3, var5);
         }
         this.mx = var1;
         this.my = var3;
@@ -2037,18 +2058,22 @@ public final class HookUiController {
         }
         this.colorDrag = 0;
         this.barDrag = null;
+        this.friends.mouseReleased();
     }
 
     public void mouseDragged(double var1, double var3) {
         this.mx = var1;
         this.my = var3;
+        this.friends.mouseDragged(var3);
         this.applySlide();
         this.applyColorDrag();
         this.applyBarDrag();
     }
 
     public void mouseScrolled(double var1, double var3, double var5) {
-        if (!this.configs.active()) {
+        if (this.friends.active()) {
+            this.friends.mouseScrolled(var5);
+        } else if (!this.configs.active()) {
             float var7 = this.d(70.0f) * (float)var5;
             if (this.picking != null) {
                 if (HookUiController.inside(var1, var3, this.pickRect)) {
@@ -2077,6 +2102,9 @@ public final class HookUiController {
         }
         if (this.configs.active()) {
             return this.configs.keyPressed(var1, var2);
+        }
+        if (this.friends.active()) {
+            return this.friends.keyPressed(var1, var2);
         }
         boolean bl = var3 = (var2 & 2) != 0;
         if (this.coloring != null) {
@@ -2160,6 +2188,9 @@ public final class HookUiController {
     public boolean charTyped(char var1) {
         if (this.configs.active()) {
             return this.configs.charTyped(var1);
+        }
+        if (this.friends.active()) {
+            return this.friends.charTyped(var1);
         }
         if (Character.isISOControl(var1) || this.closing) {
             return false;
