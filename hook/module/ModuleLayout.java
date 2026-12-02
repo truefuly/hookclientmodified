@@ -17,7 +17,7 @@ public final class ModuleLayout {
     private static final Map<Category, List<String>> ORDER = new HashMap<>();
 
     static {
-        tab(Category.COMBAT, "Sword", "Trigger Bot", "Auto Clicker", "HitBox", "Shield Breaker", "Movement Sync", "True Jump Reset", "Auto Web");
+        tab(Category.COMBAT, "Sword", "Trigger Bot", "Aim Assist", "Auto Clicker", "HitBox", "Shield Breaker", "Movement Sync", "True Jump Reset", "Auto Web");
         tab(Category.COMBAT, "Mace", "Mace Swap", "Spear Macro", "Pearl Catch");
         tab(Category.COMBAT, "Crystal", "Auto Crystal", "Anchor Macro", "Double Anchor");
         tab(Category.COMBAT, "Cart", "Xbow Cart", "Bow Cart");

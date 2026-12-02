@@ -107,6 +107,7 @@ public final class ModuleManager {
         this.in(Category.COMBAT, new MaceSwapModule());
         this.in(Category.COMBAT, new ShieldBreakerModule());
         this.in(Category.COMBAT, new SpearMacroModule());
+        this.in(Category.COMBAT, new hook.feature.AimAssistModule());
         this.in(Category.COMBAT, new hook.feature.AutoWebModule());
         // Macros: scripted sequences you start with a key
         this.in(Category.COMBAT, new AnchorMacroModule());

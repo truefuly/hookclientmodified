@@ -1,0 +1,170 @@
+package hook.feature;
+
+import hook.event.EventListener;
+import hook.event.events.Render3DEvent;
+import hook.manager.Friends;
+import hook.module.Category;
+import hook.module.Module;
+import hook.module.setting.BooleanSetting;
+import hook.module.setting.ModeSetting;
+import hook.module.setting.NumberSetting;
+import hook.utils.EncryptedString;
+import net.minecraft.class_1297;
+import net.minecraft.class_1309;
+import net.minecraft.class_1531;
+import net.minecraft.class_1657;
+import net.minecraft.class_1792;
+import net.minecraft.class_238;
+import net.minecraft.class_243;
+import net.minecraft.class_3489;
+import net.minecraft.class_3532;
+import net.minecraft.class_746;
+
+/**
+ * Helps your crosshair onto an enemy. The pull is a soft spring on the real camera: it eases in, gets weaker the closer
+ * you are and is off while you are on the hitbox, so it never locks. Moving the mouse away from the enemy wins.
+ */
+public final class AimAssistModule extends Module {
+    public enum AimAt { Body, Head, Nearest }
+
+    public enum When { Always, HoldingAttack }
+
+    private final NumberSetting strength = new NumberSetting(EncryptedString.of("Strength"), 1.0, 10.0, 4.0, 1.0).getValue(EncryptedString.of("How strongly the camera is pulled: 1 = barely, 10 = strong"));
+    private final NumberSetting range = new NumberSetting(EncryptedString.of("Range"), 2.0, 8.0, 4.5, 0.1).getValue(EncryptedString.of("Only helps with enemies closer than this (blocks)"));
+    private final NumberSetting angle = new NumberSetting(EncryptedString.of("Aim Angle"), 5.0, 120.0, 40.0, 5.0).getValue(EncryptedString.of("How far from your crosshair the enemy may be, in degrees"));
+    private final ModeSetting<AimAt> aimAt = new ModeSetting<AimAt>(EncryptedString.of("Aim At"), AimAt.Nearest, AimAt.class).setDescription(EncryptedString.of("Nearest: the closest part of the enemy to your crosshair"));
+    private final ModeSetting<When> when = new ModeSetting<When>(EncryptedString.of("When"), When.Always, When.class).setDescription(EncryptedString.of("Always, or only while you hold left click"));
+    private final BooleanSetting weaponsOnly = new BooleanSetting(EncryptedString.of("Weapons Only"), true).setDescription(EncryptedString.of("Only while you hold a sword, axe, mace or spear"));
+    private final BooleanSetting playersOnly = new BooleanSetting(EncryptedString.of("Players Only"), true).setDescription(EncryptedString.of("Ignores mobs and animals"));
+    private final BooleanSetting ignoreFriends = Friends.setting(true, "Never helps you aim at players on your friends list");
+    private final BooleanSetting vertical = new BooleanSetting(EncryptedString.of("Vertical"), true).setDescription(EncryptedString.of("Also helps up and down, not only left and right"));
+    private final BooleanSetting yield = new BooleanSetting(EncryptedString.of("Mouse Wins"), true).setDescription(EncryptedString.of("Lets go while you move the mouse away from the enemy"));
+
+    private class_1309 target;
+    private float ease, letGo, lastYaw, lastPitch;
+    private long lastNanos;
+
+    public AimAssistModule() {
+        super(EncryptedString.of("Aim Assist"), EncryptedString.of("Softly pulls your crosshair towards an enemy, without locking on"), -1, Category.COMBAT);
+        this.addSettings(this.strength, this.range, this.angle, this.playersOnly, this.ignoreFriends, this.weaponsOnly, this.when, this.aimAt, this.vertical, this.yield);
+        this.moreSettings(this.when, this.aimAt, this.vertical, this.yield);
+    }
+
+    @Override
+    public void onDisable() {
+        this.target = null;
+        this.lastNanos = 0L;
+        super.onDisable();
+    }
+
+    @EventListener
+    public void onFrame(Render3DEvent event) {
+        long now = System.nanoTime();
+        // a hitch must not become one big jump
+        float dt = this.lastNanos == 0L ? 0.0f : Math.min(0.05f, (now - this.lastNanos) / 1.0e9f);
+        this.lastNanos = now;
+        class_746 p = this.mc.field_1724;
+        if (p == null || this.mc.field_1687 == null || dt <= 0.0f || !this.ready(p)) {
+            this.target = null;
+            return;
+        }
+        float yaw = p.method_36454(), pitch = p.method_36455();
+        float mouseYaw = class_3532.method_15393(yaw - this.lastYaw), mousePitch = pitch - this.lastPitch;
+        this.lastYaw = yaw;
+        this.lastPitch = pitch;
+
+        float tick = event.tickDelta;
+        class_243 eye = p.method_5836(tick);
+        class_1309 next = this.pick(p, eye, tick, yaw, pitch);
+        if (next != this.target) {
+            this.target = next;
+            this.ease = 0.0f;
+            this.letGo = 0.0f;
+        }
+        if (next == null) return;
+
+        float[] off = this.offset(next, eye, tick, yaw, pitch);
+        float dy = off[0], dp = this.vertical.getValue() ? off[1] : 0.0f;
+        // your own movement away from the enemy: let go, come back slowly
+        if (this.yield.getValue() && mouseYaw * dy + mousePitch * dp < 0.0f && Math.abs(mouseYaw) + Math.abs(mousePitch) > 4.0f * dt) this.letGo = 0.25f;
+        else this.letGo = Math.max(0.0f, this.letGo - dt);
+        if (this.letGo > 0.0f) {
+            this.ease = 0.0f;
+            return;
+        }
+        this.ease = Math.min(1.0f, this.ease + dt * 5.0f);
+        float s = this.strength.getFloatValue();
+        float part = (1.0f - (float) Math.exp(-s * 1.1f * dt)) * this.ease;
+        float max = s * 22.0f * dt;
+        float stepYaw = class_3532.method_15363(dy * part, -max, max), stepPitch = class_3532.method_15363(dp * part * 0.7f, -max, max);
+        if (stepYaw == 0.0f && stepPitch == 0.0f) return;
+        // the way the mouse turns you, so it stays smooth between ticks
+        p.method_5872(stepYaw / 0.15, stepPitch / 0.15);
+        this.lastYaw = p.method_36454();
+        this.lastPitch = p.method_36455();
+    }
+
+    private boolean ready(class_746 p) {
+        if (this.mc.field_1755 != null || this.mc.method_1560() != p || !p.method_5805() || p.method_7325() || p.method_6115()) return false;
+        if (this.on(FreecamModule.class) || this.on(FreelookModule.class)) return false;
+        if (this.when.getValue() == When.HoldingAttack && !this.mc.field_1690.field_1886.method_1434()) return false;
+        if (!this.weaponsOnly.getValue()) return true;
+        class_1792 held = p.method_6047().method_7909();
+        return held.method_40131().method_40220(class_3489.field_48305);
+    }
+
+    private boolean on(Class<? extends Module> type) {
+        Module m = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(type);
+        return m != null && m.isEnabled();
+    }
+
+    private boolean allowed(class_746 p, class_1309 e) {
+        if (e == p || !e.method_5805() || e instanceof class_1531 || e.method_5767()) return false;
+        if (p.method_5739(e) > this.range.getValue()) return false;
+        if (e instanceof class_1657 other) {
+            if (other.method_7325() || other.method_68878() || Friends.skip(this.ignoreFriends, e)) return false;
+        } else if (this.playersOnly.getValue()) return false;
+        return p.method_6057(e);
+    }
+
+    /** The enemy closest to the crosshair; the current one is kept unless another is clearly closer. */
+    private class_1309 pick(class_746 p, class_243 eye, float tick, float yaw, float pitch) {
+        class_1309 best = null;
+        float bestScore = Float.MAX_VALUE;
+        for (class_1297 entity : this.mc.field_1687.method_18112()) {
+            if (!(entity instanceof class_1309 e) || !this.allowed(p, e)) continue;
+            float[] off = this.offset(e, eye, tick, yaw, pitch);
+            float a = (float) Math.sqrt(off[0] * off[0] + off[1] * off[1]);
+            if (a > this.angle.getFloatValue()) continue;
+            if (e == this.target) a *= 0.6f;
+            if (a < bestScore) {
+                bestScore = a;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    /** Degrees (yaw, pitch) still missing to the wanted part of the enemy; 0 while the crosshair is on it. */
+    private float[] offset(class_1309 e, class_243 eye, float tick, float yaw, float pitch) {
+        class_243 pos = e.method_30950(tick);
+        class_238 b = e.method_5829();
+        double half = (b.field_1320 - b.field_1323) * 0.5, h = b.field_1325 - b.field_1322;
+        double dx = pos.field_1352 - eye.field_1352, dz = pos.field_1350 - eye.field_1350;
+        double flat = Math.max(0.35, Math.sqrt(dx * dx + dz * dz));
+        float dy = class_3532.method_15393((float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0f - yaw);
+        // free zone: 70 % of the hitbox width, so the crosshair moves freely on the enemy
+        float free = (float) Math.toDegrees(Math.atan2(half * 0.7, flat));
+        dy = Math.abs(dy) <= free ? 0.0f : dy - Math.copySign(free, dy);
+        double lowPart, highPart;
+        switch ((AimAt) this.aimAt.getValue()) {
+            case Head -> { lowPart = 0.78; highPart = 0.95; }
+            case Body -> { lowPart = 0.4; highPart = 0.7; }
+            default -> { lowPart = 0.15; highPart = 0.9; }
+        }
+        float up = (float) -Math.toDegrees(Math.atan2(pos.field_1351 + h * highPart - eye.field_1351, flat));
+        float down = (float) -Math.toDegrees(Math.atan2(pos.field_1351 + h * lowPart - eye.field_1351, flat));
+        float dp = pitch < up ? up - pitch : pitch > down ? down - pitch : 0.0f;
+        return new float[]{dy, dp};
+    }
+}

@@ -66,6 +66,7 @@ final class CartTest {
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
+        if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
         if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
@@ -1573,5 +1574,50 @@ final class CartTest {
             sb.append(" ").append(b.method_23854());
         }
         return n + sb.toString();
+    }
+
+    /** -Dhook.carttest.only=aim: Aim Assist - pulls onto an enemy, leaves friends / far / behind walls alone, lets go. */
+    private static void aim(class_310 mc, net.minecraft.class_746 p) {
+        hook.module.Module aa = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(AimAssistModule.class);
+        if (clock == 100) {
+            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) if (m.isEnabled() && !(m instanceof hook.module.modules.client.Hook)) m.setEnabled(false);
+            cmd("gamemode survival");
+            cmd("fill -6 149 -6 6 149 10 stone");
+            cmd("fill -6 150 -6 6 154 10 air");
+            cmd("tp @s 0.5 150 0.5 25 -20");
+            cmd("clear @s");
+            cmd("item replace entity @s hotbar.0 with diamond_sword");
+            p.method_31548().method_61496(0);
+        }
+        if (clock == 130) {
+            friendFake = new net.minecraft.class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "EspTest"));
+            friendFake.method_5808(0.5, 150.0, 3.5, 180.0f, 0.0f);
+            mc.field_1687.method_53875(friendFake);
+            hook.manager.Friends.add("EspTest", null);
+            aa.setEnabled(true);
+        }
+        if (clock == 160) {
+            System.out.println("CARTTEST AIM friend: yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " (want 25 -20)");
+            hook.manager.Friends.remove("EspTest");
+        }
+        if (clock > 160 && clock <= 200 && clock % 4 == 0) System.out.println("CARTTEST AIM enemy t=" + (clock - 160) + " yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " on=" + mc.field_1692);
+        if (clock == 200) { p.method_36456(-3.0f); p.method_36457(5.0f); }
+        if (clock == 215) System.out.println("CARTTEST AIM on hitbox: yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " (want -3 5, free)");
+        if (clock >= 216 && clock < 226) p.method_5872(4.0 / 0.15, 0.0);
+        if (clock == 226) System.out.println("CARTTEST AIM dragged 40 degrees away: yaw=" + p.method_36454() + " (want about 37)");
+        if (clock == 226) { cmd("fill -3 150 2 3 153 2 stone"); p.method_36456(25.0f); }
+        if (clock == 228) p.method_36456(25.0f);
+        if (clock == 250) {
+            System.out.println("CARTTEST AIM behind wall: yaw=" + p.method_36454() + " (want 25)");
+            cmd("fill -3 150 2 3 153 2 air");
+            friendFake.method_5808(0.5, 150.0, 8.5, 180.0f, 0.0f);
+        }
+        if (clock == 256) p.method_36456(25.0f);
+        if (clock == 280) {
+            System.out.println("CARTTEST AIM too far: yaw=" + p.method_36454() + " (want 25)");
+            System.out.println("CARTTEST DONE aim");
+            mc.method_1592();
+            phase = 99;
+        }
     }
 }
