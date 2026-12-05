@@ -67,6 +67,7 @@ final class CartTest {
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
+        if ("badge".equals(ONLY)) { badge(mc, p); return; }
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
         if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
@@ -1616,6 +1617,33 @@ final class CartTest {
         if (clock == 280) {
             System.out.println("CARTTEST AIM too far: yaw=" + p.method_36454() + " (want 25)");
             System.out.println("CARTTEST DONE aim");
+            mc.method_1592();
+            phase = 99;
+        }
+    }
+
+    /** -Dhook.carttest.only=badge: HK icon on a name tag (a fake player with your own UUID) and in the tab list. */
+    private static void badge(class_310 mc, net.minecraft.class_746 p) {
+        if (clock == 100) {
+            cmd("time set day");
+            cmd("tp @s 0.5 150 0.5 0 0");
+            cmd("fill -4 149 -4 4 149 8 stone");
+            cmd("fill -4 150 -4 4 154 8 air");
+        }
+        if (clock == 120) {
+            friendFake = new net.minecraft.class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "BadgeTest"));
+            hook.manager.HookUsers.testAdd(friendFake.method_5667());
+            friendFake.method_5808(0.5, 150.0, 3.5, 180.0f, 0.0f);
+            mc.field_1687.method_53875(friendFake);
+        }
+        if (clock == 150) shot(mc, "badge_tag");
+        if (clock == 152 && mc.method_1562() != null) {
+            net.minecraft.class_640 me = mc.method_1562().method_2871(p.method_5667());
+            String tab = me == null ? "none" : mc.field_1705.method_1750().method_1918(me).getString();
+            System.out.println("CARTTEST BADGE tab name starts with icon=" + tab.startsWith("") + " text=" + tab.replace("", "[HK]"));
+        }
+        if (clock == 172) {
+            System.out.println("CARTTEST DONE badge uses=" + hook.manager.HookUsers.uses(p.method_5667()));
             mc.method_1592();
             phase = 99;
         }

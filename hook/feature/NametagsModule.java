@@ -219,6 +219,9 @@ public final class NametagsModule extends Module {
             widths[i] = ui.textWidth(texts.get(i), textPx, weights.get(i));
             content += widths[i] + (i > 0 ? gap : 0.0f);
         }
+        boolean hk = entity instanceof class_1657 hp && hook.manager.HookUsers.uses(hp.method_5667());
+        float hkW = hk ? textPx * 1.15f : 0.0f;
+        if (hk) content += hkW + gap;
         float badgeW = 0.0f;
         if (badge != null) {
             badgeW = ui.textWidth(badge, smallPx, 1) + 6.0f * unit;
@@ -243,6 +246,10 @@ public final class NametagsModule extends Module {
             ui.round(cursor, y + 6.75f * unit - bh / 2.0f, badgeW, bh, 3.0f * unit, UiPalette.accent(0.3f));
             ui.textCentered(badge, cursor + badgeW / 2.0f, y + 6.75f * unit - smallPx / 2.0f, smallPx, 1, UiPalette.accent(1.0f));
             cursor += badgeW + gap;
+        }
+        if (hk) {
+            ui.image("hk_badge", cursor, y + 6.75f * unit - hkW / 2.0f, hkW, -1);
+            cursor += hkW + gap;
         }
         for (int i = 0; i < texts.size(); i++) {
             ui.text(texts.get(i), cursor, rowY, textPx, weights.get(i), colors.get(i));

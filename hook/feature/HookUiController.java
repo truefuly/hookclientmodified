@@ -899,7 +899,7 @@ public final class HookUiController {
         var2.add(LOBBY_GRID);
         var2.add("Sound");
         var2.addAll(List.of(var3));
-        Setting[] fr = new Setting[]{hook.module.modules.client.Hook.manageFriends, hook.module.modules.client.Hook.middleClickFriend, hook.module.modules.client.Hook.protectFriends, hook.module.modules.client.Hook.colorFriends, hook.module.modules.client.Hook.friendColor};
+        Setting[] fr = new Setting[]{hook.module.modules.client.Hook.manageFriends, hook.module.modules.client.Hook.middleClickFriend, hook.module.modules.client.Hook.protectFriends, hook.module.modules.client.Hook.colorFriends, hook.module.modules.client.Hook.friendColor, hook.module.modules.client.Hook.hookBadge};
         var2.add("Friends");
         var2.addAll(List.of(fr));
         var2.add("Interface");

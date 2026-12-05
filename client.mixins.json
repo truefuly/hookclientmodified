@@ -9,6 +9,8 @@
     "CreativeNoclipMixin"
   ],
   "client": [
+    "HookBadgeMixins$NameTag",
+    "HookBadgeMixins$TabList",
     "ProxyPipelineMixin",
     "ProxyLegacyPingMixin",
     "AntiScreenshareMixin",

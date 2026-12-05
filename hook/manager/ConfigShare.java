@@ -83,6 +83,13 @@ public final class ConfigShare {
         return send(req).get("code").getAsString();
     }
 
+    /** POSTs a small JSON body to the HookVisuals server. Blocking. */
+    public static JsonObject post(String path, JsonObject body) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(BASE + path)).timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+        return send(req);
+    }
+
     private static JsonObject send(HttpRequest req) throws Exception {
         HttpResponse<String> res = client().send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         JsonObject json;
