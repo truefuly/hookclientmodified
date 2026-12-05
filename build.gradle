@@ -41,7 +41,7 @@ jar {
     }
     from(zipTree(file('libs/versefall-runtime.jar'))) {
         exclude 'fabric.mod.json', 'spotify_mod.mixins.json', 'spotify_mod.accesswidener', 'META-INF/**'
-        exclude 'com/spotifyclient/media/LocalMediaSource.class'
+        exclude 'com/spotifyclient/media/LocalMediaSource.class', 'com/spotifyclient/media/WindowsMediaReader.class', 'com/spotifyclient/media/WindowsMediaReader$Snapshot.class'
     }
     from(zipTree(file('libs/swordcore-runtime.jar'))) {
         exclude 'fabric.mod.json', 'swordcore.client.mixins.json', 'META-INF/**'

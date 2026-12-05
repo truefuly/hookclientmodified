@@ -53,8 +53,16 @@ public final class LocalMediaSource {
                     Thread.sleep(5_000L);
                     continue;
                 }
+                int errors = 0;
                 while (running && MediaBackend.isWindows()) {
-                    latest = windows.read();
+                    try {
+                        latest = windows.read();
+                        errors = 0;
+                    } catch (RuntimeException e) {
+                        // a player closing mid-read: try again, reconnect after a few failures in a row
+                        latest = null;
+                        if (++errors >= 4) break;
+                    }
                     Thread.sleep(500L);
                 }
                 windows.close();
@@ -62,8 +70,9 @@ public final class LocalMediaSource {
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
             latest = null;
+            System.err.println("Hook: media reader stopped: " + t);
         } finally {
             windows.close();
             latest = null;

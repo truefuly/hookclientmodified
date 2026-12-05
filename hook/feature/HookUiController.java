@@ -1067,8 +1067,8 @@ public final class HookUiController {
             if (!var5) continue;
             int var37 = var12;
             this.hit(var14, var15, var10, var11, var1x -> {
-                if (hook.module.modules.client.Hook.theme.getModeIndex() != var37) {
-                    hook.module.modules.client.Hook.theme.setModeIndex(var37);
+                if (hook.module.modules.client.Hook.theme.getModeIndex() != var13.ordinal()) {
+                    hook.module.modules.client.Hook.theme.setModeIndex(var13.ordinal());
                     UiAudio.play(UiAudio.Cue.THEME);
                 }
             });

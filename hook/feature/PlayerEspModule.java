@@ -15,7 +15,7 @@ import net.minecraft.class_243;
 /**
  * Other players through walls. Only four settings: how they are shown (Minecraft glow, box, outline or corners),
  * which colour, a custom colour and tracers (no health bars). Everything else uses fixed good defaults
- * (bots left out, invisible players shown, low-health players flash red, far players a bit fainter).
+ * (bots left out, invisible players shown, far players a bit fainter).
  */
 public final class PlayerEspModule extends EntityEspBase {
     public enum Mode { Glow, Box, Outline, Corners }
@@ -104,7 +104,6 @@ public final class PlayerEspModule extends EntityEspBase {
     protected Color color(class_1297 e, class_243 pos) {
         int friend = hook.manager.Friends.color(e);
         if (friend >= 0) return new Color(friend);
-        if (e instanceof class_1657 p && p.method_6032() + p.method_6067() < 12.0f && (System.currentTimeMillis() / 250L) % 2L == 0L) return new Color(0xFF2A2A);
         switch ((Colors) this.colors.getValue()) {
             case Team: {
                 int c = e.method_22861();
