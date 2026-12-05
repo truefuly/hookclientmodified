@@ -1641,12 +1641,14 @@ final class CartTest {
         if (clock == 150) shot(mc, "badge_tag");
         if (clock == 154) mc.field_1690.method_31043(net.minecraft.class_5498.field_26666);
         if (clock == 166) shot(mc, "badge_self");
+        if (clock == 167) mc.field_1690.field_1907.method_23481(true);
+        if (clock == 170) { shot(mc, "badge_tab"); mc.field_1690.field_1907.method_23481(false); }
         if (clock == 152 && mc.method_1562() != null) {
             net.minecraft.class_640 me = mc.method_1562().method_2871(p.method_5667());
             String tab = me == null ? "none" : mc.field_1705.method_1750().method_1918(me).getString();
             System.out.println("CARTTEST BADGE tab name starts with icon=" + tab.startsWith("") + " text=" + tab.replace("", "[HK]"));
         }
-        if (clock == 172) {
+        if (clock == 176) {
             System.out.println("CARTTEST DONE badge uses=" + hook.manager.HookUsers.uses(p.method_5667()));
             mc.method_1592();
             phase = 99;

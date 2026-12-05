@@ -220,7 +220,7 @@ public final class NametagsModule extends Module {
             content += widths[i] + (i > 0 ? gap : 0.0f);
         }
         boolean hk = entity instanceof class_1657 hp && hook.manager.HookUsers.uses(hp.method_5667());
-        float hkW = hk ? textPx * 1.15f : 0.0f;
+        float hkW = hk ? textPx * 0.85f : 0.0f;
         if (hk) content += hkW + gap;
         float badgeW = 0.0f;
         if (badge != null) {
