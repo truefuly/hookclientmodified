@@ -19,7 +19,14 @@ public final class HookBadgeMixins {
     public abstract static class NameTag {
         @Inject(method = "method_62354(Lnet/minecraft/class_1297;Lnet/minecraft/class_10017;F)V", at = @At("TAIL"), remap = false)
         private void hook$badge(net.minecraft.class_1297 entity, net.minecraft.class_10017 state, float tickDelta, CallbackInfo ci) {
-            if (state.field_53337 != null && entity instanceof net.minecraft.class_1657) state.field_53337 = HookUsers.tag(entity.method_5667(), state.field_53337);
+            if (!(entity instanceof net.minecraft.class_1657)) return;
+            net.minecraft.class_310 mc = net.minecraft.class_310.method_1551();
+            // own name tag in third person, so you see your own HK badge too
+            if (state.field_53337 == null && entity == mc.field_1724 && HookUsers.enabled() && mc.field_1690.method_31044() != net.minecraft.class_5498.field_26664 && !entity.method_5767()) {
+                state.field_53337 = entity.method_5476();
+                state.field_53338 = entity.method_56072().method_55679(net.minecraft.class_9064.field_47745, 0, entity.method_5705(tickDelta));
+            }
+            if (state.field_53337 != null) state.field_53337 = HookUsers.tag(entity.method_5667(), state.field_53337);
         }
     }
 

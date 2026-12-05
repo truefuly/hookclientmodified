@@ -22,6 +22,7 @@ import net.minecraft.class_640;
 public final class HookUsers {
     private static final class_2583 ICON_STYLE = class_2583.field_24360.method_27704(new class_11719.class_11721(class_2960.method_60655("hook", "icons")));
     private static volatile Set<UUID> users = Set.of();
+    private static final Set<UUID> testUsers = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static Thread thread;
 
     private HookUsers() {
@@ -40,7 +41,7 @@ public final class HookUsers {
         if (thread == null) start();
         class_310 mc = class_310.method_1551();
         if (mc.field_1724 != null && id.equals(mc.field_1724.method_5667())) return true;
-        return users.contains(id);
+        return users.contains(id) || testUsers.contains(id);
     }
 
     /** The HK icon followed by a space, to put in front of a name. */
@@ -56,9 +57,7 @@ public final class HookUsers {
 
     /** Tests only: marks a player as a HookVisuals user. */
     public static void testAdd(UUID id) {
-        Set<UUID> next = new HashSet<>(users);
-        next.add(id);
-        users = next;
+        testUsers.add(id);
     }
 
     public static synchronized void start() {

@@ -1639,6 +1639,8 @@ final class CartTest {
             mc.field_1687.method_53875(friendFake);
         }
         if (clock == 150) shot(mc, "badge_tag");
+        if (clock == 154) mc.field_1690.method_31043(net.minecraft.class_5498.field_26666);
+        if (clock == 166) shot(mc, "badge_self");
         if (clock == 152 && mc.method_1562() != null) {
             net.minecraft.class_640 me = mc.method_1562().method_2871(p.method_5667());
             String tab = me == null ? "none" : mc.field_1705.method_1750().method_1918(me).getString();
