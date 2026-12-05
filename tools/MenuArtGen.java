@@ -26,12 +26,11 @@ public final class MenuArtGen {
         root.mkdirs();
         File[] old = root.listFiles();
         if (old != null) for (File f : old) if (f.isFile()) f.delete();
-        theme(root, "castle", MenuArtGen::castleTheme);
-        theme(root, "caves", MenuArtGen::cavesTheme);
-        theme(root, "nether", MenuArtGen::netherTheme);
-        theme(root, "end", MenuArtGen::endTheme);
-        theme(root, "winter", MenuArtGen::winterTheme);
-        theme(root, "hook", MenuArtGen::hookTheme);
+        theme(root, "overworld", MenuArtGen::overworldTheme);
+        theme(root, "caves", MenuArtGen::cavesTheme2);
+        theme(root, "nether", MenuArtGen::netherTheme2);
+        theme(root, "end", MenuArtGen::endTheme2);
+        theme(root, "winter", MenuArtGen::winterTheme2);
         theme(root, "hookdark", sc -> hookPlainTheme(sc, true));
         theme(root, "hooklight", sc -> hookPlainTheme(sc, false));
         System.out.println("lobby themes written to " + root.getAbsolutePath());
@@ -1106,5 +1105,459 @@ public final class MenuArtGen {
         }
         s.fx("glow", "mid", cx, cy, 1, 1, 0x4FD1A5, 9);
         s.fx("sparkle", "mid", x0 - 6, y0 - 6, w + 12, h + 12, 0xE8FFF6, 10);
+    }
+
+    // ================================================================= THEMES (v2, 2026-12)
+
+    /** Soft round light added into an image (for suns, lamps, crystals). */
+    static void bloom(BufferedImage img, int cx, int cy, double r, int color, double strength) {
+        for (int y = (int) (cy - r); y <= cy + r; y++) for (int x = (int) (cx - r); x <= cx + r; x++) {
+            double d = Math.hypot(x - cx, y - cy) / r;
+            if (d >= 1 || x < 0 || y < 0 || x >= img.getWidth() || y >= img.getHeight()) continue;
+            double a = Math.pow(1 - d, 2.0) * strength;
+            int prev = img.getRGB(x, y);
+            if ((prev >>> 24) == 0) img.setRGB(x, y, argb((int) (a * 255), color));
+            else img.setRGB(x, y, (prev & 0xFF000000) | (mix(prev, hex(color), a) & 0xFFFFFF));
+        }
+    }
+
+    /** Smooth mountain silhouette, lit from the left, fading into the haze colour towards its foot. */
+    static int[] ridge(BufferedImage img, long seed, int base, int amp, double scale, int body, int lit, int haze, int snow) {
+        int w = img.getWidth();
+        int[] top = new int[w];
+        for (int x = 0; x < w; x++) top[x] = base - (int) Math.round((fbm(x / scale, seed) * 1.6 - 0.3) * amp);
+        for (int x = 0; x < w; x++) {
+            int slope = top[Math.min(w - 1, x + 2)] - top[Math.max(0, x - 2)];
+            for (int y = Math.max(0, top[x]); y < H; y++) {
+                int depth = y - top[x];
+                int c = slope > 0 ? mix(lit, body, Math.min(1, depth / 26.0)) : body;
+                if (snow != 0 && top[x] < base - amp * 0.35 && depth < 4 + hash(x, seed) * 6) c = slope > 0 ? hex(snow) : mix(hex(snow), body, 0.45);
+                if (hash2(x / 2, y / 2, seed) > 0.9) c = shade(c, -6);
+                c = mix(c, haze, Math.min(1, depth / 70.0) * 0.55);
+                img.setRGB(x, y, c);
+            }
+        }
+        return top;
+    }
+
+    static void birch(BufferedImage img, int x, int ground, int leaf) {
+        int h = 12 + RNG.nextInt(6);
+        for (int j = 0; j < h; j++) { set(img, x, ground - j, hex(0xe8e4d6)); set(img, x + 1, ground - j, j % 4 == 1 ? hex(0x2a2a26) : hex(0xcfc9b8)); }
+        for (int i = -4; i <= 5; i++) for (int j = 0; j < 8; j++) {
+            if ((Math.abs(i) > 3 && (j < 2 || j > 5)) || RNG.nextInt(7) == 0) continue;
+            set(img, x + i, ground - h - 4 + j, j < 2 ? shade(leaf, 16) : j > 5 ? shade(leaf, -14) : leaf);
+        }
+    }
+
+    /** Small village house with a warm window and a chimney. */
+    static void house(BufferedImage img, Scene s, String layer, int x, int ground, int w, int wall, int roof, boolean snowRoof) {
+        int h = 12;
+        for (int i = 0; i < w; i++) for (int j = 0; j < h; j++) set(img, x + i, ground - h + j, (i == 0 || i == w - 1) ? hex(0x5a3d24) : (j % 4 == 3 ? shade(wall, -14) : wall));
+        int peak = w / 2 + 2;
+        for (int j = 0; j < peak; j++) for (int i = -2 + j; i < w + 2 - j; i++) set(img, x + i, ground - h - j, snowRoof && j < peak - 1 ? (j < 2 ? hex(0xf4f8ff) : hex(0xdfe8f5)) : (j % 2 == 0 ? roof : shade(roof, -16)));
+        rect(img, x + w - 5, ground - h - peak - 2, 3, peak, hex(0x5b5b60));
+        rect(img, x + 3, ground - 8, 3, 3, hex(0xffd27a));
+        rect(img, x + w / 2, ground - 6, 3, 6, hex(0x3a2615));
+        s.fx("window", layer, x + 3, ground - 8, 3, 3, 0xFFC864, 2);
+        s.fx("smoke", layer, x + w - 4, ground - h - peak - 3, 1, 1, snowRoof ? 0xCFD8E6 : 0xBFB6AA, 5);
+    }
+
+    // ------------------------------------------------------------ Overworld: golden hour over a river valley
+
+    static void overworldTheme(Scene s) {
+        BufferedImage sky = gradient(new int[]{hex(0x23386e), hex(0x2f4a86), hex(0x4f5f9c), hex(0x7f6fa4), hex(0xb97a96), hex(0xe5927f), hex(0xf6b27a), hex(0xffd08f), hex(0xffe2a8)}, 225);
+        bloom(sky, 452, 196, 130, 0xffc47a, 0.55);
+        bloom(sky, 452, 196, 42, 0xfff0c8, 0.8);
+        for (int x = 452 - 15; x <= 452 + 15; x++) for (int y = 196 - 15; y <= 196 + 15; y++) if (Math.hypot(x - 452, y - 196) <= 15) set(sky, x, y, hex(0xfff6dc));
+        stars(sky, 40, 60, 0xffffff);
+        s.layer("sky", sky, 0, 0, 0, false);
+        s.layer("clouds", clouds(22, 0xD8f3b7a0, 0xE8ffe0c0, 0xC0b88086), 0, 3.5f, 30, false);
+
+        BufferedImage far = img(720, H);
+        ridge(far, 11, 205, 44, 70, hex(0x8a7aa8), hex(0xe8b2a0), hex(0xd89c94), 0xfde6dc);
+        ridge(far, 12, 228, 30, 55, hex(0x6c6a98), hex(0xc99a98), hex(0xb88e96), 0);
+        s.layer("far", far, 5, 0, 0, false);
+
+        BufferedImage hills = img(760, H);
+        int[] ht = ridge(hills, 21, 250, 22, 60, hex(0x4f6d58), hex(0x9fae6a), hex(0x8c8a80), 0);
+        for (int x = 2; x < 758; x += 4 + RNG.nextInt(5)) {
+            if (RNG.nextInt(3) == 0) birch(hills, x, ht[x] + 1, hex(0x6d8f45));
+            else oak(hills, x, ht[x] + 1, mix(hex(0x3f6b33), hex(0x8c8a80), 0.25), hex(0x3a2a1c));
+        }
+        s.layer("hills", hills, 9, 0, 0, false);
+
+        BufferedImage mid = img(780, H);
+        int[] mt = new int[780];
+        for (int x = 0; x < 780; x++) mt[x] = 268 - (int) Math.round(fbm(x / 50.0, 31) * 14);
+        int river0 = 300, river1 = 470;
+        for (int x = 0; x < 780; x++) for (int y = mt[x]; y < H; y++) {
+            double bank = Math.pow(Math.max(0, y - 272) / 88.0, 0.8) * 150 + Math.sin(y / 6.0) * 3;
+            boolean water = y >= 272 && x > river0 - bank && x < river1 + bank * 0.6;
+            int c;
+            if (water) {
+                double d = (y - 272) / 90.0;
+                c = mix(hex(0xf2b98a), hex(0x3c5a86), Math.min(1, d * 1.6));
+                if (Math.abs(x - 452) < 10 - d * 8 && ((x + y) & 1) == 0) c = mix(c, hex(0xfff0c8), 0.7);
+            } else {
+                int depth = y - mt[x];
+                c = depth < 2 ? hex(0x8fbf58) : depth < 5 ? hex(0x6f9f45) : hex(0x4c7a38);
+                if (hash2(x / 2, y / 2, 5) > 0.8) c = shade(c, -10);
+                c = mix(c, hex(0x1b2a1c), Math.max(0, (y - 290) / 70.0) * 0.9);
+            }
+            mid.setRGB(x, y, c);
+        }
+        s.fx("shimmer", "mid", river0 + 10, 276, river1 - river0 - 40, 30, 0xFFF0C8, 14);
+        house(mid, s, "mid", 190, mt[196], 16, hex(0xb08a5a), hex(0x7a3b2c), false);
+        house(mid, s, "mid", 222, mt[228], 14, hex(0xc29a66), hex(0x6a3427), false);
+        house(mid, s, "mid", 540, mt[546], 18, hex(0xb08a5a), hex(0x7a3b2c), false);
+        for (int x = 0; x < 780; x += 9 + RNG.nextInt(10)) if ((x < 180 || x > 600) && RNG.nextBoolean()) oak(mid, x, mt[x], hex(0x3d7a32), hex(0x4a3320));
+        s.layer("mid", mid, 13, 0, 0, false);
+
+        BufferedImage near = img(820, H);
+        int[] nt = new int[820];
+        for (int x = 0; x < 820; x++) {
+            double l = Math.max(0, 1 - x / 230.0), r = Math.max(0, (x - 600) / 220.0);
+            nt[x] = 360 - (int) Math.round(Math.max(l * l * 95, r * r * 80) + fbm(x / 30.0, 41) * 6);
+        }
+        for (int x = 0; x < 820; x++) for (int y = Math.max(0, nt[x]); y < H; y++) {
+            int depth = y - nt[x];
+            int c = depth < 2 ? hex(0x7fb04a) : depth < 6 ? hex(0x4f8a35) : hex(0x2c4f24);
+            if (hash2(x, y, 9) > 0.92) c = shade(c, -12);
+            c = mix(c, hex(0x0b120a), Math.min(1, depth / 60.0) * 0.8);
+            near.setRGB(x, y, c);
+        }
+        bigOak(near, 70, nt[70]);
+        for (int x = 0; x < 820; x += 3) {
+            if (nt[x] > 345) continue;
+            int f = RNG.nextInt(9);
+            if (f == 0) { set(near, x, nt[x] - 2, hex(0xffe14a)); set(near, x, nt[x] - 1, hex(0x3c7a2a)); }
+            if (f == 1) { set(near, x, nt[x] - 2, hex(0xff5a6a)); set(near, x, nt[x] - 1, hex(0x3c7a2a)); }
+            if (f == 2) { set(near, x, nt[x] - 3, hex(0xd8e6ff)); set(near, x, nt[x] - 2, hex(0x3c7a2a)); set(near, x, nt[x] - 1, hex(0x3c7a2a)); }
+        }
+        lantern(near, s, "near", 160, nt[160]);
+        s.fx("flies", "near", 0, 230, 820, 110, 0xFFF2B0, 18);
+        s.layer("near", near, 20, 0, 0, false);
+    }
+
+    static void bigOak(BufferedImage img, int x, int ground) {
+        for (int j = 0; j < 46; j++) rect(img, x - 3 + (j > 30 ? (j - 30) / 5 : 0), ground - j, 6, 1, j % 5 == 0 ? hex(0x2e2014) : hex(0x46301c));
+        rect(img, x + 2, ground - 34, 14, 3, hex(0x46301c));
+        int[][] blobs = {{x, ground - 56, 26}, {x + 18, ground - 46, 18}, {x - 16, ground - 46, 18}, {x + 6, ground - 70, 18}};
+        for (int[] b : blobs) for (int i = -b[2]; i <= b[2]; i++) for (int j = -b[2] * 2 / 3; j <= b[2] * 2 / 3; j++) {
+            double d = Math.hypot(i, j * 1.5) / b[2];
+            if (d > 1 || hash2(i + b[0], j + b[1], 77) > 0.94 && d > 0.8) continue;
+            int c = j < -b[2] / 3 ? hex(0x6fa43e) : j > b[2] / 4 ? hex(0x2c5a24) : hex(0x4a8434);
+            if (i > b[2] / 3) c = shade(c, -12);
+            if (hash2(i + b[0], j + b[1], 78) > 0.85) c = shade(c, 10);
+            set(img, b[0] + i, b[1] + j, c);
+        }
+    }
+
+    // ------------------------------------------------------------ The Caves: a lush cave with an underground lake
+
+    static void cavesTheme2(Scene s) {
+        BufferedImage sky = gradient(new int[]{hex(0x06080b), hex(0x0a0e12), hex(0x0e1418), hex(0x11191c), hex(0x0f1517)}, 360);
+        bloom(sky, 330, 210, 210, 0x1d5a4a, 0.35);
+        bloom(sky, 120, 250, 120, 0x7a3a14, 0.25);
+        s.layer("sky", sky, 0, 0, 0, false);
+
+        BufferedImage far = img(720, H);
+        for (int x = 0; x < 720; x++) {
+            int ceil = 40 + (int) (fbm(x / 40.0, 61) * 50), floor = 250 + (int) (fbm(x / 35.0, 62) * 30);
+            for (int y = 0; y < H; y++) {
+                if (y > ceil && y < floor) continue;
+                int c = mix(hex(0x1b2226), hex(0x2a3134), hash2(x / 3, y / 3, 63));
+                far.setRGB(x, y, mix(c, hex(0x10241f), 0.35));
+            }
+        }
+        for (int k = 0; k < 26; k++) { int x = RNG.nextInt(720); int len = 10 + RNG.nextInt(40); for (int j = 0; j < len; j++) for (int i = -(len - j) / 8; i <= (len - j) / 8; i++) set(far, x + i, 40 + j, hex(0x2a3134)); }
+        for (int k = 0; k < 4; k++) { int x = 180 + k * 130 + RNG.nextInt(30), w = 14 + RNG.nextInt(10); for (int y = 30; y < 280; y++) { int ww = w + (int) (Math.abs(y - 150) / 12.0); for (int i = -ww / 2; i <= ww / 2; i++) set(far, x + i, y, mix(i < 0 ? hex(0x2e3437) : hex(0x22282b), hex(0x10241f), 0.3)); } }
+        for (int k = 0; k < 60; k++) { int x = RNG.nextInt(720), y = 60 + RNG.nextInt(200); if ((get(far, x, y) >>> 24) != 0) { set(far, x, y, hex(0x9affc8)); s.fx("glow", "far", x, y, 1, 1, 0x7AFFB0, 1); } }
+        s.layer("far", far, 5, 0, 0, false);
+        s.fx("fall", "far", 96, 70, 8, 190, 0xFF8A2A, 6);
+        s.fx("glow", "far", 100, 255, 1, 1, 0xFF7A1A, 7);
+
+        BufferedImage mid = img(760, H);
+        for (int x = 0; x < 760; x++) {
+            int ceil = 20 + (int) (fbm(x / 30.0, 71) * 34);
+            for (int y = 0; y < ceil; y++) mid.setRGB(x, y, mix(hex(0x262d30), hex(0x343c3e), hash2(x / 2, y / 2, 72)));
+            for (int y = ceil; y < ceil + 3; y++) mid.setRGB(x, y, hex(0x4f7a2e));
+        }
+        for (int k = 0; k < 34; k++) {
+            int x = RNG.nextInt(760), len = 20 + RNG.nextInt(70);
+            for (int j = 0; j < len; j++) set(mid, x, 30 + j, j % 6 == 5 ? hex(0xffb347) : hex(0x3f7a2a));
+            if (RNG.nextBoolean()) { rect(mid, x - 1, 30 + len - 3, 3, 3, hex(0xffb347)); s.fx("glow", "mid", x, 30 + len - 2, 1, 1, 0xFFB347, 3); }
+        }
+        for (int k = 0; k < 14; k++) {
+            int x = 20 + RNG.nextInt(720), len = 16 + RNG.nextInt(30);
+            for (int j = 0; j < len; j++) for (int i = -(len - j) / 6; i <= (len - j) / 6; i++) set(mid, x + i, 28 + j, i < 0 ? hex(0x8a6e58) : hex(0x6e5644));
+            s.fx("drip", "mid", x, 28 + len, 1, 120, 0x9CC8FF, 1);
+        }
+        int[] mt = new int[760];
+        for (int x = 0; x < 760; x++) mt[x] = 278 - (int) (fbm(x / 40.0, 73) * 24);
+        for (int x = 0; x < 760; x++) for (int y = mt[x]; y < H; y++) {
+            int c = y - mt[x] < 3 ? hex(0x5f8f34) : mix(hex(0x2b3336), hex(0x1a2022), (y - mt[x]) / 60.0);
+            if (hash2(x / 2, y / 2, 74) > 0.85) c = shade(c, 8);
+            mid.setRGB(x, y, c);
+        }
+        geode2(mid, s, 600, mt[600]);
+        s.layer("mid", mid, 11, 0, 0, false);
+
+        BufferedImage near = img(820, H);
+        int lakeY = 300;
+        for (int x = 0; x < 820; x++) for (int y = lakeY; y < H; y++) {
+            double d = (y - lakeY) / 60.0;
+            int c = mix(hex(0x1a6a7a), hex(0x06161c), Math.min(1, d));
+            if (((x / 5 + y) % 9 == 0) && hash2(x, y, 81) > 0.6) c = shade(c, 22);
+            near.setRGB(x, y, c);
+        }
+        s.fx("shimmer", "near", 180, 304, 440, 30, 0x7FE8FF, 16);
+        int[] lt = new int[820], rt = new int[820];
+        for (int x = 0; x < 820; x++) {
+            lt[x] = x < 220 ? 360 - (int) (Math.pow(1 - x / 220.0, 1.3) * 110 + fbm(x / 20.0, 82) * 8) : H;
+            rt[x] = x > 600 ? 360 - (int) (Math.pow((x - 600) / 220.0, 1.3) * 100 + fbm(x / 20.0, 83) * 8) : H;
+            int t = Math.min(lt[x], rt[x]);
+            for (int y = Math.max(0, t); y < H; y++) {
+                int c = y - t < 3 ? hex(0x6fa43a) : y - t < 6 ? hex(0x3f6e2a) : mix(hex(0x2e3638), hex(0x0b0f10), (y - t) / 80.0);
+                near.setRGB(x, y, c);
+            }
+        }
+        for (int k = 0; k < 7; k++) { int x = 10 + k * 30; dripleaf(near, x, lt[x]); }
+        for (int k = 0; k < 6; k++) { int x = 630 + k * 32; azalea(near, x, rt[x]); }
+        for (int x = 0; x < 820; x += 2) if (Math.min(lt[x], rt[x]) < H && RNG.nextInt(10) == 0) { int t = Math.min(lt[x], rt[x]); set(near, x, t - 1, hex(0xc8ff9a)); }
+        s.fx("dust", "-", 0, 0, 640, 360, 0xBFFFE0, 26);
+        s.layer("near", near, 20, 0, 0, false);
+    }
+
+    static void geode2(BufferedImage img, Scene s, int cx, int ground) {
+        for (int i = -26; i <= 26; i++) for (int j = -22; j <= 0; j++) {
+            double d = Math.hypot(i / 26.0, j / 22.0);
+            if (d > 1) continue;
+            int c = d > 0.86 ? hex(0x3a3d44) : d > 0.74 ? hex(0xd8d4c8) : (hash2(i, j, 91) > 0.6 ? hex(0x9a6ad8) : hex(0x6a3fae));
+            set(img, cx + i, ground + j, c);
+        }
+        for (int k = 0; k < 5; k++) {
+            int x = cx - 14 + k * 7, h = 4 + RNG.nextInt(8);
+            for (int j = 0; j < h; j++) set(img, x, ground - 3 - j, j > h - 2 ? hex(0xf0d8ff) : hex(0xc08cff));
+        }
+        s.fx("sparkle", "mid", cx - 20, ground - 22, 40, 20, 0xE6C8FF, 7);
+        s.fx("glow", "mid", cx, ground - 10, 1, 1, 0xA070FF, 6);
+    }
+
+    static void dripleaf(BufferedImage img, int x, int ground) {
+        int h = 10 + RNG.nextInt(14);
+        for (int j = 0; j < h; j++) set(img, x, ground - j, hex(0x3f7a2a));
+        for (int i = -5; i <= 5; i++) { set(img, x + i, ground - h, hex(0x7fc04a)); if (Math.abs(i) < 5) set(img, x + i, ground - h + 1, hex(0x4f8f34)); }
+    }
+
+    static void azalea(BufferedImage img, int x, int ground) {
+        for (int i = -7; i <= 7; i++) for (int j = -6; j <= 0; j++) {
+            if (Math.hypot(i / 7.0, j / 6.0) > 1) continue;
+            int c = hash2(i + x, j, 92) > 0.82 ? hex(0xe07ad0) : (j < -3 ? hex(0x6fa43a) : hex(0x4a8030));
+            set(img, x + i, ground - 3 + j, c);
+        }
+        rect(img, x, ground - 3, 1, 3, hex(0x5a3d24));
+    }
+
+    // ------------------------------------------------------------ The Nether: crimson forest, lava sea and a fortress
+
+    static void netherTheme2(Scene s) {
+        BufferedImage sky = gradient(new int[]{hex(0x1a0606), hex(0x2a0a0a), hex(0x3d0f0c), hex(0x541810), hex(0x6e2414), hex(0x8a3418)}, 300);
+        for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) if (hash2(x / 4, y / 4, 101) > 0.93) set(sky, x, y, mix(get(sky, x, y), hex(0x9a3a20), 0.25));
+        s.layer("sky", sky, 0, 0, 0, false);
+        s.fx("fog", "-", 0, 150, 640, 60, 0xFF6A3A, 0);
+
+        BufferedImage far = img(720, H);
+        for (int k = 0; k < 18; k++) {
+            int x = RNG.nextInt(720), w = 8 + RNG.nextInt(18), top = 60 + RNG.nextInt(120);
+            for (int i = 0; i < w; i++) for (int y = top + (i % 3); y < H; y++) far.setRGB(Math.min(719, x + i), y, mix(hex(0x3a1414), hex(0x5a2018), i / (double) w * 0.5));
+        }
+        int[] ft = ridge(far, 102, 250, 30, 50, hex(0x40130f), hex(0x6a2416), hex(0x6a2416), 0);
+        s.layer("far", far, 5, 0, 0, false);
+
+        BufferedImage mid = img(760, H);
+        int bridgeY = 200;
+        for (int x = 80; x < 700; x++) for (int y = bridgeY; y < bridgeY + 8; y++) mid.setRGB(x, y, (x + y) % 5 == 0 ? hex(0x2a1418) : hex(0x3a1c20));
+        for (int x = 80; x < 700; x += 3) mid.setRGB(x, bridgeY - 1, hex(0x2a1418));
+        for (int k = 0; k < 6; k++) {
+            int px = 110 + k * 110;
+            for (int y = bridgeY + 8; y < H; y++) for (int i = 0; i < 10; i++) mid.setRGB(px + i, y, (y / 4 + i) % 5 == 0 ? hex(0x2a1418) : hex(0x341a1e));
+            for (int y = bridgeY + 8; y < bridgeY + 22; y++) for (int i = -10; i < 20; i++) if (Math.hypot(i - 4.5, (y - bridgeY - 8) * 1.4) > 14) set(mid, px + i, y, hex(0x341a1e));
+        }
+        rect(mid, 380, bridgeY - 40, 30, 40, hex(0x3a1c20));
+        for (int i = 0; i < 30; i += 4) rect(mid, 380 + i, bridgeY - 44, 2, 4, hex(0x3a1c20));
+        rect(mid, 392, bridgeY - 30, 6, 8, hex(0xff9a3a));
+        s.fx("window", "mid", 392, bridgeY - 30, 6, 8, 0xFF8A2A, 3);
+        int lavaY = 268;
+        for (int x = 0; x < 760; x++) for (int y = lavaY; y < H; y++) {
+            int c = mix(hex(0xffb030), hex(0xd04a10), Math.min(1, (y - lavaY) / 40.0));
+            if (hash2(x / 3, y / 2, 104) > 0.8) c = shade(c, 24);
+            mid.setRGB(x, y, c);
+        }
+        s.fx("lava", "mid", 0, lavaY, 760, 30, 0xFFD060, 30);
+        s.layer("mid", mid, 11, 0, 0, false);
+
+        BufferedImage near = img(820, H);
+        int[] nt = new int[820];
+        for (int x = 0; x < 820; x++) {
+            double l = Math.max(0, 1 - x / 260.0), r = Math.max(0, (x - 570) / 250.0);
+            nt[x] = 362 - (int) Math.round(Math.max(l * 110, r * 100) + fbm(x / 18.0, 111) * 6);
+        }
+        for (int x = 0; x < 820; x++) for (int y = Math.max(0, nt[x]); y < H; y++) {
+            int depth = y - nt[x];
+            int c = depth < 3 ? hex(0xb02030) : depth < 6 ? hex(0x7a1424) : mix(hex(0x5a1418), hex(0x140406), depth / 70.0);
+            if (hash2(x, y, 112) > 0.9) c = shade(c, 14);
+            near.setRGB(x, y, c);
+        }
+        crimsonTree(near, 60, nt[60], 64);
+        crimsonTree(near, 150, nt[150], 44);
+        crimsonTree(near, 730, nt[730], 58);
+        for (int x = 0; x < 820; x += 4) if (nt[x] < 350 && RNG.nextInt(4) == 0) { int h = 2 + RNG.nextInt(5); for (int j = 0; j < h; j++) set(near, x, nt[x] - 1 - j, hex(0xd03040)); }
+        s.fx("fire", "near", 640, nt[640] - 2, 5, 8, 0xFF7A1A, 0);
+        s.fx("ash", "-", 0, 0, 640, 360, 0xFF9A6A, 24);
+        s.layer("near", near, 20, 0, 0, false);
+    }
+
+    static void crimsonTree(BufferedImage img, int x, int ground, int h) {
+        for (int j = 0; j < h; j++) rect(img, x - 2, ground - j, 5, 1, j % 3 == 0 ? hex(0x6a1a2a) : hex(0x8a2236));
+        int cy = ground - h, r = h / 3;
+        for (int i = -r - 4; i <= r + 4; i++) for (int j = -r / 2; j <= r / 3; j++) {
+            if (Math.hypot(i / (double) (r + 4), j / (double) (r / 2 + 1)) > 1) continue;
+            int c = hash2(i + x, j, 113) > 0.85 ? hex(0xff7a3a) : j < 0 ? hex(0xa8102a) : hex(0x7a0a1e);
+            set(img, x + i, cy + j, c);
+        }
+        for (int k = 0; k < 6; k++) { int vx = x - r + RNG.nextInt(2 * r), len = 4 + RNG.nextInt(r); for (int j = 0; j < len; j++) set(img, vx, cy + r / 3 + j, hex(0xb01a30)); }
+        set(img, x - r / 2, cy + r / 3 + 1, hex(0xff9a4a));
+    }
+
+    // ------------------------------------------------------------ End: the main island, the pillar ring and the dragon
+
+    static void endTheme2(Scene s) {
+        BufferedImage sky = gradient(new int[]{hex(0x020104), hex(0x07040d), hex(0x0d0718), hex(0x150b24), hex(0x1d1030), hex(0x24143a)}, 320);
+        for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) {
+            double n = fbm(x / 60.0 + y / 90.0, 121) * fbm(y / 50.0, 122);
+            if (n > 0.32 && dither(x, y, (n - 0.32) * 2)) set(sky, x, y, mix(get(sky, x, y), hex(0x5a3a7a), 0.35));
+        }
+        stars(sky, 340, 330, 0xd8b8ff);
+        s.layer("sky", sky, 0, 0, 0, false);
+        s.fx("rise", "-", 0, 140, 640, 220, 0xC98BFF, 24);
+
+        // far: small outer islands and the back half of the pillar ring
+        BufferedImage far = img(720, H);
+        int[][] outer = {{70, 130, 46}, {650, 110, 38}, {210, 90, 22}, {560, 170, 30}};
+        for (int[] is : outer) island(far, is[0], is[1], is[2], hex(0x7e7a58), hex(0x4a4636));
+        int cx = 360, islandTop = 236;
+        int[] backPillars = {200, 270, 330, 400, 470, 530};
+        int[] backH = {70, 104, 86, 120, 92, 78};
+        for (int k = 0; k < backPillars.length; k++) pillar(far, s, "far", backPillars[k], islandTop + 2, 13, backH[k], 0.4, k == 2);
+        s.layer("far", far, 4, 0, 0, false);
+        s.fx("dragonback", "far", cx, 125, 520, 110, 0x000000, 0);
+
+        // mid: the main island with its underside, the exit portal in the middle
+        BufferedImage mid = img(760, H);
+        int mcx = 380;
+        for (int x = 40; x < 720; x++) {
+            double u = (x - mcx) / 340.0;
+            if (Math.abs(u) > 1) continue;
+            int top = islandTop + (int) Math.round(u * u * 26 + (fbm(x / 22.0, 131) - 0.5) * 6);
+            int bottom = islandTop + 20 + (int) Math.round((1 - u * u) * 120 * (0.75 + 0.25 * fbm(x / 15.0, 132)));
+            for (int y = top; y < Math.min(H, bottom); y++) {
+                int depth = y - top;
+                int c = depth < 2 ? hex(0xf2edb4) : depth < 10 ? hex(0xddd69a) : mix(hex(0xb8b07a), hex(0x2a2236), Math.min(1, (depth - 10) / 110.0));
+                if (hash2(x / 2, y / 2, 133) > 0.82) c = shade(c, -14);
+                mid.setRGB(x, y, c);
+            }
+        }
+        // exit portal: bedrock bowl, black portal surface and the pillar with the egg
+        int pTop = islandTop + 2;
+        for (int i = -34; i <= 34; i++) for (int j = 0; j < 8; j++) set(mid, mcx + i, pTop - 2 + j, Math.abs(i) > 28 || j > 5 ? ((i + j) % 3 == 0 ? hex(0x3a3a3e) : hex(0x55555a)) : hex(0x050308));
+        for (int j = 0; j < 26; j++) rect(mid, mcx - 2, pTop - 4 - j, 5, 1, j % 3 == 0 ? hex(0x3a3a3e) : hex(0x55555a));
+        for (int j = 0; j < 9; j++) { int half = j < 2 ? 2 + j : j < 6 ? 4 : 4 - (j - 5); for (int i = -half; i <= half; i++) set(mid, mcx + i, pTop - 31 - j, (i + j) % 4 == 0 ? hex(0x4a1a6a) : hex(0x14081e)); }
+        s.fx("portal", "mid", mcx - 27, pTop, 54, 3, 0x9A5AFF, 0);
+        s.fx("sparkle", "mid", mcx - 30, pTop - 20, 60, 22, 0xC890FF, 10);
+        s.layer("mid", mid, 9, 0, 0, false);
+
+        // near: the front pillars of the ring (bigger), with crystals and cages
+        BufferedImage near = img(800, H);
+        int[] frontX = {110, 230, 560, 690};
+        int[] frontH = {150, 118, 132, 166};
+        for (int k = 0; k < frontX.length; k++) pillar(near, s, "near", frontX[k], H - 34 + (k % 2) * 10, 26, frontH[k], 0.0, k == 1 || k == 3);
+        for (int x = 0; x < 800; x++) {
+            int t = H - 30 + (int) (fbm(x / 25.0, 141) * 10);
+            for (int y = t; y < H; y++) near.setRGB(x, y, y - t < 2 ? hex(0xe6e0a4) : mix(hex(0xc8c08a), hex(0x0c0a14), (y - t) / 30.0));
+        }
+        s.layer("near", near, 16, 0, 0, false);
+        s.fx("dragonfront", "near", 400, 120, 560, 120, 0x000000, 0);
+    }
+
+    /** Obsidian pillar with an end crystal on top; haze 0..1 blends it into the sky for distance. */
+    static void pillar(BufferedImage img, Scene s, String layer, int x, int ground, int w, int h, double haze, boolean cage) {
+        int fog = hex(0x1d1030);
+        for (int i = 0; i < w; i++) for (int j = 0; j < h; j++) {
+            int c = i < Math.max(1, w / 6) ? hex(0x3a2a58) : i > w - 2 ? hex(0x0a0610) : ((i * 3 + j) % 11 == 0 ? hex(0x241838) : hex(0x140c22));
+            set(img, x + i, ground - j, mix(c, fog, haze));
+        }
+        int top = ground - h, cs = Math.max(3, w / 2);
+        int cx = x + w / 2 - cs / 2, cy = top - cs - 4;
+        rect(img, x + w / 2 - 1, top - 2, 3, 2, mix(hex(0x55555a), fog, haze));
+        rect(img, cx, cy, cs, cs, mix(hex(0xf0a8ff), fog, haze * 0.6));
+        rect(img, cx + cs / 4, cy + cs / 4, Math.max(1, cs / 2), Math.max(1, cs / 2), mix(hex(0xffffff), fog, haze * 0.6));
+        if (cage) {
+            int c = mix(hex(0xb8b8c0), fog, haze);
+            for (int i = -2; i <= w + 1; i += 3) for (int j = 0; j < cs + 8; j++) set(img, x + i, top - j - 1, c);
+            for (int i = -2; i <= w + 1; i++) set(img, x + i, top - cs - 9, c);
+        }
+        s.fx("crystal", layer, cx + cs / 2, cy + cs / 2, cs, cs, 0xF0A8FF, 0);
+    }
+
+    // ------------------------------------------------------------ Winter Edition: a snowy village at dusk
+
+    static void winterTheme2(Scene s) {
+        BufferedImage sky = gradient(new int[]{hex(0x141a3a), hex(0x1f2a55), hex(0x34407a), hex(0x5a5c96), hex(0x8f78a6), hex(0xc493a8), hex(0xe8b4b0)}, 240);
+        stars(sky, 160, 140, 0xd8e8ff);
+        moon(sky, 150, 64, 14, hex(0xf4f6ff), hex(0xdde2f2), hex(0xd8e6ff));
+        s.layer("sky", sky, 0, 0, 0, false);
+        s.layer("aurora", aurora(0x8ff0d0, 0x6ad8c8, 0x9a8cff), 0, 2f, -10, true);
+
+        BufferedImage far = img(720, H);
+        ridge(far, 151, 200, 50, 70, hex(0x5a628e), hex(0xb8c4e6), hex(0x8f8eb0), 0xf4f8ff);
+        ridge(far, 152, 226, 32, 50, hex(0x46507a), hex(0x8f9cc8), hex(0x7a7aa0), 0xe6eefc);
+        s.layer("far", far, 5, 0, 0, false);
+
+        BufferedImage mid = img(760, H);
+        int[] mt = new int[760];
+        for (int x = 0; x < 760; x++) mt[x] = 262 - (int) Math.round(fbm(x / 45.0, 153) * 16);
+        for (int x = 0; x < 760; x++) for (int y = mt[x]; y < H; y++) {
+            int c = mix(hex(0xeef4ff), hex(0xa8b4d6), Math.min(1, (y - mt[x]) / 50.0));
+            if (dither(x, y, 0.15) && y - mt[x] > 3) c = shade(c, -10);
+            mid.setRGB(x, y, c);
+        }
+        for (int x = 240; x < 520; x++) for (int y = 286; y < 300; y++) mid.setRGB(x, y, mix(hex(0xbfd4f0), hex(0x8aa2c8), (y - 286) / 14.0));
+        s.fx("shimmer", "mid", 250, 288, 260, 10, 0xFFFFFF, 10);
+        for (int x = 0; x < 760; x += 6 + RNG.nextInt(8)) if (x < 200 || x > 560) spruce(mid, x, mt[x], hex(0x1f3a3a), 14 + RNG.nextInt(14), hex(0xeef4ff));
+        house(mid, s, "mid", 120, mt[126], 18, hex(0x8a5a36), hex(0x5a2a20), true);
+        house(mid, s, "mid", 150, mt[156], 14, hex(0x9a6a40), hex(0x5a2a20), true);
+        house(mid, s, "mid", 590, mt[598], 20, hex(0x8a5a36), hex(0x5a2a20), true);
+        house(mid, s, "mid", 625, mt[632], 14, hex(0x9a6a40), hex(0x5a2a20), true);
+        s.layer("mid", mid, 11, 0, 0, false);
+
+        BufferedImage near = img(820, H);
+        int[] nt = new int[820];
+        for (int x = 0; x < 820; x++) {
+            double l = Math.max(0, 1 - x / 240.0), r = Math.max(0, (x - 590) / 230.0);
+            nt[x] = 362 - (int) Math.round(Math.max(l * l * 90, r * r * 86) + 14 + fbm(x / 30.0, 154) * 5);
+        }
+        for (int x = 0; x < 820; x++) for (int y = Math.max(0, nt[x]); y < H; y++) {
+            int c = y - nt[x] < 2 ? hex(0xffffff) : mix(hex(0xe6eefc), hex(0x6a7aa8), Math.min(1, (y - nt[x]) / 70.0));
+            if (dither(x, y, 0.08)) c = shade(c, -8);
+            near.setRGB(x, y, c);
+        }
+        bigSpruce(near, 60, nt[60], hex(0x163030), hex(0xf4f8ff));
+        bigSpruce(near, 760, nt[760], hex(0x163030), hex(0xf4f8ff));
+        snowman(near, 680, nt[680]);
+        lantern(near, s, "near", 180, nt[180]);
+        lantern(near, s, "near", 640, nt[640]);
+        s.layer("near", near, 20, 0, 0, false);
+        s.fx("snow", "-", 0, 0, 640, 360, 0xFFFFFF, 70);
     }
 }

@@ -1,0 +1,15 @@
+layer sky.png 640 360 0.0 0.0 0 0
+layer clouds.png 1280 110 0.0 3.5 30 0
+layer far.png 720 360 5.0 0.0 0 0
+layer hills.png 760 360 9.0 0.0 0 0
+fx shimmer mid 310 276 130 30 fff0c8 14
+fx window mid 193 249 3 3 ffc864 2
+fx smoke mid 202 232 1 1 bfb6aa 5
+fx window mid 225 249 3 3 ffc864 2
+fx smoke mid 232 233 1 1 bfb6aa 5
+fx window mid 543 248 3 3 ffc864 2
+fx smoke mid 554 230 1 1 bfb6aa 5
+layer mid.png 780 360 13.0 0.0 0 0
+fx glow near 156 332 1 1 ffd27a 3
+fx flies near 0 230 820 110 fff2b0 18
+layer near.png 820 360 20.0 0.0 0 0

@@ -208,6 +208,8 @@ public final class MenuBackground {
             case "fog" -> fog(ctx, fx, t);
             case "smoke" -> smoke(ctx, fx, t);
             case "scan" -> scan(ctx, fx, t);
+            case "dragonback" -> dragon(ctx, fx, t, false);
+            case "dragonfront" -> dragon(ctx, fx, t, true);
             default -> {
             }
         }
@@ -426,6 +428,96 @@ public final class MenuBackground {
         int y = fx.y + Math.round(((t * 22) % (fx.h + 40)) - 20);
         fill(ctx, fx.x, y, fx.w, 1, argb(0.10f, fx.rgb));
         fill(ctx, fx.x, y + 1, fx.w, 1, argb(0.05f, fx.rgb));
+    }
+
+    /**
+     * The ender dragon circling the main island: x/y is the centre of its orbit, w/h the orbit size. It is drawn
+     * twice per frame (behind the island and in front of it) and only shows in the half of the orbit it belongs to.
+     */
+    /** Tests only: fixed orbit angle for the dragon (radians), or -1. */
+    public static float testDragon = -1.0f;
+
+    private static void dragon(class_332 ctx, Effect fx, float t, boolean front) {
+        float a = testDragon >= 0.0f ? testDragon : t * 0.22f;
+        float depth = (float) Math.sin(a);
+        if (front != depth > 0) return;
+        float x = fx.x + (float) Math.cos(a) * fx.w / 2.0f;
+        float y = fx.y + depth * fx.h * 0.18f - (float) Math.sin(a * 2.0f + 0.6f) * fx.h * 0.22f;
+        float scale = (1.0f + 0.6f * (depth + 1.0f) / 2.0f) * (front ? 1.25f : 0.9f);
+        boolean right = -Math.sin(a) > 0;
+        float flap = (float) Math.sin(t * 4.2f);
+        int body = 0xFF221A2E, edge = 0xFF8A6AC0, wing = 0xFF34284C, wingIn = 0xFF4A3A6A;
+        float shade = front ? 1.0f : 0.75f;
+        // a faint purple haze around it so the black dragon reads against the night sky
+        glow(ctx, Math.round(x), Math.round(y - 4 * scale), 0x6A3AA0, front ? 0.55f : 0.35f, Math.round(5 * scale));
+        ctx.method_51448().pushMatrix();
+        ctx.method_51448().translate(x, y);
+        ctx.method_51448().scale(scale, scale);
+        mirror = !right;
+        try {
+            // far wing (behind the body)
+            wingShape(ctx, -2, -2, flap * 0.8f + 0.15f, dim(wing, 0.7f * shade), dim(wingIn, 0.7f * shade));
+            // tail: a wavy chain of shrinking plates
+            for (int i = 0; i < 14; i++) {
+                float tx = -10 - i * 2.6f, ty = (float) Math.sin(t * 2.4f - i * 0.45f) * (1.0f + i * 0.25f);
+                int sz = Math.max(1, 4 - i / 4);
+                rectf(ctx, tx, ty - sz / 2.0f, 3, sz, dim(i % 3 == 0 ? edge : body, shade));
+                if (i % 2 == 0) rectf(ctx, tx + 1, ty - sz / 2.0f - 1, 1, 1, dim(0xFF6A5A7A, shade));
+            }
+            // body
+            rectf(ctx, -11, -3, 22, 6, dim(body, shade));
+            rectf(ctx, -11, -3, 22, 1, dim(edge, shade));
+            for (int i = -9; i <= 9; i += 3) rectf(ctx, i, -4, 1, 1, dim(0xFF6A5A7A, shade));
+            // legs
+            rectf(ctx, -6, 3, 2, 3, dim(body, shade));
+            rectf(ctx, 5, 3, 2, 3, dim(body, shade));
+            // neck and head
+            for (int i = 0; i < 6; i++) rectf(ctx, 10 + i * 2, -3 - i * 0.7f + (float) Math.sin(t * 2.0f + i * 0.5f) * 0.4f, 3, 3, dim(body, shade));
+            float hy = -7.5f + (float) Math.sin(t * 2.0f + 3.0f) * 0.4f;
+            rectf(ctx, 21, hy, 8, 5, dim(body, shade));
+            rectf(ctx, 29, hy + 1.5f, 5, 3, dim(body, shade));
+            rectf(ctx, 22, hy - 1.5f, 1, 2, dim(edge, shade));
+            rectf(ctx, 25, hy - 1.5f, 1, 2, dim(edge, shade));
+            rectf(ctx, 26, hy + 1, 2, 1, 0xFFE070FF);
+            rectf(ctx, 33, hy + 2, 1, 1, dim(0xFF4A3A5A, shade));
+            // near wing (in front of the body)
+            wingShape(ctx, 0, -2, flap, dim(wing, shade), dim(wingIn, shade));
+        } finally {
+            ctx.method_51448().popMatrix();
+            mirror = false;
+        }
+        // the purple glow of its eyes is visible from afar
+        glow(ctx, Math.round(x + (right ? 26 : -26) * scale), Math.round(y - 6 * scale), 0xD070FF, 0.35f, 2);
+    }
+
+    /** A bat-like wing from the shoulder: lift > 0 raises it, < 0 lowers it. */
+    private static void wingShape(class_332 ctx, float sx, float sy, float lift, int outer, int inner) {
+        int span = 26;
+        for (int i = 0; i < span; i++) {
+            float k = i / (float) span;
+            float tipY = sy - lift * 22.0f * k;
+            float h = Math.max(1.0f, (1.0f - k) * 9.0f + 1.0f);
+            float wx = sx - 4 + i * 0.9f;
+            rectf(ctx, wx, tipY, 1, h, (i % 6 == 0) ? outer : inner);
+            rectf(ctx, wx, tipY, 1, 1, outer);
+        }
+    }
+
+    /** Draw the dragon facing left: x is mirrored here (a negative scale would make the rectangles face away and vanish). */
+    private static boolean mirror;
+
+    private static void rectf(class_332 ctx, float x, float y, float w, float h, int color) {
+        if (mirror) x = -x - w;
+        ctx.method_51448().pushMatrix();
+        ctx.method_51448().translate(x, y);
+        ctx.method_51448().scale(w, h);
+        ctx.method_25294(0, 0, 1, 1, faded(color));
+        ctx.method_51448().popMatrix();
+    }
+
+    private static int dim(int argb, float k) {
+        int r = Math.round(((argb >> 16) & 0xFF) * k), g = Math.round(((argb >> 8) & 0xFF) * k), b = Math.round((argb & 0xFF) * k);
+        return (argb & 0xFF000000) | r << 16 | g << 8 | b;
     }
 
     private static int argb(float alpha, int rgb) {

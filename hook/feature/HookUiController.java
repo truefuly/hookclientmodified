@@ -944,7 +944,7 @@ public final class HookUiController {
         }
         if (var1 == SKY_PREVIEWS) return this.d(190.0f);
         if (var1 == LOBBY_GRID) {
-            int rows = (LobbyTheme.values().length + 2) / 3;
+            int rows = (LobbyTheme.DISPLAY.length + 2) / 3;
             return rows * this.lobbyTileHeight(var2) + (rows - 1) * this.d(12.0f);
         }
         return this.d(26.0f);

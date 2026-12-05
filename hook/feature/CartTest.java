@@ -69,6 +69,7 @@ final class CartTest {
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("badge".equals(ONLY)) { badge(mc, p); return; }
         if ("themes".equals(ONLY)) { themes(mc, p); return; }
+        if ("lobby".equals(ONLY)) { lobby(mc); return; }
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
         if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
@@ -1664,6 +1665,30 @@ final class CartTest {
         if (clock == 305) {
             System.out.println("CARTTEST DONE themes selected=" + UiPalette.selected());
             hook.module.modules.client.Hook.theme.setModeIndex(UiPalette.Black.ordinal());
+            mc.method_1592();
+            phase = 99;
+        }
+    }
+
+    /** -Dhook.carttest.only=lobby: the title screen in every lobby theme (End several times for the dragon). */
+    private static void lobby(class_310 mc) {
+        LobbyTheme[] order = {LobbyTheme.HookVisualsDark, LobbyTheme.HookVisualsLight, LobbyTheme.OverworldCastle, LobbyTheme.OverworldCaves, LobbyTheme.Nether, LobbyTheme.Winter, LobbyTheme.End};
+        if (clock == 100) mc.method_1507(new net.minecraft.class_442());
+        for (int i = 0; i < order.length; i++) {
+            int at = 110 + i * 30;
+            if (clock == at) hook.module.modules.client.Hook.lobbyTheme.setModeIndex(order[i].ordinal());
+            if (clock == at + 25) shot(mc, "lobby_" + order[i].name());
+        }
+        int end = 110 + order.length * 30;
+        float[] angles = {1.2f, 1.9f, 4.4f, 5.6f};
+        for (int k = 1; k <= 4; k++) {
+            if (clock == end + k * 40 - 5) MenuBackground.testDragon = angles[k - 1];
+            if (clock == end + k * 40) shot(mc, "lobby_End_" + k);
+        }
+        if (clock == end + 200) MenuBackground.testDragon = -1.0f;
+        if (clock == end + 210) {
+            System.out.println("CARTTEST DONE lobby");
+            hook.module.modules.client.Hook.lobbyTheme.setModeIndex(LobbyTheme.OverworldCastle.ordinal());
             mc.method_1592();
             phase = 99;
         }

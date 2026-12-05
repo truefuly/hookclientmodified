@@ -1,10 +1,9 @@
 layer sky.png 640 360 0.0 0.0 0 0
-fx ash - 0 0 640 360 6a5a58 40
-layer far.png 720 360 6.0 0.0 0 0
-fx window mid 372 196 4 6 ff7a2a 2
-fx window mid 384 196 4 6 ff7a2a 2
+fx fog - 0 150 640 60 ff6a3a 0
+layer far.png 720 360 5.0 0.0 0 0
+fx window mid 392 170 6 8 ff8a2a 3
+fx lava mid 0 268 760 30 ffd060 30
 layer mid.png 760 360 11.0 0.0 0 0
-fx portal near 574 246 16 24 c889ff 0
-fx fire near 190 272 5 8 7fe8ff 0
-fx rise near 230 228 290 60 ffb13d 18
-layer near.png 800 360 18.0 0.0 0 0
+fx fire near 640 328 5 8 ff7a1a 0
+fx ash - 0 0 640 360 ff9a6a 24
+layer near.png 820 360 20.0 0.0 0 0
