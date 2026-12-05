@@ -68,6 +68,7 @@ final class CartTest {
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("badge".equals(ONLY)) { badge(mc, p); return; }
+        if ("themes".equals(ONLY)) { themes(mc, p); return; }
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
         if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
@@ -1644,6 +1645,25 @@ final class CartTest {
         }
         if (clock == 172) {
             System.out.println("CARTTEST DONE badge uses=" + hook.manager.HookUsers.uses(p.method_5667()));
+            mc.method_1592();
+            phase = 99;
+        }
+    }
+
+    /** -Dhook.carttest.only=themes: the client settings page in Clear, Matte White and Custom (with its colors). */
+    private static void themes(class_310 mc, net.minecraft.class_746 p) {
+        hook.module.Module client = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class);
+        if (clock == 100) mc.method_1507(new HookClickGuiScreen());
+        if (clock == 125 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(client);
+        String[] names = {"Clear", "MatteWhite", "Custom", "MatteBlack"};
+        for (int i = 0; i < names.length; i++) {
+            int at = 140 + i * 40;
+            if (clock == at) hook.module.modules.client.Hook.theme.setModeIndex(UiPalette.valueOf(names[i]).ordinal());
+            if (clock == at + 30) shot(mc, "theme_" + names[i]);
+        }
+        if (clock == 305) {
+            System.out.println("CARTTEST DONE themes selected=" + UiPalette.selected());
+            hook.module.modules.client.Hook.theme.setModeIndex(UiPalette.Black.ordinal());
             mc.method_1592();
             phase = 99;
         }

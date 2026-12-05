@@ -124,6 +124,15 @@ public final class HookUiController {
     private float tipX;
     private float tipY;
     private static final Object THEME_GRID = new Object();
+    private float customAppear;
+
+    private static Setting[] customColors() {
+        return new Setting[]{hook.module.modules.client.Hook.customAccent, hook.module.modules.client.Hook.customBackground, hook.module.modules.client.Hook.customPanels, hook.module.modules.client.Hook.customGlow};
+    }
+
+    private static boolean isCustomColor(Object o) {
+        return List.of(customColors()).contains(o);
+    }
     private static final Object SKY_PREVIEWS = new Object();
     private static final Object LOBBY_GRID = new Object();
 
@@ -264,7 +273,8 @@ public final class HookUiController {
     }
 
     private void drawBackground(UiRenderer var1, float var2) {
-        var1.pushAlpha(var2);
+        // Clear: a much lighter backdrop, the game stays visible behind the menu
+        var1.pushAlpha(var2 * (1.0f - 0.6f * UiPalette.clear()));
         float var3 = (float)this.sh * 0.04f;
         var1.rect(-var3, -var3, (float)this.sw + 2.0f * var3, (float)this.sh + 2.0f * var3, UiRenderer.argb(0.38f, 5, 6, 8));
         var1.gradient(-var3, -var3, (float)this.sw + 2.0f * var3, (float)this.sh + 2.0f * var3, UiPalette.bgTop(0.2f), UiPalette.bgBottom(0.5f));
@@ -272,8 +282,8 @@ public final class HookUiController {
         float var5 = UiPalette.lightAmount();
         float var6 = this.time;
         float mt = UiPalette.matte();
-        if (mt > 0.001f) var1.rect(-var3, -var3, (float)this.sw + 2.0f * var3, (float)this.sh + 2.0f * var3, UiRenderer.argb(mt, 11, 11, 12));
-        float var7 = (UiPalette.selected() == UiPalette.Hook ? 0.35f : 1.0f) * (1.0f - mt);
+        if (mt > 0.001f) var1.rect(-var3, -var3, (float)this.sw + 2.0f * var3, (float)this.sh + 2.0f * var3, UiPalette.matteColor(mt));
+        float var7 = (1.0f - 0.55f * UiPalette.clear()) * (1.0f - mt);
         var1.glow((float)this.sw * (0.28f + 0.16f * (float)Math.sin((double)var6 * 0.031)), (float)this.sh * (0.3f + 0.14f * (float)Math.cos((double)var6 * 0.026)), var4 * 0.62f, UiPalette.light(0.05f * var5 * var7));
         var1.glow((float)this.sw * (0.74f + 0.14f * (float)Math.cos((double)var6 * 0.022 + 1.7)), (float)this.sh * (0.66f + 0.16f * (float)Math.sin((double)var6 * 0.028 + 0.6)), var4 * 0.58f, UiEasing.mix(UiRenderer.argb(0.06f * var7, 190, 195, 205), UiPalette.light(0.06f * var5 * var7), 0.75f));
         var1.glow((float)this.sw * (0.5f + 0.3f * (float)Math.sin((double)var6 * 0.017 + 3.1)), (float)this.sh * (0.5f + 0.24f * (float)Math.sin((double)var6 * 0.021 + 2.2)), var4 * 0.4f, UiRenderer.white(0.025f * var7));
@@ -282,7 +292,7 @@ public final class HookUiController {
 
     private void drawParticles(UiRenderer var1, float var2) {
         if (this.particles.isEmpty()) {
-            int var18 = UiPalette.selected() == UiPalette.Hook ? 26 : 48;
+            int var18 = 48;
             for (int var3 = 0; var3 < var18; ++var3) {
                 UiParticleState var4 = new UiParticleState();
                 var4.x = this.random.nextFloat();
@@ -857,7 +867,14 @@ public final class HookUiController {
         for (Object var33 : var28) {
             float var34 = this.itemHeight(var33, var26);
             if (!(var41 + var34 < var38 - this.d(20.0f)) && !(var41 > var38 + var27 + this.d(20.0f))) {
-                if (var33 instanceof Setting) {
+                if (isCustomColor(var33)) {
+                    float e = this.customAppear;
+                    var1.pushClip(var37 - this.d(10.0f), var41, var26 + this.d(20.0f), Math.max(0.0f, var34));
+                    var1.pushAlpha(e * e);
+                    this.drawRow(var1, var2, (Setting)var33, var37, var41 - (1.0f - e) * this.d(18.0f), var26, this.d(62.0f), var7 && e > 0.95f);
+                    var1.popAlpha();
+                    var1.popClip();
+                } else if (var33 instanceof Setting) {
                     Setting var35 = (Setting)var33;
                     this.drawRow(var1, var2, var35, var37, var41, var26, var34, var7);
                 } else if (var33 == THEME_GRID) {
@@ -895,6 +912,9 @@ public final class HookUiController {
         Setting[] var4 = new Setting[]{hook.module.modules.client.Hook.halloweenMusic, hook.module.modules.client.Hook.halloweenVolume, hook.module.modules.client.Hook.beatShake, hook.module.modules.client.Hook.shakeStrength};
         var2.add("Theme");
         var2.add(THEME_GRID);
+        // Custom theme: its color settings slide in right below the tiles
+        this.customAppear = this.an("theme:custom", UiPalette.selected() == UiPalette.Custom ? 1.0f : 0.0f, 9.0f);
+        if (this.customAppear > 0.01f) var2.addAll(List.of(customColors()));
         var2.add("Lobby Themes");
         var2.add(LOBBY_GRID);
         var2.add("Sound");
@@ -904,6 +924,7 @@ public final class HookUiController {
         var2.addAll(List.of(fr));
         var2.add("Interface");
         for (Setting var6 : var1.getSettings()) {
+            if (isCustomColor(var6)) continue;
             if (var6 == hook.module.modules.client.Hook.theme || var6 == hook.module.modules.client.Hook.lobbyTheme || List.of(var3).contains(var6) || List.of(fr).contains(var6) || List.of(var4).contains(var6)) continue;
             var2.add(var6);
         }
@@ -911,6 +932,9 @@ public final class HookUiController {
     }
 
     private float itemHeight(Object var1, float var2) {
+        if (isCustomColor(var1)) {
+            return Math.max(0.0f, (this.d(62.0f) + this.d(8.0f)) * this.customAppear - this.d(8.0f));
+        }
         if (var1 instanceof Setting) {
             return this.d(62.0f);
         }

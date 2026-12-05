@@ -26,7 +26,7 @@ import net.minecraft.class_490;
 
 public final class Hook
 extends Module {
-    public static final ModeSetting<UiPalette> theme = new ModeSetting<UiPalette>(EncryptedString.of("Theme"), UiPalette.Hook, UiPalette.class).setDescription(EncryptedString.of("Accent, gradient and lighting colors of the client"));
+    public static final ModeSetting<UiPalette> theme = new ModeSetting<UiPalette>(EncryptedString.of("Theme"), UiPalette.Black, UiPalette.class).setDescription(EncryptedString.of("Accent, gradient and lighting colors of the client"));
     public static final BooleanSetting uiSounds = new BooleanSetting(EncryptedString.of("UI Sounds"), true).setDescription(EncryptedString.of("Soft sounds for clicks, toggles and menus"));
     public static final NumberSetting uiVolume = new NumberSetting(EncryptedString.of("UI Volume"), 0.0, 100.0, 70.0, 1.0).getValue(EncryptedString.of("Volume of the interface sounds in percent"));
     public static final BooleanSetting halloweenMusic = new BooleanSetting(EncryptedString.of("Halloween Music"), false).setDescription(EncryptedString.of("Halloween song in the menu (Halloween theme)"));
@@ -41,12 +41,20 @@ extends Module {
     public static final BooleanSetting protectFriends = new BooleanSetting(EncryptedString.of("Never Hit Friends"), false).setDescription(EncryptedString.of("Blocks all your hits on friends. Leave off to fight them for fun"));
     public static final BooleanSetting colorFriends = new BooleanSetting(EncryptedString.of("Color Friends"), true).setDescription(EncryptedString.of("Own color in Player ESP, Nametags and Clean Hitboxes"));
     public static final hook.module.setting.RgbSetting friendColor = new hook.module.setting.RgbSetting(EncryptedString.of("Friend Color"), 0xFF4DE1FF);
+    public static final hook.module.setting.RgbSetting customAccent = new hook.module.setting.RgbSetting(EncryptedString.of("Custom Accent"), 0xFF7C9CFF);
+    public static final hook.module.setting.RgbSetting customBackground = new hook.module.setting.RgbSetting(EncryptedString.of("Custom Background"), 0xFF161A2A);
+    public static final hook.module.setting.RgbSetting customPanels = new hook.module.setting.RgbSetting(EncryptedString.of("Custom Panels"), 0xFF151826);
+    public static final hook.module.setting.RgbSetting customGlow = new hook.module.setting.RgbSetting(EncryptedString.of("Custom Glow"), 0xFF7C9CFF);
     public static final BooleanSetting hookBadge = new BooleanSetting(EncryptedString.of("HK Badge"), true).setDescription(EncryptedString.of("HK icon next to the names of players who use HookVisuals (and shows yours to them)"));
     public boolean shouldPreventClose;
 
     public Hook() {
         super(EncryptedString.of("HookVisuals"), EncryptedString.of("Settings for the client"), 344, Category.CLIENT);
-        this.addSettings(theme, uiSounds, uiVolume, guiSize, this.preventClose, lobbyTheme, manageFriends, middleClickFriend, protectFriends, colorFriends, friendColor, hookBadge);
+        this.addSettings(theme, uiSounds, uiVolume, guiSize, this.preventClose, lobbyTheme, manageFriends, middleClickFriend, protectFriends, colorFriends, friendColor, hookBadge, customAccent, customBackground, customPanels, customGlow);
+        customAccent.setDescription(EncryptedString.of("Buttons, switches and highlights"));
+        customBackground.setDescription(EncryptedString.of("The color behind the menu"));
+        customPanels.setDescription(EncryptedString.of("The glass panels and cards"));
+        customGlow.setDescription(EncryptedString.of("The soft moving lights"));
         manageFriends.setDescription(EncryptedString.of("Add, remove and search friends"));
         friendColor.setDescription(EncryptedString.of("The color of your friends"));
         this.moreSettings(uiVolume, this.preventClose);
