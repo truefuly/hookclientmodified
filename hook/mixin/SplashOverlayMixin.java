@@ -29,13 +29,14 @@ public abstract class SplashOverlayMixin {
 
     @Inject(method = "method_25394(Lnet/minecraft/class_332;IIF)V", at = @At("HEAD"), cancellable = true, remap = false)
     private void hook$render(class_332 ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (!ThemedSplash.active()) return;
         class_310 client = this.field_18217;
+        // in a world the reload is always see-through, whatever the theme
+        if (!ThemedSplash.active() && !(this.field_18219 && client.field_1687 != null)) return;
         long now = class_156.method_658();
         if (this.field_18219 && this.field_18220 == -1L) this.field_18220 = now;
         float fadeOut = this.field_17771 > -1L ? (now - this.field_17771) / 1000.0f : -1.0f;
         float fadeIn = this.field_18220 > -1L ? (now - this.field_18220) / 500.0f : -1.0f;
-        // on a server / in a world: keep the world (and any open screen) visible behind a light tint
+        // on a server / in a world: keep the world (and any open screen) fully visible, no background
         boolean seeThrough = this.field_18219 && client.field_1687 != null;
         float alpha;
         if (seeThrough && fadeOut < 1.0f) {

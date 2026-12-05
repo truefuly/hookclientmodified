@@ -45,8 +45,7 @@ public final class ThemedSplash {
     private static void draw(class_332 ctx, float alpha, float progress, float barAlpha, boolean seeThrough) {
         if (alpha <= 0.0f) return;
         if (seeThrough) {
-            // in a world: only a light tint, the game stays visible behind the loading bar
-            ctx.method_25294(0, 0, ctx.method_51421(), ctx.method_51443(), UiRenderer.argb(0.30f * alpha, 6, 7, 10));
+            // in a world: no background at all, the game stays fully visible behind the loading bar
         } else {
             // background: the lobby theme, faded with the overlay
             ctx.method_25294(0, 0, ctx.method_51421(), ctx.method_51443(), UiRenderer.argb(alpha, 9, 10, 14));
@@ -64,9 +63,11 @@ public final class ThemedSplash {
         try {
             MinecraftUiRenderer ui = new MinecraftUiRenderer(ctx, s);
             // soft dark band behind the texts so they read on every theme
+            if (!seeThrough) {
             ui.gradient(0, sh * 0.30f, sw, sh * 0.20f, UiRenderer.argb(0.0f, 0, 0, 0), UiRenderer.argb(0.45f * alpha, 6, 7, 10));
             ui.rect(0, sh * 0.50f, sw, sh * 0.16f, UiRenderer.argb(0.45f * alpha, 6, 7, 10));
             ui.gradient(0, sh * 0.66f, sw, sh * 0.20f, UiRenderer.argb(0.45f * alpha, 6, 7, 10), UiRenderer.argb(0.0f, 0, 0, 0));
+            }
 
             float a = alpha * barAlpha;
             if (a <= 0.01f) return;
