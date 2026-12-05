@@ -9,7 +9,6 @@ package hook.feature;
 
 import hook.feature.GltfTransforms;
 import hook.feature.PosedGltfMesh;
-import java.lang.invoke.CallSite;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -34,7 +33,7 @@ final class QuadricMeshSimplifier {
 
     QuadricMeshSimplifier(PosedGltfMesh var1, List<Integer> var2, boolean var3) {
         HashMap<Long, Integer> var4 = new HashMap<Long, Integer>();
-        HashMap<CallSite, Integer> var5 = new HashMap<CallSite, Integer>();
+        HashMap<String, Integer> var5 = new HashMap<String, Integer>();
         ArrayList<Integer> var6 = new ArrayList<Integer>();
         this.tri = new int[var2.size() * 3];
         for (int var7 = 0; var7 < var2.size(); ++var7) {
@@ -49,7 +48,7 @@ final class QuadricMeshSimplifier {
                     String var15 = Float.floatToIntBits(var1.pos[var12 * 3]) + "," + Float.floatToIntBits(var1.pos[var12 * 3 + 1]) + "," + Float.floatToIntBits(var1.pos[var12 * 3 + 2]) + "," + Float.floatToIntBits(var1.uv[var12 * 2]) + "," + Float.floatToIntBits(var1.uv[var12 * 2 + 1]) + "," + var1.material[var12] + (var9 ? "b" : "");
                     var14 = (Integer)var5.get(var15);
                     if (var14 == null) {
-                        var5.put((CallSite)((Object)var15), var6.size());
+                        var5.put(var15, var6.size());
                     }
                     if (var14 != null) {
                         var4.put(Long.valueOf(var13), var14);
