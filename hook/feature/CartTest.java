@@ -1634,7 +1634,7 @@ final class CartTest {
         }
         if (clock == 120) {
             friendFake = new net.minecraft.class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "BadgeTest"));
-            hook.manager.HookUsers.testAdd(friendFake.method_5667());
+            hook.manager.HookUsers.testCharacter(friendFake.method_5667(), "tung_sahur");
             friendFake.method_5808(0.5, 150.0, 3.5, 180.0f, 0.0f);
             mc.field_1687.method_53875(friendFake);
         }

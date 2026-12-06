@@ -99,6 +99,21 @@ public final class CharacterModelCache {
         return var3.worn;
     }
 
+    /** A model for another player: null while it is still loading, never falls back to your own one. */
+    static WornCharacterModel readyOther(CharacterDefinition var0, CharacterDetailLevel var1) {
+        CacheEntry var3 = ENTRIES.get(var0.id() + "/" + var1.name());
+        if (var3 == null) {
+            CharacterModelCache.prepare(var0, var1);
+            return null;
+        }
+        if (var3.worn != null) return var3.worn;
+        if (var3.failed || var3.model == null) return null;
+        BakedCharacterData var4 = var3.model;
+        class_310.method_1551().method_1531().method_4616(var3.texture, (class_1044)new CharacterAtlasTexture(var3.texture.toString(), var4.atlasWidth, var4.atlasHeight, var4.atlasMips));
+        var3.worn = new WornCharacterModel(var4, var3.texture);
+        return var3.worn;
+    }
+
     private static WornCharacterModel previous() {
         CacheEntry var0 = shown;
         return var0 != null && ENTRIES.containsValue(var0) ? var0.worn : null;

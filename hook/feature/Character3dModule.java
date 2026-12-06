@@ -78,6 +78,9 @@ extends ClientModule {
     private static final long FRIEND_REFRESH_NANOS = 1000000000L;
     private static final float MODEL_PIXEL = 0.05859375f;
     private static volatile Character3dModule active;
+    private static volatile Character3dModule instance;
+    private static final java.util.Set<String> SHAREABLE = java.util.Set.of("cj", "neighbor", "tung_sahur");
+    private final BooleanSetting showOthers;
     private final ModeSetting character = this.addSetting("character", Character3dModule.characterSetting());
     private final ModeSetting detail;
     private final BooleanSetting heldItems;
@@ -94,10 +97,13 @@ extends ClientModule {
         String[] var10007 = new String[]{CharacterDetailLevel.LOW.label, CharacterDetailLevel.MEDIUM.label, CharacterDetailLevel.HIGH.label};
         this.detail = this.addSetting(var10002, new ModeSetting(var10005, var10006, var10007));
         this.heldItems = this.addSetting("held-items", new BooleanSetting("Held Items", false));
+        this.showOthers = this.addSetting("show-others", new BooleanSetting("Show Others' Characters", true));
+        instance = this;
+        CharacterModelCache.listen();
         this.friendCache = new Int2BooleanOpenHashMap();
         this.level = new WeakReference<>(null);
         this.addSetting("characters-folder", new ActionSetting("Open Characters Folder", this::openFolder));
-        this.character.onChange(this::prepare);
+        this.character.onChange(() -> { this.prepare(); hook.manager.HookUsers.pingSoon(); });
         this.detail.onChange(this::prepare);
     }
 
@@ -139,6 +145,7 @@ extends ClientModule {
         this.refreshCharacters();
         this.prepare();
         active = this;
+        hook.manager.HookUsers.pingSoon();
         this.on(TickEvent.TYPE, Stage.POST, var1 -> {
             this.watchLevel();
             if (++this.scanTicks % 40 == 0) {
@@ -152,6 +159,7 @@ extends ClientModule {
         if (active == this) {
             active = null;
         }
+        hook.manager.HookUsers.pingSoon();
         this.reset();
         CharacterModelCache.clear();
     }
@@ -173,6 +181,7 @@ extends ClientModule {
     public static void extract(class_1297 var0, class_10055 var1) {
         Character3dModule var2 = active;
         WornCharacterModel var3 = var2 == null ? null : var2.resolve(var1);
+        if (var3 == null) var3 = Character3dModule.other(var0, var1);
         CharacterRenderStateAccess var4 = (CharacterRenderStateAccess)var1;
         var4.hook$setCharacter(var3);
         if (var3 != null) {
@@ -186,6 +195,28 @@ extends ClientModule {
                 }
             }
         }
+    }
+
+    /** The id of your character when other HookVisuals players can show it (only the built-in ones), else null. */
+    public static String sharedId() {
+        Character3dModule var0 = active;
+        if (var0 == null) return null;
+        CharacterDefinition var1 = Character3dHelper.byName(var0.character.get());
+        return var1 != null && SHAREABLE.contains(var1.id()) ? var1.id() : null;
+    }
+
+    /** The character another HookVisuals player wears, when you allow seeing them. */
+    private static WornCharacterModel other(class_1297 var0, class_10055 var1) {
+        Character3dModule var2 = instance;
+        if (var2 == null || !var2.showOthers.get() || var1.field_53542 || !(var0 instanceof net.minecraft.class_1657)) return null;
+        class_310 var3 = class_310.method_1551();
+        if (var3.field_1724 != null && var0 == var3.field_1724) return null;
+        String var4 = hook.manager.HookUsers.character(var0.method_5667());
+        if (var4 == null || !SHAREABLE.contains(var4)) return null;
+        for (CharacterDefinition var5 : Character3dHelper.all()) {
+            if (var5.id().equals(var4)) return CharacterModelCache.readyOther(var5, CharacterDetailLevel.MEDIUM);
+        }
+        return null;
     }
 
     static void baking(String var0) {

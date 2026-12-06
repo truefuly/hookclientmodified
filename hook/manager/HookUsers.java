@@ -24,6 +24,9 @@ public final class HookUsers {
     private static volatile Set<UUID> users = Set.of();
     private static final Set<UUID> testUsers = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static Thread thread;
+    private static volatile java.util.Map<UUID, String> characters = java.util.Map.of();
+    private static final java.util.Map<UUID, String> testCharacters = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile boolean pingNow;
 
     private HookUsers() {
     }
@@ -55,9 +58,31 @@ public final class HookUsers {
         return icon().method_10852(name);
     }
 
+    /** The built-in 3D character this HookVisuals player wears, or null. */
+    public static String character(UUID id) {
+        if (id == null || !uses(id)) return null;
+        String t = testCharacters.get(id);
+        return t != null ? t : characters.get(id);
+    }
+
+    /** Tell the server soon (your character changed). */
+    public static void pingSoon() {
+        pingNow = true;
+    }
+
+    /** Tests only: gives a player a character. */
+    public static void testCharacter(UUID id, String character) {
+        testUsers.add(id);
+        testCharacters.put(id, character);
+    }
+
     /** Tests only: marks a player as a HookVisuals user. */
     public static void testAdd(UUID id) {
         testUsers.add(id);
+    }
+
+    private static UUID uuidOf(String s) {
+        return UUID.fromString(s.contains("-") ? s : s.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
     }
 
     public static synchronized void start() {
@@ -74,9 +99,12 @@ public final class HookUsers {
                 class_310 mc = class_310.method_1551();
                 if (enabled() && mc.method_1562() != null && mc.field_1724 != null) {
                     long now = System.currentTimeMillis();
-                    if (now >= nextPing) {
+                    if (now >= nextPing || pingNow) {
+                        pingNow = false;
                         JsonObject ping = new JsonObject();
                         ping.addProperty("uuid", mc.field_1724.method_5667().toString());
+                        String own = hook.feature.Character3dModule.sharedId();
+                        if (own != null) ping.addProperty("character", own);
                         ConfigShare.post("/v1/hk/ping", ping);
                         nextPing = now + 120_000L;
                     }
@@ -86,16 +114,23 @@ public final class HookUsers {
                         ids.add(e.method_2966().id().toString());
                     }
                     Set<UUID> found = new HashSet<>();
+                    java.util.Map<UUID, String> chars = new java.util.HashMap<>();
                     if (!ids.isEmpty()) {
                         JsonObject ask = new JsonObject();
                         ask.add("uuids", ids);
-                        for (JsonElement u : ConfigShare.post("/v1/hk/who", ask).getAsJsonArray("users")) {
-                            String s = u.getAsString();
-                            found.add(UUID.fromString(s.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5")));
+                        JsonObject who = ConfigShare.post("/v1/hk/who", ask);
+                        for (JsonElement u : who.getAsJsonArray("users")) {
+                            found.add(uuidOf(u.getAsString()));
+                        }
+                        if (who.has("characters") && who.get("characters").isJsonObject()) {
+                            for (java.util.Map.Entry<String, JsonElement> c : who.getAsJsonObject("characters").entrySet()) {
+                                chars.put(uuidOf(c.getKey()), c.getValue().getAsString());
+                            }
                         }
                     }
                     users = found;
-                    Thread.sleep(30_000L);
+                    characters = chars;
+                    for (int i = 0; i < 30 && !pingNow; i++) Thread.sleep(1_000L);
                 } else {
                     users = Set.of();
                     nextPing = 0L;
