@@ -29,7 +29,7 @@ import net.minecraft.class_746;
  * block, never in the air. Runs before vanilla uses the key press.
  */
 public final class AutoWebModule extends Module {
-    private final NumberSetting predict = new NumberSetting(EncryptedString.of("Prediction"), 0.0, 10.0, 3.0, 1.0).getValue(EncryptedString.of("How far ahead of a moving enemy the web goes, in ticks. 0 = exactly at their feet"));
+    private final NumberSetting predict = new NumberSetting(EncryptedString.of("Prediction"), -1.0, 10.0, -1.0, 1.0).getValue(EncryptedString.of("Ticks ahead of a moving enemy. -1 = auto (from their speed and your ping), 0 = exactly at their feet"));
     private final NumberSetting angle = new NumberSetting(EncryptedString.of("Aim Angle"), 10.0, 180.0, 60.0, 5.0).getValue(EncryptedString.of("How far from your crosshair the enemy may be, in degrees"));
     private final NumberSetting back = new NumberSetting(EncryptedString.of("Switch Back Delay"), 0.0, 10.0, 1.0, 1.0).getValue(EncryptedString.of("Ticks before your previous item comes back"));
     private final BooleanSetting ignoreFriends = Friends.setting(true, "Never webs players on your friends list");
@@ -131,8 +131,11 @@ public final class AutoWebModule extends Module {
             v[3] = z;
             // a teleport or an ender pearl is not running speed
             if (dx * dx + dz * dz > 4.0) dx = dz = 0.0;
-            v[0] += (dx - v[0]) * 0.4;
-            v[1] += (dz - v[1]) * 0.4;
+            // a sudden turn is taken over fast, small jitter is smoothed out
+            double turn = (dx - v[0]) * (dx - v[0]) + (dz - v[1]) * (dz - v[1]);
+            double k = turn > 0.01 ? 0.75 : 0.45;
+            v[0] += (dx - v[0]) * k;
+            v[1] += (dz - v[1]) * k;
         }
         this.speed.keySet().retainAll(seen);
     }
@@ -160,9 +163,27 @@ public final class AutoWebModule extends Module {
         // where they will be: their averaged movement, carried on; shorter lead when that spot is no good
         double[] v = this.speed.getOrDefault(best.method_5628(), new double[4]);
         double vx = v[0], vz = v[1];
+        int lead = this.predict.getIntValue();
+        if (lead < 0) {
+            // auto: your ping both ways plus the tick until the server places it, longer for a fast enemy
+            net.minecraft.class_640 me = this.mc.method_1562() == null ? null : this.mc.method_1562().method_2871(p.method_5667());
+            int ping = me == null ? 50 : Math.max(0, me.method_2959());
+            lead = Math.min(10, 1 + Math.round(ping / 50.0f));
+            if (vx * vx + vz * vz < 0.0004) lead = 0;
+        }
+        // walk the path tick by tick: a wall stops them, so the web never lands behind it
+        double[] px = new double[lead + 1], pz = new double[lead + 1];
+        double cx = best.method_23317(), cz = best.method_23321(), fy = best.method_23318() + 0.2;
+        px[0] = cx; pz[0] = cz;
+        for (int t = 1; t <= lead; t++) {
+            double nx = cx + vx, nz = cz + vz;
+            if (!this.mc.field_1687.method_8320(class_2338.method_49637(nx, fy, cz)).method_45474()) vx = 0.0; else cx = nx;
+            if (!this.mc.field_1687.method_8320(class_2338.method_49637(cx, fy, nz)).method_45474()) vz = 0.0; else cz = nz;
+            px[t] = cx; pz[t] = cz;
+        }
         boolean webbed = false;
-        for (int t = this.predict.getIntValue(); t >= 0; t--) {
-            class_2338 feet = class_2338.method_49637(best.method_23317() + vx * t, best.method_23318() + 0.2, best.method_23321() + vz * t);
+        for (int t = lead; t >= 0; t--) {
+            class_2338 feet = class_2338.method_49637(px[t], fy, pz[t]);
             // a jumping enemy: the web still goes on the ground, at most 2 blocks below
             for (int down = 0; down <= 2; down++) {
                 class_2338 cell = feet.method_10087(down);

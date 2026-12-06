@@ -149,19 +149,21 @@ public final class AimAssistModule extends Module {
 
     /** Degrees (yaw, pitch) still missing to the wanted part of the enemy; 0 while the crosshair is on it. */
     private float[] offset(class_1309 e, class_243 eye, float tick, float yaw, float pitch) {
-        class_243 pos = e.method_30950(tick);
+        // lead a moving enemy by about one tick, so the crosshair stays on them instead of trailing behind
+        class_243 pos = e.method_30950(tick).method_1031(e.method_23317() - e.field_6014, (e.method_23318() - e.field_6036) * 0.5, e.method_23321() - e.field_5969);
         class_238 b = e.method_5829();
         double half = (b.field_1320 - b.field_1323) * 0.5, h = b.field_1325 - b.field_1322;
         double dx = pos.field_1352 - eye.field_1352, dz = pos.field_1350 - eye.field_1350;
         double flat = Math.max(0.35, Math.sqrt(dx * dx + dz * dz));
         float dy = class_3532.method_15393((float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0f - yaw);
         // free zone: 70 % of the hitbox width, so the crosshair moves freely on the enemy
-        float free = (float) Math.toDegrees(Math.atan2(half * 0.7, flat));
+        // the stronger the setting, the closer to the middle of the enemy it aims
+        float free = (float) Math.toDegrees(Math.atan2(half * Math.max(0.15, 0.75 - 0.06 * this.strength.getFloatValue()), flat));
         dy = Math.abs(dy) <= free ? 0.0f : dy - Math.copySign(free, dy);
         double lowPart, highPart;
         switch ((AimAt) this.aimAt.getValue()) {
-            case Head -> { lowPart = 0.78; highPart = 0.95; }
-            case Body -> { lowPart = 0.4; highPart = 0.7; }
+            case Head -> { lowPart = 0.82; highPart = 0.92; }
+            case Body -> { lowPart = 0.48; highPart = 0.62; }
             default -> { lowPart = 0.15; highPart = 0.9; }
         }
         float up = (float) -Math.toDegrees(Math.atan2(pos.field_1351 + h * highPart - eye.field_1351, flat));
