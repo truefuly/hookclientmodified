@@ -16,7 +16,9 @@ import net.minecraft.class_746;
 final class HealthEstimate {
     private static final class State {
         int age = -1, hurt, odd, good;
-        float reported = -1.0f, guess;
+        int eating, healEvery, healLeft;
+        boolean enchanted;
+        float reported = -1.0f, guess, absorb, healPart;
         boolean fake;
     }
 
@@ -49,13 +51,39 @@ final class HealthEstimate {
         while (s.age < e.field_6012) {
             s.age++;
             s.guess = Math.min(max, s.guess + 1.0f / 80.0f);
+            // a golden apple: watch them eat it, then add its absorption and regeneration
+            net.minecraft.class_1799 using = e.method_6115() ? e.method_6030() : null;
+            boolean gold = using != null && using.method_7909() == net.minecraft.class_1802.field_8463;
+            boolean god = using != null && using.method_7909() == net.minecraft.class_1802.field_8367;
+            if (gold || god) {
+                s.eating++;
+                s.enchanted = god;
+            } else {
+                if (s.eating >= 28) {
+                    // golden: absorption 4, regeneration II for 5 s; enchanted: absorption 16, regeneration II for 20 s
+                    s.absorb = Math.max(s.absorb, s.enchanted ? 16.0f : 4.0f);
+                    s.healEvery = 25;
+                    s.healLeft = s.enchanted ? 400 : 100;
+                }
+                s.eating = 0;
+            }
+            if (s.healLeft > 0) {
+                s.healLeft--;
+                if (++s.healPart >= s.healEvery) {
+                    s.healPart = 0;
+                    s.guess = Math.min(max, s.guess + 1.0f);
+                }
+            }
         }
         boolean hit = e.field_6235 > s.hurt && e.field_6235 >= 8;
         s.hurt = e.field_6235;
         float change = hp - s.reported;
         boolean impossible = hp <= 0.0f && e.method_5805() || hp > max + 0.01f || Float.isNaN(hp);
         if (hit) {
-            s.guess = Math.max(0.5f, s.guess - damage(me, e));
+            float d = damage(me, e);
+            float fromAbsorb = Math.min(s.absorb, d);
+            s.absorb -= fromAbsorb;
+            s.guess = Math.max(0.5f, s.guess - (d - fromAbsorb));
             // a real hit lowers the health; a value that stays or goes up on a hit is not real
             if (change >= -0.01f) s.odd++; else s.good++;
         } else if (change > 2.5f) {
@@ -75,7 +103,7 @@ final class HealthEstimate {
             if (!impossible) s.guess = hp;
             return Float.NaN;
         }
-        return s.guess;
+        return s.guess + s.absorb;
     }
 
     /** About how much one hit took: your weapon against their armor when it was you, else a normal hit. */

@@ -172,14 +172,34 @@ public final class AutoWebModule extends Module {
             if (vx * vx + vz * vz < 0.0004) lead = 0;
         }
         // walk the path tick by tick: a wall stops them, so the web never lands behind it
+        // the enemy you are fighting just got hit: your knockback throws them away from you, slowing down like on the ground
+        double kx = 0.0, kz = 0.0;
+        if (best.field_6235 >= 6 && (this.mc.field_1692 == best || p.method_5739(best) <= 4.0f)) {
+            double ax = best.method_23317() - p.method_23317(), az = best.method_23321() - p.method_23321();
+            double len = Math.max(0.01, Math.sqrt(ax * ax + az * az));
+            double push = p.method_5624() ? 0.75 : 0.4;
+            // part of the knockback is already in their measured speed
+            kx = ax / len * push * (best.field_6235 / 10.0) - vx * 0.5;
+            kz = az / len * push * (best.field_6235 / 10.0) - vz * 0.5;
+            if (lead < 2) lead = Math.max(lead, 2);
+        }
         double[] px = new double[lead + 1], pz = new double[lead + 1];
         double cx = best.method_23317(), cz = best.method_23321(), fy = best.method_23318() + 0.2;
+        boolean wall = this.atWall(cx, fy, cz);
         px[0] = cx; pz[0] = cz;
         for (int t = 1; t <= lead; t++) {
-            double nx = cx + vx, nz = cz + vz;
-            if (!this.mc.field_1687.method_8320(class_2338.method_49637(nx, fy, cz)).method_45474()) vx = 0.0; else cx = nx;
-            if (!this.mc.field_1687.method_8320(class_2338.method_49637(cx, fy, nz)).method_45474()) vz = 0.0; else cz = nz;
+            double nx = cx + vx + kx, nz = cz + vz + kz;
+            kx *= 0.6;
+            kz *= 0.6;
+            if (!this.free(nx, fy, cz)) { vx = 0.0; kx = 0.0; wall = true; } else cx = nx;
+            if (!this.free(cx, fy, nz)) { vz = 0.0; kz = 0.0; wall = true; } else cz = nz;
             px[t] = cx; pz[t] = cz;
+        }
+        // flying into a wall or standing at one: a head web holds them in place, it hangs on the wall at head height
+        if (wall) {
+            class_3965 head = this.headWeb(p, eye, px[lead], fy, pz[lead]);
+            if (head == null && lead > 0) head = this.headWeb(p, eye, best.method_23317(), fy, best.method_23321());
+            if (head != null) return head;
         }
         boolean webbed = false;
         for (int t = lead; t >= 0; t--) {
@@ -204,6 +224,47 @@ public final class AutoWebModule extends Module {
             }
         }
         return this.fail(webbed ? "enemy is already webbed" : "no free ground in reach at the enemy's feet");
+    }
+
+    private boolean free(double x, double y, double z) {
+        // the body is about 0.6 wide: check its edge, at the feet and at head height
+        return this.mc.field_1687.method_8320(class_2338.method_49637(x, y, z)).method_45474()
+                && this.mc.field_1687.method_8320(class_2338.method_49637(x, y + 1.0, z)).method_45474();
+    }
+
+    private boolean atWall(double x, double y, double z) {
+        for (double[] d : new double[][]{{0.4, 0}, {-0.4, 0}, {0, 0.4}, {0, -0.4}}) {
+            if (!this.free(x + d[0], y, z + d[1])) return true;
+        }
+        return false;
+    }
+
+    /** A cobweb in the block at the enemy's head, placed against the wall (or ceiling) next to it. */
+    private class_3965 headWeb(class_746 p, class_243 eye, double x, double y, double z) {
+        class_2338 head = class_2338.method_49637(x, y + 1.0, z);
+        class_2680 here = this.mc.field_1687.method_8320(head);
+        if (here.method_27852(net.minecraft.class_2246.field_10343) || !here.method_45474()) return null;
+        double reach = p.method_55754();
+        for (class_2350 side : new class_2350[]{class_2350.field_11043, class_2350.field_11035, class_2350.field_11034, class_2350.field_11039, class_2350.field_11036}) {
+            class_2338 wall = head.method_10093(side);
+            class_2350 face = side.method_10153();
+            if (!this.mc.field_1687.method_8320(wall).method_26206(this.mc.field_1687, wall, face)) continue;
+            if (this.mc.field_1687.method_8321(wall) != null && !p.method_5715()) continue;
+            for (double[] o : new double[][]{{0.5, 0.5}, {0.3, 0.3}, {0.7, 0.7}, {0.3, 0.7}, {0.7, 0.3}}) {
+                // the point on the wall's face that looks at the head block
+                double fx = head.method_10263() + 0.5 + side.method_10148() * 0.5, fy = head.method_10264() + 0.5 + side.method_10164() * 0.5, fz = head.method_10260() + 0.5 + side.method_10165() * 0.5;
+                if (side.method_10166() != class_2350.class_2351.field_11048) fx = head.method_10263() + o[0];
+                if (side.method_10166() != class_2350.class_2351.field_11052) fy = head.method_10264() + o[1];
+                if (side.method_10166() != class_2350.class_2351.field_11051) fz = head.method_10260() + (side.method_10166() == class_2350.class_2351.field_11052 ? o[1] : o[0]);
+                class_243 to = new class_243(fx, fy, fz);
+                class_243 dir = to.method_1020(eye);
+                if (dir.method_1033() > reach) continue;
+                class_243 end = eye.method_1019(dir.method_1021(1.0 + 0.01 / Math.max(0.1, dir.method_1033())));
+                class_3965 hit = this.mc.field_1687.method_17742(new class_3959(eye, end, class_3959.class_3960.field_17559, class_3959.class_242.field_1348, p));
+                if (hit.method_17783() == class_239.class_240.field_1332 && hit.method_17777().equals(wall) && hit.method_17780() == face) return hit;
+            }
+        }
+        return null;
     }
 
     /** A point on the block's top you can really see and reach. */
