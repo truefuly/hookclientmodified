@@ -29,7 +29,7 @@ public final class AimAssistModule extends Module {
 
     public enum When { Always, HoldingAttack }
 
-    private final NumberSetting strength = new NumberSetting(EncryptedString.of("Strength"), 1.0, 10.0, 4.0, 1.0).getValue(EncryptedString.of("How strongly the camera is pulled: 1 = barely, 10 = strong"));
+    private final NumberSetting strength = new NumberSetting(EncryptedString.of("Strength"), 1.0, 10.0, 4.0, 1.0).getValue(EncryptedString.of("How strongly the camera is pulled: 1 = barely, 5 = strong, 10 = very strong"));
     private final NumberSetting range = new NumberSetting(EncryptedString.of("Range"), 2.0, 8.0, 4.5, 0.1).getValue(EncryptedString.of("Only helps with enemies closer than this (blocks)"));
     private final NumberSetting angle = new NumberSetting(EncryptedString.of("Aim Angle"), 5.0, 120.0, 40.0, 5.0).getValue(EncryptedString.of("How far from your crosshair the enemy may be, in degrees"));
     private final ModeSetting<AimAt> aimAt = new ModeSetting<AimAt>(EncryptedString.of("Aim At"), AimAt.Nearest, AimAt.class).setDescription(EncryptedString.of("Nearest: the closest part of the enemy to your crosshair"));
@@ -93,7 +93,9 @@ public final class AimAssistModule extends Module {
             return;
         }
         this.ease = Math.min(1.0f, this.ease + dt * 5.0f);
-        float s = this.strength.getFloatValue();
+        float r = this.strength.getFloatValue();
+        // 5 pulls as hard as the old 10, above 5 it ramps up to a very strong lock at 10
+        float s = r <= 5.0f ? r * 2.0f : 10.0f + (r - 5.0f) * 4.0f;
         float part = (1.0f - (float) Math.exp(-s * 1.1f * dt)) * this.ease;
         float max = s * 22.0f * dt;
         float stepYaw = class_3532.method_15363(dy * part, -max, max), stepPitch = class_3532.method_15363(dp * part * 0.7f, -max, max);
