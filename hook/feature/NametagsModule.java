@@ -207,7 +207,14 @@ public final class NametagsModule extends Module {
             if (mode == HealthMode.Number || mode == HealthMode.Both) {
                 float total = hp + absorption;
                 String text = Math.abs(total - Math.round(total)) < 0.05f ? Integer.toString(Math.round(total)) : String.format("%.1f", total);
-                texts.add(text); colors.add(absorbing ? 0xFFFFC74D : healthColor(ratio)); weights.add(1);
+                float guess = HealthEstimate.of(living);
+                if (Float.isNaN(guess)) {
+                    texts.add(text); colors.add(absorbing ? 0xFFFFC74D : healthColor(ratio)); weights.add(1);
+                } else {
+                    // the server's health is fake or random: show our own estimate, in light blue with a ~
+                    ratio = Math.max(0.0f, Math.min(1.0f, guess / Math.max(1.0f, living.method_6063())));
+                    texts.add("~" + Math.round(guess)); colors.add(0xFF7FD4FF); weights.add(1);
+                }
             }
         }
         if (this.ping.getValue() && info != null) { texts.add(info.method_2959() + "ms"); colors.add(UiRenderer.white(0.55f)); weights.add(0); }
