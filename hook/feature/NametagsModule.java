@@ -50,6 +50,7 @@ public final class NametagsModule extends Module {
     private final NumberSetting range = new NumberSetting(EncryptedString.of("Range"), 16.0, 256.0, 128.0, 8.0).getValue(EncryptedString.of("Maximum distance in blocks"));
     private final BooleanSetting throughWalls = new BooleanSetting(EncryptedString.of("Through Walls"), true).setDescription(EncryptedString.of("Also shows targets you cannot see"));
     private final ModeSetting<HealthMode> health = new ModeSetting<HealthMode>(EncryptedString.of("Health"), HealthMode.Number, HealthMode.class).setDescription(EncryptedString.of("How health is shown"));
+    private final BooleanSetting estimate = new BooleanSetting(EncryptedString.of("Estimated Health"), true).setDescription(EncryptedString.of("On servers that send fake or random health: also shows an estimate in light blue (~)"));
     private final BooleanSetting ping = new BooleanSetting(EncryptedString.of("Ping"), true).setDescription(EncryptedString.of("Connection latency of players"));
     private final BooleanSetting distance = new BooleanSetting(EncryptedString.of("Distance"), false).setDescription(EncryptedString.of("How far away the target is"));
     private final BooleanSetting gameMode = new BooleanSetting(EncryptedString.of("Game Mode"), false).setDescription(EncryptedString.of("S / C / A / SP badge for players"));
@@ -64,7 +65,7 @@ public final class NametagsModule extends Module {
     public NametagsModule() {
         super(EncryptedString.of("Nametags"), EncryptedString.of("Detailed tags with health, ping and equipment above players"), -1, Category.RENDER);
         this.addSettings(this.players, this.hostiles, this.passives, this.items, this.self, this.size, this.shrink, this.minSize, this.zoomScaling, this.shrinkClose, this.closeRange, this.closeSize, this.range, this.throughWalls,
-                this.health, this.ping, this.distance, this.gameMode, this.equipment, this.durability, this.maxTags, this.background);
+                this.health, this.estimate, this.ping, this.distance, this.gameMode, this.equipment, this.durability, this.maxTags, this.background);
         hook.module.setting.SettingVisibility.set(this.minSize, this.shrink::getValue);
         hook.module.setting.SettingVisibility.set(this.closeRange, this.shrinkClose::getValue);
         hook.module.setting.SettingVisibility.set(this.closeSize, this.shrinkClose::getValue);
@@ -207,14 +208,10 @@ public final class NametagsModule extends Module {
             if (mode == HealthMode.Number || mode == HealthMode.Both) {
                 float total = hp + absorption;
                 String text = Math.abs(total - Math.round(total)) < 0.05f ? Integer.toString(Math.round(total)) : String.format("%.1f", total);
-                float guess = HealthEstimate.of(living);
-                if (Float.isNaN(guess)) {
-                    texts.add(text); colors.add(absorbing ? 0xFFFFC74D : healthColor(ratio)); weights.add(1);
-                } else {
-                    // the server's health is fake or random: show our own estimate, in light blue with a ~
-                    ratio = Math.max(0.0f, Math.min(1.0f, guess / Math.max(1.0f, living.method_6063())));
-                    texts.add("~" + Math.round(guess)); colors.add(0xFF7FD4FF); weights.add(1);
-                }
+                texts.add(text); colors.add(absorbing ? 0xFFFFC74D : healthColor(ratio)); weights.add(1);
+                // the server's health is fake or random: our own estimate next to it, in light blue with a ~
+                float guess = this.estimate.getValue() ? HealthEstimate.of(living) : Float.NaN;
+                if (!Float.isNaN(guess)) { texts.add("~" + Math.round(guess)); colors.add(0xFF7FD4FF); weights.add(1); }
             }
         }
         if (this.ping.getValue() && info != null) { texts.add(info.method_2959() + "ms"); colors.add(UiRenderer.white(0.55f)); weights.add(0); }
