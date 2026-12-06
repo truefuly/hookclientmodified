@@ -95,7 +95,7 @@ public final class AimAssistModule extends Module {
         this.ease = Math.min(1.0f, this.ease + dt * 8.0f);
         float r = this.strength.getFloatValue();
         // 5 pulls clearly harder than the old 10, above 5 it ramps up to a near lock at 10
-        float s = r <= 5.0f ? r * 3.0f : 15.0f + (r - 5.0f) * 7.0f;
+        float s = 0.8f * r * r; // quadratic: 1 = barely, 5 = strong, 10 = near lock
         float part = (1.0f - (float) Math.exp(-s * 1.3f * dt)) * this.ease;
         float max = s * 30.0f * dt;
         float stepYaw = class_3532.method_15363(dy * part, -max, max), stepPitch = class_3532.method_15363(dp * part * 0.7f, -max, max);
