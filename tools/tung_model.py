@@ -248,7 +248,7 @@ def log_radius(theta, y):
     front = math.cos(theta)
     if front > 0.55 and 1.33 < y < 1.86:
         face = -0.022 * ((front - 0.55) / 0.45) * min(1.0, (y - 1.33) / 0.05, (1.86 - y) / 0.05)
-    return LOG_R * (1 + 0.07 * n + bulge) + face
+    return LOG_R * (1 + 0.025 * n + bulge * 0.4)
 
 def log_segment(y0, y1, bone, top_round=False, segs=72, rings=36):
     d = prim(WOOD)
@@ -379,133 +379,83 @@ def on_face(x, y, out):
 def face_yaw(x):
     return math.asin(max(-1.0, min(1.0, x / LOG_R)))
 
-# ---------------------------------------------------------------- the figure
-# body log (Spine) and head log (Head): one log split at the neck so the head can turn seamlessly
+# ---------------------------------------------------------------- the figure (the meme look)
+# a clean, sanded log: one piece split at the neck so the head can turn
 log_segment(0.70, 1.255, "Spine")
 log_segment(1.255, 1.93, "Head", top_round=True)
-# hidden neck plug: when the head tilts, the gap shows wood instead of bright end grain
 lathe((0.0, 1.17, 0.0), (0.0, 1.30, 0.0), [(0, LOG_R * 0.93), (1, LOG_R * 0.93)], WOOD, "Spine", 48)
 
-# bark left on the back and the lower sides, a knot on the left flank
-bark_patch(math.radians(120), math.radians(250), 0.70, 0.98, "Spine", 71)
-bark_patch(math.radians(200), math.radians(290), 1.30, 1.55, "Head", 72, segs=16, rows=8)
-bark_patch(math.radians(70), math.radians(110), 0.72, 0.84, "Spine", 73, segs=10, rows=5)
-blob((LOG_R * 0.97, 1.05, 0.05), (0.03, 0.04, 0.03), BARK, "Spine")
-blob((LOG_R * 0.97 + 0.012, 1.05, 0.05), (0.02, 0.028, 0.022), CARVE, "Spine")
-
-# ---- face
+# ---- face: big round staring eyes with tiny pupils, thick dark brows, a small nose, a wide thin smile
 for side in (1, -1):
-    ex = 0.098 * side
+    ex = 0.088 * side
     yaw = face_yaw(ex)
-    # carved socket (dark rim), the glossy eyeball, iris, pupil and two highlights
-    blob(on_face(ex, 1.635, -0.024), (0.084, 0.098, 0.03), CARVE, "Head", yaw=yaw)
-    blob(on_face(ex, 1.635, -0.012), (0.076, 0.09, 0.034), EYE, "Head", segs=32, rings=18, yaw=yaw)
-    blob(on_face(ex * 0.93, 1.622, 0.017), (0.038, 0.043, 0.012), IRIS, "Head", yaw=yaw)
-    blob(on_face(ex * 0.93, 1.622, 0.025), (0.022, 0.025, 0.008), PUPIL, "Head", yaw=yaw)
-    blob(on_face(ex * 0.86 + 0.012 * side, 1.642, 0.031), (0.009, 0.009, 0.004), SHINE, "Head", yaw=yaw)
-    blob(on_face(ex * 1.0 - 0.012 * side, 1.608, 0.029), (0.005, 0.005, 0.003), SHINE, "Head", yaw=yaw)
-    # carved upper lid over the top of the eye
-    blob(on_face(ex, 1.655, -0.004), (0.084, 0.078, 0.042), WOOD, "Head", phi0=0.0, phi1=math.pi * 0.36, yaw=yaw)
-    # lower lid ridge
-    blob(on_face(ex, 1.552, -0.012), (0.07, 0.014, 0.022), WOOD, "Head", yaw=yaw)
-    # brow: a raised carved ridge, angled up towards the middle
-    blob(on_face(ex * 1.04, 1.778, 0.002), (0.092, 0.024, 0.03), WOOD, "Head", rot=0.2 * side, yaw=yaw)
-    blob(on_face(ex * 1.04, 1.768, -0.004), (0.094, 0.018, 0.03), CARVE, "Head", rot=0.2 * side, yaw=yaw)
-    # nostril
-    blob(on_face(0.02 * side, 1.497, 0.03), (0.011, 0.007, 0.01), DARK, "Head")
-# nose: a carved bump with a bridge
-blob(on_face(0.0, 1.525, -0.004), (0.05, 0.058, 0.052), WOOD, "Head")
-blob(on_face(0.0, 1.58, -0.012), (0.026, 0.05, 0.03), WOOD, "Head")
-# open mouth: dark cavity, carved lips, a row of single teeth on top and two below, a tongue
-blob(on_face(0.0, 1.40, -0.016), (0.125, 0.056, 0.03), DARK, "Head", segs=32)
-blob(on_face(0.0, 1.383, -0.004), (0.07, 0.022, 0.02), TONGUE, "Head")  # tongue
-for k in range(-4, 5):
-    x = k * 0.024
-    yy = 1.436 - abs(k) * 0.0035
-    blob(on_face(x, yy, -0.004), (0.0105, 0.017, 0.01), TEETH, "Head", segs=10, rings=8, yaw=face_yaw(x))
-for x in (-0.05, 0.05):
-    blob(on_face(x, 1.362, -0.006), (0.011, 0.014, 0.009), TEETH, "Head", segs=10, rings=8, yaw=face_yaw(x))
-for (yy, ry, rot_k) in ((1.452, 0.016, 1), (1.346, 0.018, -1)):
-    for k in range(-6, 7):
-        x = k * 0.0215
-        bulge = 1 - (k / 7.0) ** 2
-        blob(on_face(x, yy - rot_k * (1 - bulge) * 0.02, 0.002), (0.016, ry * (0.6 + 0.4 * bulge), 0.016), WOOD, "Head", segs=10, rings=8, yaw=face_yaw(x))
-# ears: two small carved knobs on the sides
-for side in (1, -1):
-    blob((LOG_R * side * 1.02, 1.6, -0.01), (0.022, 0.045, 0.03), WOOD, "Head")
-    blob((LOG_R * side * 1.04, 1.6, -0.005), (0.01, 0.026, 0.016), CARVE, "Head")
+    blob(on_face(ex, 1.64, -0.004), (0.064, 0.072, 0.012), CARVE, "Head", yaw=yaw)            # soft shadow ring
+    blob(on_face(ex, 1.64, 0.004), (0.058, 0.066, 0.03), EYE, "Head", segs=36, rings=20, yaw=yaw)
+    blob(on_face(ex * 0.9, 1.632, 0.031), (0.016, 0.018, 0.006), PUPIL, "Head", yaw=yaw)
+    blob(on_face(ex * 0.9 + 0.006 * side, 1.64, 0.035), (0.005, 0.005, 0.002), SHINE, "Head", yaw=yaw)
+    # brow: a thick dark stroke, slightly raised at the outside
+    for k in range(9):
+        t = k / 8.0
+        bx = ex + (t - 0.5) * 0.11
+        by = 1.745 + 0.016 * (t if side > 0 else 1 - t) - 0.01 * (1 - abs(t - 0.5) * 2)
+        blob(on_face(bx, by, 0.004), (0.016, 0.011, 0.01), DARK, "Head", segs=10, rings=8, yaw=face_yaw(bx))
+# nose: a small rounded bump
+blob(on_face(0.0, 1.535, 0.002), (0.028, 0.04, 0.03), WOOD, "Head")
+blob(on_face(0.0, 1.522, 0.012), (0.022, 0.02, 0.022), WOOD, "Head")
+# mouth: a wide thin dark smile curving up at the corners
+for k in range(-10, 11):
+    x = k * 0.011
+    y = 1.445 + 0.00022 * k * k
+    blob(on_face(x, y, 0.001), (0.0085, 0.0065, 0.006), DARK, "Head", segs=10, rings=6, yaw=face_yaw(x))
 
-# ---- arms: bent branches with knots, a twig stub, four-finger hands
+# ---- arms: thin smooth sticks with simple rounded hands
 def hand(side, n, wrist, holding):
     bone = n + "LowerArm"
-    palm = (wrist[0], wrist[1] - 0.045, wrist[2] + 0.005)
-    blob(palm, (0.042, 0.052, 0.03), WOOD, bone, yaw=0.0)
+    palm = (wrist[0], wrist[1] - 0.035, wrist[2] + 0.005)
+    blob(palm, (0.03, 0.038, 0.024), WOOD, bone)
     for f in range(4):
-        fx = palm[0] + side * 0.0 + (f - 1.5) * 0.018 * (1 if side > 0 else -1)
-        root = (fx, palm[1] - 0.045, palm[2] + 0.006)
-        if holding:
-            mid_ = (fx, root[1] - 0.022, root[2] + 0.03)
-            tip = (fx, root[1] - 0.004, root[2] + 0.05)
-        else:
-            mid_ = (fx, root[1] - 0.035, root[2] + 0.008)
-            tip = (fx, root[1] - 0.062, root[2] + 0.022)
-        branch(root, mid_, 0.0105, 0.0095, WOOD, bone, segs=10, sway=0.0)
-        branch(mid_, tip, 0.0095, 0.0085, WOOD, bone, segs=10, sway=0.0)
-        blob(mid_, (0.011, 0.011, 0.011), WOOD, bone, segs=10, rings=8)
-    thumb_root = (palm[0] - side * 0.035, palm[1] + 0.005, palm[2] + 0.02)
-    thumb_tip = (palm[0] - side * 0.04, palm[1] - 0.04, palm[2] + 0.05) if holding else (palm[0] - side * 0.055, palm[1] - 0.035, palm[2] + 0.03)
-    branch(thumb_root, thumb_tip, 0.012, 0.0095, WOOD, bone, segs=10, sway=0.0)
+        fx = palm[0] + (f - 1.5) * 0.013 * side
+        root = (fx, palm[1] - 0.03, palm[2] + 0.005)
+        tip = (fx, root[1] - 0.004, root[2] + 0.04) if holding else (fx, root[1] - 0.04, root[2] + 0.012)
+        branch(root, tip, 0.0075, 0.0068, WOOD, bone, segs=10, sway=0.0)
+    thumb_root = (palm[0] - side * 0.025, palm[1], palm[2] + 0.015)
+    thumb_tip = (palm[0] - side * 0.028, palm[1] - 0.03, palm[2] + 0.04)
+    branch(thumb_root, thumb_tip, 0.0085, 0.007, WOOD, bone, segs=10, sway=0.0)
 
 for side, n in ((1, "Left"), (-1, "Right")):
-    sh = (0.215 * side, 1.13, 0.0)
+    sh = (0.24 * side, 1.12, 0.0)
     el = (0.30 * side, 0.87, 0.01)
     wr = (0.31 * side, 0.66, 0.03)
-    blob(sh, (0.05, 0.05, 0.05), WOOD, n + "UpperArm")
-    branch(sh, el, 0.044, 0.038, WOOD, n + "UpperArm", knots=((0.45, 0.009, 0.12),), seed=3 + side)
-    blob(el, (0.044, 0.046, 0.044), WOOD, n + "LowerArm")
-    branch(el, wr, 0.038, 0.032, WOOD, n + "LowerArm", knots=((0.6, 0.007, 0.1),), seed=5 + side)
-    # a cut-off twig on the upper arm
-    tw0 = (sh[0] + (el[0] - sh[0]) * 0.55, sh[1] + (el[1] - sh[1]) * 0.55, 0.0)
-    tw1 = (tw0[0] + 0.05 * side, tw0[1] + 0.035, tw0[2] - 0.02)
-    branch(tw0, tw1, 0.014, 0.011, WOOD, n + "UpperArm", segs=10, sway=0.0)
-    blob(tw1, (0.011, 0.011, 0.011), RINGS, n + "UpperArm", segs=10, rings=6)
+    blob(sh, (0.03, 0.03, 0.03), WOOD, n + "UpperArm")
+    branch(sh, el, 0.024, 0.021, WOOD, n + "UpperArm", sway=0.0)
+    blob(el, (0.024, 0.024, 0.024), WOOD, n + "LowerArm")
+    branch(el, wr, 0.021, 0.019, WOOD, n + "LowerArm", sway=0.0)
     hand(side, n, wr, holding=(side < 0))
-    # legs: sticks with knee knots and carved feet
-    hip = (0.10 * side, 0.74, 0.0)
-    kn = (0.105 * side, 0.40, 0.012)
-    an = (0.105 * side, 0.09, 0.0)
-    blob(hip, (0.065, 0.06, 0.065), WOOD, n + "UpperLeg")
-    branch(hip, kn, 0.06, 0.052, WOOD, n + "UpperLeg", knots=((0.35, 0.008, 0.12),), seed=7 + side)
-    blob(kn, (0.062, 0.06, 0.062), WOOD, n + "LowerLeg")
-    branch(kn, an, 0.052, 0.046, WOOD, n + "LowerLeg", seed=9 + side)
-    foot_c = (an[0] + 0.005 * side, 0.045, 0.05)
-    blob(foot_c, (0.078, 0.046, 0.118), WOOD, n + "LowerLeg", segs=28, phi0=0.0, phi1=math.pi * 0.62)
-    blob((foot_c[0], 0.018, foot_c[2]), (0.074, 0.018, 0.112), CARVE, n + "LowerLeg", segs=28)
-    for t in range(3):
-        tx = foot_c[0] + (t - 1) * 0.028
-        blob((tx, 0.04, foot_c[2] + 0.1), (0.016, 0.018, 0.022), WOOD, n + "LowerLeg", segs=10, rings=8)
+    # legs: thin straight sticks with round feet
+    hip = (0.09 * side, 0.74, 0.0)
+    kn = (0.095 * side, 0.40, 0.006)
+    an = (0.095 * side, 0.07, 0.0)
+    blob(hip, (0.035, 0.03, 0.035), WOOD, n + "UpperLeg")
+    branch(hip, kn, 0.03, 0.027, WOOD, n + "UpperLeg", sway=0.0)
+    blob(kn, (0.028, 0.028, 0.028), WOOD, n + "LowerLeg")
+    branch(kn, an, 0.027, 0.025, WOOD, n + "LowerLeg", sway=0.0)
+    foot_c = (an[0] + 0.004 * side, 0.03, 0.04)
+    blob(foot_c, (0.05, 0.032, 0.085), WOOD, n + "LowerLeg", segs=28, phi0=0.0, phi1=math.pi * 0.55)
+    blob((foot_c[0], 0.012, foot_c[2]), (0.048, 0.012, 0.082), WOOD, n + "LowerLeg", segs=28)
 
-# ---- the baseball bat in the right hand: knob, taped handle, flare and barrel, a rounded end
-grip_top = (-0.31, 0.665, 0.065)
-tip = (-0.34, 0.03, 0.42)
+# ---- a plain wooden baseball bat in the right hand
+grip_top = (-0.31, 0.655, 0.055)
+tip = (-0.36, 0.03, 0.40)
 axis = norm(sub(tip, grip_top))
 start = tuple(grip_top[i] - axis[i] * 0.05 for i in range(3))
-L = math.sqrt(sum(x * x for x in sub(tip, start)))
-bat = [(0.0, 0.001), (0.004, 0.022), (0.012, 0.03), (0.024, 0.03), (0.034, 0.02), (0.045, 0.017)]
+bat = [(0.0, 0.001), (0.004, 0.02), (0.012, 0.027), (0.024, 0.027), (0.034, 0.018), (0.045, 0.016)]
 for k in range(1, 17):
     t = 0.045 + 0.955 * k / 16
-    flare = max(0.0, (t - 0.38) / 0.4)
+    flare = max(0.0, (t - 0.35) / 0.45)
     flare = flare * flare * (3 - 2 * flare)
-    bat.append((t, 0.017 + 0.038 * flare))
-bat += [(0.985, 0.052), (0.995, 0.04), (1.0, 0.001)]
+    bat.append((t, 0.016 + 0.036 * flare))
+bat += [(0.985, 0.049), (0.995, 0.038), (1.0, 0.001)]
 lathe(start, tip, bat, BAT, "RightLowerArm", 28, 0.6)
-lathe(start, tip, [(0.05, 0.0185), (0.07, 0.019), (0.30, 0.0192), (0.33, 0.0186)], GRIP, "RightLowerArm", 24, 2.0)
-# a few dents on the barrel
-for k in range(5):
-    t = 0.75 + k * 0.045
-    p = tuple(start[i] + axis[i] * L * t for i in range(3))
-    off = norm(cross(axis, (0, 1, 0)))
-    blob(tuple(p[i] + off[i] * 0.049 * (1 if k % 2 else -1) for i in range(3)), (0.006, 0.006, 0.006), CARVE, "RightLowerArm", segs=8, rings=6)
 
 # ---------------------------------------------------------------- glTF assembly
 blob_bytes = bytearray()
