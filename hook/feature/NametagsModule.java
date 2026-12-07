@@ -35,7 +35,7 @@ public final class NametagsModule extends Module {
     public enum HealthMode { Off, Number, Bar, Both }
     public enum Style { Client, Vanilla }
     private final ModeSetting<Style> style = new ModeSetting<Style>(EncryptedString.of("Style"), Style.Client, Style.class).setDescription(EncryptedString.of("Client = the glass tags, Vanilla = the normal Minecraft look with the extras next to the name"));
-    private final hook.module.setting.ButtonSetting configure = new hook.module.setting.ButtonSetting(EncryptedString.of("Open Configurator"), () -> this.mc.method_1507(new NametagConfigScreen(this)));
+    private final hook.module.setting.ButtonSetting configure = new hook.module.setting.ButtonSetting(EncryptedString.of("Open Tag Studio"), () -> this.mc.method_1507(new NametagConfigScreen(this)));
 
     private static NametagsModule instance;
     private final BooleanSetting players = new BooleanSetting(EncryptedString.of("Players"), true).setDescription(EncryptedString.of("Tags above other players"));
@@ -72,7 +72,11 @@ public final class NametagsModule extends Module {
         hook.module.setting.SettingVisibility.set(this.minSize, this.shrink::getValue);
         hook.module.setting.SettingVisibility.set(this.closeRange, this.shrinkClose::getValue);
         hook.module.setting.SettingVisibility.set(this.closeSize, this.shrinkClose::getValue);
-        this.moreSettings(this.self, this.shrink, this.minSize, this.zoomScaling, this.shrinkClose, this.closeRange, this.closeSize, this.throughWalls, this.distance, this.gameMode, this.durability, this.maxTags, this.background);
+        this.moreSettings(this.self, this.shrink, this.minSize, this.zoomScaling, this.shrinkClose, this.closeRange, this.closeSize, this.throughWalls, this.maxTags);
+        // everything about the look lives in the Tag Studio now
+        for (hook.module.setting.Setting st : new hook.module.setting.Setting[]{this.style, this.health, this.estimate, this.ping, this.distance, this.gameMode, this.equipment, this.durability, this.size, this.background}) {
+            hook.module.setting.SettingVisibility.set(st, () -> false);
+        }
         instance = this;
     }
 
@@ -87,6 +91,8 @@ public final class NametagsModule extends Module {
             case "gameMode" -> this.gameMode;
             case "equipment" -> this.equipment;
             case "durability" -> this.durability;
+            case "size" -> this.size;
+            case "background" -> this.background;
             default -> throw new IllegalArgumentException(key);
         };
     }
@@ -251,7 +257,8 @@ public final class NametagsModule extends Module {
                 if (!Float.isNaN(guess) && (number || this.preview)) out.add(new Part("~" + Math.round(guess), 0xFF7FD4FF, 1, "estimate", this.estimate.getValue() && number ? 1.0f : 0.3f));
             }
         }
-        if ((this.ping.getValue() || this.preview) && (info != null || this.preview)) out.add(new Part((info != null ? info.method_2959() : 23) + "ms", UiRenderer.white(0.55f), 0, "ping", this.ping.getValue() ? 1.0f : 0.3f));
+        int ms = info != null ? info.method_2959() : 23;
+        if ((this.ping.getValue() || this.preview) && (info != null || this.preview)) out.add(new Part(ms + "ms", pingColor(ms), 0, "ping", this.ping.getValue() ? 1.0f : 0.3f));
         if (this.distance.getValue() || this.preview) out.add(new Part(Math.round(distance) + "m", UiRenderer.white(0.55f), 0, "distance", this.distance.getValue() ? 1.0f : 0.3f));
         return out;
     }
@@ -396,7 +403,7 @@ public final class NametagsModule extends Module {
         }
         for (int i = 0; i < parts.size(); i++) {
             Part part = parts.get(i);
-            int color = part.id().equals("name") || part.weight() == 1 ? part.color() : 0xFFAAAAAA;
+            int color = part.id().equals("name") || part.id().equals("ping") || part.weight() == 1 ? part.color() : 0xFFAAAAAA;
             ctx.method_51433(font, part.text(), cx, 1, fade(color, part.alpha()), false);
             this.vregion(part.id(), x, y, px, cx, widths[i]);
             cx += widths[i] + space;
@@ -453,6 +460,17 @@ public final class NametagsModule extends Module {
             // faded look for the turned-off equipment row
             ctx.method_25294((int) left, (int) top, (int) (left + total), (int) (top + itemPx), 0xA0101114);
         }
+    }
+
+    /** Green (good) -> light green -> yellow -> orange -> light red -> red (bad), blended smoothly between the steps. */
+    static int pingColor(int ms) {
+        int[] at = {0, 50, 90, 140, 200, 300, 450};
+        int[] col = {0xFF4CE07A, 0xFF9BE35A, 0xFFE6E35A, 0xFFFFC04D, 0xFFFF8A4D, 0xFFFF5A5A, 0xFFD62F3A};
+        if (ms <= at[0]) return col[0];
+        for (int i = 1; i < at.length; i++) {
+            if (ms <= at[i]) return lerp(col[i - 1], col[i], (ms - at[i - 1]) / (float) (at[i] - at[i - 1]));
+        }
+        return col[col.length - 1];
     }
 
     private static int healthColor(float ratio) {

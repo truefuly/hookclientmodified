@@ -1683,6 +1683,16 @@ final class CartTest {
         if (clock == 198) shot(mc, "nt_config_client");
         if (clock == 200) {
             ((hook.module.setting.BooleanSetting) nt.setting("ping")).setValue(true);
+            mc.method_1507(null);
+            hook.manager.HookUsers.testCharacter(friendFake.method_5667(), "tung_sahur");
+            PlayerEspModule.testBots = true;
+            hook.Hook.INSTANCE.getModuleManager().getModuleByClass(PlayerEspModule.class).setEnabled(true);
+            hook.Hook.INSTANCE.getModuleManager().getModuleByClass(Character3dModule.class).setEnabled(true);
+        }
+        if (clock == 260) shot(mc, "nt_esp_tung");
+        if (clock == 262) {
+            PlayerEspModule.testBots = false;
+            hook.Hook.INSTANCE.getModuleManager().getModuleByClass(PlayerEspModule.class).setEnabled(false);
             System.out.println("CARTTEST DONE nametags");
             mc.method_1592();
             phase = 99;

@@ -23,8 +23,8 @@ import net.minecraft.class_746;
  */
 public final class NametagConfigScreen extends class_437 {
     private final NametagsModule module;
-    private final Deque<int[]> history = new ArrayDeque<>();
-    private final int[] start;
+    private final Deque<double[]> history = new ArrayDeque<>();
+    private final double[] start;
     private final Map<String, float[]> anims = new HashMap<>();
     private final List<float[]> hits = new ArrayList<>();
     private final List<Runnable> actions = new ArrayList<>();
@@ -50,17 +50,25 @@ public final class NametagConfigScreen extends class_437 {
 
     private static final String[] BOOLS = {"estimate", "ping", "distance", "gameMode", "equipment", "durability"};
 
-    private int[] snapshot() {
-        int[] s = new int[2 + BOOLS.length];
+    private hook.module.setting.NumberSetting num(String key) {
+        return (hook.module.setting.NumberSetting) this.module.setting(key);
+    }
+
+    private double[] snapshot() {
+        double[] s = new double[4 + BOOLS.length];
+        s[2 + BOOLS.length] = this.num("size").getValue();
+        s[3 + BOOLS.length] = this.num("background").getValue();
         s[0] = this.mode("style").getModeIndex();
         s[1] = this.mode("health").getModeIndex();
         for (int i = 0; i < BOOLS.length; i++) s[2 + i] = this.bool(BOOLS[i]).getValue() ? 1 : 0;
         return s;
     }
 
-    private void apply(int[] s) {
-        this.mode("style").setModeIndex(s[0]);
-        this.mode("health").setModeIndex(s[1]);
+    private void apply(double[] s) {
+        this.mode("style").setModeIndex((int) s[0]);
+        this.mode("health").setModeIndex((int) s[1]);
+        this.num("size").getValue(s[2 + BOOLS.length]);
+        this.num("background").getValue(s[3 + BOOLS.length]);
         for (int i = 0; i < BOOLS.length; i++) this.bool(BOOLS[i]).setValue(s[2 + i] != 0);
     }
 
@@ -159,12 +167,12 @@ public final class NametagConfigScreen extends class_437 {
         try {
             MinecraftUiRenderer ui = new MinecraftUiRenderer(ctx, s);
             ui.rect(0, 0, sw, sh, UiRenderer.argb(0.45f, 0, 0, 0));
-            float pw = Math.min(sw - this.d(80), this.d(1060)), ph = Math.min(sh - this.d(80), this.d(640));
+            float pw = Math.min(sw - this.d(80), this.d(1060)), ph = Math.min(sh - this.d(40), this.d(740));
             float px = (sw - pw) / 2.0f, py = (sh - ph) / 2.0f;
             ui.shadow(px, py, pw, ph, this.d(22), this.d(30), UiRenderer.argb(0.45f, 0, 0, 0));
             ui.round(px, py, pw, ph, this.d(22), UiEasing.mix(UiPalette.glass(0.97f), UiRenderer.argb(0.97f, 14, 15, 19), 0.5f));
             ui.outline(px, py, pw, ph, this.d(22), Math.max(1.0f, this.u()), UiRenderer.white(0.08f));
-            ui.text("Nametag Configurator", px + this.d(26), py + this.d(22), this.d(20), 1, UiRenderer.white(0.96f));
+            ui.text("Tag Studio", px + this.d(26), py + this.d(22), this.d(20), 1, UiRenderer.white(0.96f));
             ui.text("Click any part of the tag to turn it on or off  ·  faded parts are off", px + this.d(26), py + this.d(48), this.d(11), 0, UiRenderer.white(0.5f));
 
             // preview
@@ -239,7 +247,10 @@ public final class NametagConfigScreen extends class_437 {
             sy = this.toggle(ui, mx, my, sx, sy, side, "Distance", this.bool("distance").getValue(), () -> this.click("distance"));
             sy = this.toggle(ui, mx, my, sx, sy, side, "Game Mode", this.bool("gameMode").getValue(), () -> this.click("gamemode"));
             sy = this.toggle(ui, mx, my, sx, sy, side, "Armor & Items", this.bool("equipment").getValue(), () -> this.click("equipment"));
-            this.toggle(ui, mx, my, sx, sy, side, "Durability", this.bool("durability").getValue(), () -> this.change(() -> this.bool("durability").toggle()));
+            sy = this.toggle(ui, mx, my, sx, sy, side, "Durability", this.bool("durability").getValue(), () -> this.change(() -> this.bool("durability").toggle()));
+            sy += this.d(8);
+            sy = this.stepper(ui, mx, my, sx, sy, side, "Size", "size", 10.0);
+            this.stepper(ui, mx, my, sx, sy, side, "Background", "background", 10.0);
 
             // footer
             float by = py + ph - this.d(26) - this.d(36), bh = this.d(36);
@@ -275,6 +286,25 @@ public final class NametagConfigScreen extends class_437 {
         ui.round(tx, ty, tw, th, th / 2.0f, UiEasing.mix(UiRenderer.white(0.12f), UiPalette.accent(0.9f), a));
         ui.circle(tx + th / 2.0f + (tw - th) * a, ty + th / 2.0f, th / 2.0f - this.d(3), UiRenderer.white(0.95f));
         this.hit(x, y, w, h, action);
+        return y + h + this.d(6);
+    }
+
+    private float stepper(UiRenderer ui, double mx, double my, float x, float y, float w, String text, String key, double step) {
+        hook.module.setting.NumberSetting n = this.num(key);
+        float h = this.d(36);
+        ui.round(x, y, w, h, this.d(11), UiRenderer.white(0.03f));
+        ui.text(text, x + this.d(14), y + this.d(11), this.d(13), 1, UiRenderer.white(0.9f));
+        float bw = this.d(26), bx = x + w - this.d(12) - bw * 2 - this.d(54);
+        String val = Math.round(n.getValue()) + "%";
+        for (int i = 0; i < 2; i++) {
+            float fx = i == 0 ? bx : bx + bw + this.d(54);
+            boolean hot = inside(mx, my, fx, y + this.d(5), bw, bw);
+            ui.round(fx, y + this.d(5), bw, bw, this.d(8), UiRenderer.white(hot ? 0.14f : 0.07f));
+            ui.textCentered(i == 0 ? "-" : "+", fx + bw / 2.0f, y + this.d(10), this.d(14), 1, UiRenderer.white(0.9f));
+            double d = i == 0 ? -step : step;
+            this.hit(fx, y + this.d(5), bw, bw, () -> this.change(() -> n.getValue(Math.max(n.getMin(), Math.min(n.getMax(), n.getValue() + d)))));
+        }
+        ui.textCentered(val, bx + bw + this.d(27), y + this.d(11), this.d(13), 1, UiRenderer.white(0.9f));
         return y + h + this.d(6);
     }
 

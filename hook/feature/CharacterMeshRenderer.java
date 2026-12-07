@@ -101,7 +101,7 @@ final class CharacterMeshRenderer {
             }
             var2.method_22903();
             CharacterMeshRenderer.chain(var2, var1, var6, var15, var14, !var17, null, var10);
-            CharacterMeshRenderer.submitPart(var0, var16, var2, var3, var4, var9, var8, var17, var18, var19, var20, var21, var22);
+            CharacterMeshRenderer.submitPart(var0, var16, var2, var3, var4, var9, var8, var17, var18, var19, var20, var21, var22, var5.field_61821);
             var2.method_22909();
         }
         var2.method_22909();
@@ -124,7 +124,7 @@ final class CharacterMeshRenderer {
                 if (var11.bone != var6 || var11.base == null && var11.outline == null && var11.decals == null) continue;
                 var1.method_22903();
                 CharacterMeshRenderer.chain(var1, var0, var7, var10, null, true, var4, null);
-                CharacterMeshRenderer.submitPart(var5, var11, var1, var2, var3, class_4608.field_21444, false, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+                CharacterMeshRenderer.submitPart(var5, var11, var1, var2, var3, class_4608.field_21444, false, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0);
                 var1.method_22909();
             }
             return true;
@@ -132,7 +132,7 @@ final class CharacterMeshRenderer {
         return false;
     }
 
-    private static void submitPart(WornCharacterModel var0, BakedCharacterPart var1, class_4587 var2, class_11659 var3, int var4, int var5, boolean var6, boolean var7, float var8, float var9, float var10, float var11, float var12) {
+    private static void submitPart(WornCharacterModel var0, BakedCharacterPart var1, class_4587 var2, class_11659 var3, int var4, int var5, boolean var6, boolean var7, float var8, float var9, float var10, float var11, float var12, int glow) {
         if (var6) {
             if (var1.base != null) {
                 var3.method_73529(1).method_73483(var2, var0.ghost, (var9x, var10x) -> CharacterMeshRenderer.emit(var9x, var10x, var1.base, var4, var5, 38, var7, var8, var9, var10, var1, var11, var12));
@@ -145,6 +145,15 @@ final class CharacterMeshRenderer {
                     }
                     if (var1.outline != null) {
                         CharacterMeshRenderer.emit(var9x, var10x, var1.outline, var4, var5, 255, var7, var8, var9, var10, var1, var11, var12);
+                    }
+                    // glowing (Player ESP glow, spectral arrows...): the 3D model goes into the outline pass too
+                    if (glow != 0 && var1.base != null) {
+                        try {
+                            net.minecraft.class_4618 out = net.minecraft.class_310.method_1551().method_22940().method_23003();
+                            out.method_23286(0xFF000000 | glow);
+                            CharacterMeshRenderer.emit(var9x, out.method_73477(var0.solid), var1.base, var4, var5, 255, var7, var8, var9, var10, var1, var11, var12);
+                        } catch (Throwable ignored) {
+                        }
                     }
                 });
             }
