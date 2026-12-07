@@ -33,6 +33,7 @@ public final class AutoWebModule extends Module {
     private final NumberSetting angle = new NumberSetting(EncryptedString.of("Aim Angle"), 10.0, 180.0, 60.0, 5.0).getValue(EncryptedString.of("How far from your crosshair the enemy may be, in degrees"));
     private final NumberSetting back = new NumberSetting(EncryptedString.of("Switch Back Delay"), 0.0, 10.0, 1.0, 1.0).getValue(EncryptedString.of("Ticks before your previous item comes back"));
     private final BooleanSetting ignoreFriends = Friends.setting(true, "Never webs players on your friends list");
+    private final BooleanSetting flick = new BooleanSetting(EncryptedString.of("Flick"), true).setDescription(EncryptedString.of("Your camera quickly turns to the web spot, places, and snaps straight back"));
     private final BooleanSetting messages = new BooleanSetting(EncryptedString.of("Messages"), true).setDescription(EncryptedString.of("Tells you above the hotbar why no web was placed"));
 
     /** A key press keeps trying this many ticks for a good spot, so a moment too early still works. */
@@ -45,15 +46,20 @@ public final class AutoWebModule extends Module {
     private String why;
     private int returnSlot = -1;
     private int ticks;
+    /** A flick in progress: the spot to web next tick and the view to snap back to. */
+    private class_3965 flickSpot;
+    private float flickYaw, flickPitch;
+    private int flickSelected;
 
     public AutoWebModule() {
         super(EncryptedString.of("Auto Web"), EncryptedString.of("Press your cobweb's hotbar key: webs the enemy's feet, then swaps back"), -1, Category.COMBAT);
-        this.addSettings(this.ignoreFriends, this.predict, this.angle, this.back, this.messages);
+        this.addSettings(this.ignoreFriends, this.predict, this.flick, this.angle, this.back, this.messages);
         this.moreSettings(this.angle, this.back, this.messages);
     }
 
     @Override
     public void onDisable() {
+        this.snapBack();
         this.restore();
         this.tryTicks = 0;
         this.speed.clear();
@@ -66,6 +72,7 @@ public final class AutoWebModule extends Module {
         if (p == null || this.mc.field_1687 == null || this.mc.field_1761 == null) {
             this.returnSlot = -1;
             this.tryTicks = 0;
+            this.flickSpot = null;
             this.speed.clear();
             return;
         }
@@ -73,6 +80,14 @@ public final class AutoWebModule extends Module {
         boolean fresh = p.field_6012 != this.lastAge;
         this.lastAge = p.field_6012;
         if (fresh) this.track(p);
+        if (this.flickSpot != null) {
+            // the view already reached the spot last tick: web it now, then snap back
+            if (!fresh) return;
+            class_3965 spot = this.flickSpot;
+            if (p.method_31548().method_5438(this.webSlot).method_7909() == class_1802.field_8786 && p.method_5805()) this.place(spot, this.flickSelected);
+            this.snapBack();
+            return;
+        }
         if (fresh && this.returnSlot >= 0 && --this.ticks <= 0) this.restore();
         if (this.returnSlot >= 0 || this.mc.field_1755 != null || p.method_7325() || !p.method_5805()) {
             this.tryTicks = 0;
@@ -105,6 +120,33 @@ public final class AutoWebModule extends Module {
             return;
         }
         this.tryTicks = 0;
+        if (this.flick.getValue()) {
+            // turn to the spot now (the server gets this view at the end of the tick), place next tick
+            this.flickSpot = spot;
+            this.flickYaw = p.method_36454();
+            this.flickPitch = p.method_36455();
+            this.flickSelected = selected;
+            class_243 d = spot.method_17784().method_1020(p.method_33571());
+            double h = Math.sqrt(d.field_1352 * d.field_1352 + d.field_1350 * d.field_1350);
+            float yaw = (float) Math.toDegrees(Math.atan2(d.field_1350, d.field_1352)) - 90.0f;
+            float pitch = (float) -Math.toDegrees(Math.atan2(d.field_1351, h));
+            p.method_36456(this.flickYaw + net.minecraft.class_3532.method_15393(yaw - this.flickYaw));
+            p.method_36457(Math.max(-90.0f, Math.min(90.0f, pitch)));
+            return;
+        }
+        this.place(spot, selected);
+    }
+
+    private void snapBack() {
+        class_746 p = this.mc.field_1724;
+        if (this.flickSpot != null && p != null) {
+            p.method_36456(this.flickYaw);
+            p.method_36457(this.flickPitch);
+        }
+        this.flickSpot = null;
+    }
+
+    private void place(class_3965 spot, int selected) {
         InventoryUtil.swap(this.webSlot);
         BlockUtil.interactWithBlock(spot, true);
         if (this.webSlot == selected) return;
