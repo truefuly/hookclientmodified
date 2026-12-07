@@ -38,15 +38,18 @@ public final class AimAssistModule extends Module {
     private final BooleanSetting playersOnly = new BooleanSetting(EncryptedString.of("Players Only"), true).setDescription(EncryptedString.of("Ignores mobs and animals"));
     private final BooleanSetting ignoreFriends = Friends.setting(true, "Never helps you aim at players on your friends list");
     private final BooleanSetting vertical = new BooleanSetting(EncryptedString.of("Vertical"), true).setDescription(EncryptedString.of("Also helps up and down, not only left and right"));
+    private final BooleanSetting fightOnly = new BooleanSetting(EncryptedString.of("Fight Target Only"), true).setDescription(EncryptedString.of("Only helps with the enemy you are hitting (the last one you hit in the past 4 seconds)"));
+    private final BooleanSetting reachable = new BooleanSetting(EncryptedString.of("Reachable Only"), true).setDescription(EncryptedString.of("Skips enemies behind walls, stuck in cobwebs or out of hit range"));
     private final BooleanSetting yield = new BooleanSetting(EncryptedString.of("Mouse Wins"), true).setDescription(EncryptedString.of("Lets go while you move the mouse away from the enemy"));
 
-    private class_1309 target;
+    private class_1309 target, fight;
+    private int fightAge = -1000;
     private float ease, letGo, lastYaw, lastPitch;
     private long lastNanos;
 
     public AimAssistModule() {
         super(EncryptedString.of("Aim Assist"), EncryptedString.of("Softly pulls your crosshair towards an enemy, without locking on"), -1, Category.COMBAT);
-        this.addSettings(this.strength, this.range, this.angle, this.playersOnly, this.ignoreFriends, this.weaponsOnly, this.when, this.aimAt, this.vertical, this.yield);
+        this.addSettings(this.strength, this.fightOnly, this.reachable, this.range, this.angle, this.playersOnly, this.ignoreFriends, this.weaponsOnly, this.when, this.aimAt, this.vertical, this.yield);
         this.moreSettings(this.when, this.aimAt, this.vertical, this.yield);
     }
 
@@ -68,7 +71,20 @@ public final class AimAssistModule extends Module {
             this.target = null;
             return;
         }
+        // remember who you are fighting: the enemy under your crosshair when you click
+        if (this.mc.field_1690.field_1886.method_1434() && this.mc.field_1692 instanceof class_1309 hit && hit != p) {
+            this.fight = hit;
+            this.fightAge = p.field_6012;
+        }
         float yaw = p.method_36454(), pitch = p.method_36455();
+        // a freelook / perspective mod turns the camera on its own: never pull then
+        net.minecraft.class_4184 cam = this.mc.field_1773.method_19418();
+        if (Math.abs(class_3532.method_15393(cam.method_19330() - yaw)) > 0.5f || Math.abs(cam.method_19329() - pitch) > 0.5f) {
+            this.target = null;
+            this.lastYaw = yaw;
+            this.lastPitch = pitch;
+            return;
+        }
         float mouseYaw = class_3532.method_15393(yaw - this.lastYaw), mousePitch = pitch - this.lastPitch;
         this.lastYaw = yaw;
         this.lastPitch = pitch;
@@ -123,10 +139,33 @@ public final class AimAssistModule extends Module {
     private boolean allowed(class_746 p, class_1309 e) {
         if (e == p || !e.method_5805() || e instanceof class_1531 || e.method_5767()) return false;
         if (p.method_5739(e) > this.range.getValue()) return false;
+        if (this.fightOnly.getValue() && (e != this.fight || p.field_6012 - this.fightAge > 80)) return false;
+        if (this.reachable.getValue() && !this.reachable(p, e)) return false;
         if (e instanceof class_1657 other) {
             if (other.method_7325() || other.method_68878() || Friends.skip(this.ignoreFriends, e)) return false;
         } else if (this.playersOnly.getValue()) return false;
         return p.method_6057(e);
+    }
+
+    /** Can you actually hit them: in hit range, not stuck in a cobweb, and some part of them visible (no wall). */
+    private boolean reachable(class_746 p, class_1309 e) {
+        class_238 box = e.method_5829();
+        net.minecraft.class_243 eye = p.method_33571();
+        double reach = p.method_55754() + 0.5;
+        // the closest point of their hitbox must be in reach
+        double cx = class_3532.method_15350(eye.field_1352, box.field_1323, box.field_1320), cy = class_3532.method_15350(eye.field_1351, box.field_1322, box.field_1325), cz = class_3532.method_15350(eye.field_1350, box.field_1321, box.field_1324);
+        if (eye.method_1025(new class_243(cx, cy, cz)) > reach * reach) return false;
+        for (net.minecraft.class_2338 b : net.minecraft.class_2338.method_10094(net.minecraft.class_3532.method_15357(box.field_1323), net.minecraft.class_3532.method_15357(box.field_1322), net.minecraft.class_3532.method_15357(box.field_1321), net.minecraft.class_3532.method_15357(box.field_1320 - 1.0E-4), net.minecraft.class_3532.method_15357(box.field_1325 - 1.0E-4), net.minecraft.class_3532.method_15357(box.field_1324 - 1.0E-4))) {
+            if (this.mc.field_1687.method_8320(b).method_27852(net.minecraft.class_2246.field_10343)) return false;
+        }
+        // a wall: at least one of head, body, feet or the closest point must be visible
+        double mx = (box.field_1323 + box.field_1320) / 2, mz = (box.field_1321 + box.field_1324) / 2, h = box.field_1325 - box.field_1322;
+        class_243[] pts = {new class_243(cx, cy, cz), new class_243(mx, box.field_1322 + h * 0.9, mz), new class_243(mx, box.field_1322 + h * 0.5, mz), new class_243(mx, box.field_1322 + h * 0.1, mz)};
+        for (class_243 pt : pts) {
+            net.minecraft.class_3965 hit = this.mc.field_1687.method_17742(new net.minecraft.class_3959(eye, pt, net.minecraft.class_3959.class_3960.field_17558, net.minecraft.class_3959.class_242.field_1348, p));
+            if (hit.method_17783() == net.minecraft.class_239.class_240.field_1333) return true;
+        }
+        return false;
     }
 
     /** The enemy closest to the crosshair; the current one is kept unless another is clearly closer. */

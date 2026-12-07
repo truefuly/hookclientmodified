@@ -504,11 +504,15 @@ final class CartTest {
         String tag = names[c].replaceAll("[^A-Za-z]", "").toLowerCase();
         if (k == 10) { p.method_36456(0f); p.method_36457(0f); }
         if (k == 90) shot(mc, "char_" + tag + "_front");
-        if (k == 95) { p.method_36456(90f); }
+        if (k == 91) { charFov = (Integer) mc.field_1690.method_41808().method_41753(); mc.field_1690.method_41808().method_41748(30); p.method_36457(-6f); }
+        if (k == 94) shot(mc, "char_" + tag + "_face");
+        if (k == 95) { mc.field_1690.method_41808().method_41748(charFov); p.method_36457(0f); p.method_36456(90f); }
         if (k == 115) shot(mc, "char_" + tag + "_side");
         if (k == 120) { p.method_36456(150f); p.method_36457(-20f); }
         if (k == 140) shot(mc, "char_" + tag + "_back");
     }
+
+    private static int charFov = 70;
 
     /** -Dhook.carttest.only=hud: HUD editor with grid, every vanilla part framed, window resize keeps anchors. */
     /** -Dhook.carttest.only=extras: Auto Respawn after /kill, the music bar despite an old HIDE entry, Auto Reconnect countdown. */
