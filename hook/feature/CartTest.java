@@ -69,6 +69,7 @@ final class CartTest {
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("badge".equals(ONLY)) { badge(mc, p); return; }
         if ("nametags".equals(ONLY)) { nametags(mc, p); return; }
+        if ("picker".equals(ONLY)) { picker(mc, p); return; }
         if ("themes".equals(ONLY)) { themes(mc, p); return; }
         if ("lobby".equals(ONLY)) { lobby(mc); return; }
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
@@ -1655,6 +1656,36 @@ final class CartTest {
         }
         if (clock == 176) {
             System.out.println("CARTTEST DONE badge uses=" + hook.manager.HookUsers.uses(p.method_5667()));
+            mc.method_1592();
+            phase = 99;
+        }
+    }
+
+    private static CharacterPickerScreen pickerScreen;
+
+    /** -Dhook.carttest.only=picker: the character picker with a few characters chosen, then wearing one. */
+    private static void picker(class_310 mc, net.minecraft.class_746 p) {
+        Character3dModule cm = (Character3dModule) hook.Hook.INSTANCE.getModuleManager().getModuleByClass(Character3dModule.class);
+        if (clock == 100) {
+            cmd("time set day");
+            cmd("tp @s 0.5 150 0.5 0 0");
+            cmd("fill -4 149 -4 4 149 8 stone");
+            cmd("fill -4 150 -4 4 154 8 air");
+            cm.setEnabled(false);
+            pickerScreen = new CharacterPickerScreen(cm);
+            mc.method_1507(pickerScreen);
+        }
+        if (clock == 130) shot(mc, "picker_default");
+        if (clock == 132) pickerScreen.testChoose(Character3dHelper.byName("CJ"), 0.35f);
+        if (clock == 200) shot(mc, "picker_cj");
+        if (clock == 202) pickerScreen.testChoose(Character3dHelper.byName("Tung Tung Tung Sahur"), 2.4f);
+        if (clock == 270) shot(mc, "picker_tung_turned");
+        if (clock == 272) pickerScreen.testApply();
+        if (clock == 290) shot(mc, "picker_after_apply");
+        if (clock == 292) mc.method_1507(new CharacterPickerScreen(cm));
+        if (clock == 310) shot(mc, "picker_reopen_wearing");
+        if (clock == 312) {
+            System.out.println("CARTTEST DONE picker worn=" + cm.isEnabled() + " " + cm.characterChoice().get());
             mc.method_1592();
             phase = 99;
         }

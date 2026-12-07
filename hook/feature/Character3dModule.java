@@ -81,7 +81,11 @@ extends ClientModule {
     private static volatile Character3dModule instance;
     private static final java.util.Set<String> SHAREABLE = java.util.Set.of("cj", "neighbor", "tung_sahur");
     private final BooleanSetting showOthers;
+    private final ActionSetting picker = this.addSetting("picker", new ActionSetting("Open Character Picker", () -> class_310.method_1551().method_1507(new CharacterPickerScreen(this))));
     private final ModeSetting character = this.addSetting("character", Character3dModule.characterSetting());
+    /** What the picker shows on your own player: null = normal, PREVIEW_DEFAULT = your Minecraft skin, else that character. */
+    private static volatile CharacterDefinition preview;
+    static final CharacterDefinition PREVIEW_DEFAULT = new BakedCharacterAsset("preview_default", "Default", () -> { throw new java.io.FileNotFoundException(); });
     private final ModeSetting detail;
     private final BooleanSetting heldItems;
     private final Int2BooleanOpenHashMap friendCache;
@@ -178,10 +182,47 @@ extends ClientModule {
         }
     }
 
+    static void preview(CharacterDefinition def) {
+        preview = def;
+    }
+
+    ModeSetting characterChoice() {
+        return this.character;
+    }
+
+    ModeSetting detailSetting() {
+        return this.detail;
+    }
+
+    BooleanSetting heldItemsSetting() {
+        return this.heldItems;
+    }
+
+    BooleanSetting showOthersSetting() {
+        return this.showOthers;
+    }
+
+    void openCharactersFolder() {
+        this.openFolder();
+    }
+
+    void refreshList() {
+        this.refreshCharacters();
+    }
+
     public static void extract(class_1297 var0, class_10055 var1) {
         Character3dModule var2 = active;
-        WornCharacterModel var3 = var2 == null ? null : var2.resolve(var1);
-        if (var3 == null) var3 = Character3dModule.other(var0, var1);
+        CharacterDefinition pv = preview;
+        WornCharacterModel var3;
+        if (pv != null && var0 == class_310.method_1551().field_1724) {
+            // the picker is open: your own player shows what is hovered there
+            Character3dModule m = instance;
+            CharacterDetailLevel lv = m == null ? CharacterDetailLevel.MEDIUM : CharacterDetailLevel.byLabel(m.detail.get());
+            var3 = pv == PREVIEW_DEFAULT || var1.field_53542 ? null : CharacterModelCache.readyOther(pv, lv);
+        } else {
+            var3 = var2 == null ? null : var2.resolve(var1);
+            if (var3 == null) var3 = Character3dModule.other(var0, var1);
+        }
         CharacterRenderStateAccess var4 = (CharacterRenderStateAccess)var1;
         var4.hook$setCharacter(var3);
         if (var3 != null) {

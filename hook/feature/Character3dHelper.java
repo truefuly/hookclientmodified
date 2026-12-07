@@ -23,6 +23,10 @@ public final class Character3dHelper {
     private Character3dHelper() {
     }
 
+    static boolean isBuiltIn(CharacterDefinition def) {
+        return BUILT_IN.contains(def);
+    }
+
     public static List<CharacterDefinition> all() {
         return designs;
     }

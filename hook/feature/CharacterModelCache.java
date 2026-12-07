@@ -114,6 +114,14 @@ public final class CharacterModelCache {
         return var3.worn;
     }
 
+    /** 0 = still loading (or not asked for yet), 1 = ready, 2 = failed. */
+    static int state(CharacterDefinition var0, CharacterDetailLevel var1) {
+        CacheEntry var2 = ENTRIES.get(var0.id() + "/" + var1.name());
+        if (var2 == null) return 0;
+        if (var2.failed) return 2;
+        return var2.worn != null || var2.model != null ? 1 : 0;
+    }
+
     private static WornCharacterModel previous() {
         CacheEntry var0 = shown;
         return var0 != null && ENTRIES.containsValue(var0) ? var0.worn : null;
