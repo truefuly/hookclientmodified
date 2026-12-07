@@ -14,7 +14,8 @@ import net.fabricmc.api.Environment;
 public enum CharacterDetailLevel {
     LOW("Low", 7500, 0.42f),
     MEDIUM("Medium", 15000, 0.3f),
-    HIGH("High", 30000, 0.21f);
+    HIGH("High", 30000, 0.21f),
+    ULTRA("Ultra", 60000, 0.15f);
 
     public final String label;
     public final int budget;

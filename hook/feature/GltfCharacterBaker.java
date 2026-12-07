@@ -104,7 +104,10 @@ public final class GltfCharacterBaker {
         int var10001 = 1;
         float[] var10002 = new float[]{0.0f, 24.0f, 0.0f};
         var1[var10001] = var10002;
-        return new PartProfile(new int[var0.vertices], var1, new float[6][], new float[6][], new float[6][]);
+        // everything is one rigid body (part 1), the part that has the pivot
+        int[] var2 = new int[var0.vertices];
+        java.util.Arrays.fill(var2, 1);
+        return new PartProfile(var2, var1, new float[6][], new float[6][], new float[6][]);
     }
 
     private static PartProfile skeletonCut(PosedGltfMesh var0, HumanoidBoneMap var1, CharacterProfile var2) {
@@ -293,6 +296,7 @@ public final class GltfCharacterBaker {
         for (int var21 = 0; var21 < 6; ++var21) {
             if (!GltfCharacterBaker.has(var3, var21)) continue;
             var0.writeByte(var21);
+            if (var6[var21] == null) var6[var21] = new float[]{0.0f, 24.0f, 0.0f};
             for (float var17 : var6[var21]) {
                 var0.writeFloat(var17);
             }
@@ -447,11 +451,12 @@ public final class GltfCharacterBaker {
     }
 
     static {
-        int[] nArray = new int[3];
+        int[] nArray = new int[4];
         int[] var3 = nArray;
         nArray[0] = 7500;
         var3[1] = 15000;
         var3[2] = 30000;
+        var3[3] = 60000;
         BUDGETS = var3;
         float[] fArray = new float[6];
         float[] var5 = fArray;

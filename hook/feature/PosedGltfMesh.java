@@ -344,10 +344,10 @@ final class PosedGltfMesh {
     }
 
     private int weld(float var1, int[] var2) {
-        HashMap<CallSite, Integer> var3 = new HashMap<CallSite, Integer>();
+        HashMap<String, Integer> var3 = new HashMap<String, Integer>();
         for (int var4 = 0; var4 < this.vertices; ++var4) {
             String var5 = (int)Math.floor(this.pos[var4 * 3] / var1) + "," + (int)Math.floor(this.pos[var4 * 3 + 1] / var1) + "," + (int)Math.floor(this.pos[var4 * 3 + 2] / var1) + "," + this.material[var4] + "," + Math.round(this.uv[var4 * 2] * 64.0f) + "," + Math.round(this.uv[var4 * 2 + 1] * 64.0f);
-            Integer var6 = var3.putIfAbsent((CallSite)((Object)var5), var3.size());
+            Integer var6 = var3.putIfAbsent(var5, var3.size());
             var2[var4] = var6 == null ? var3.size() - 1 : var6;
         }
         HashSet<Long> var9 = new HashSet<Long>();

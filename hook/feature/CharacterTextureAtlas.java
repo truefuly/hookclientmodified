@@ -24,7 +24,7 @@ import net.fabricmc.api.Environment;
 
 @Environment(value=EnvType.CLIENT)
 final class CharacterTextureAtlas {
-    private static final int SIZE = 2048;
+    private static final int SIZE = 4096;
     private static final int PAD = 4;
     private static final int MAX_SIDE = 8192;
     final int width;
@@ -71,7 +71,7 @@ final class CharacterTextureAtlas {
             UiTextureAtlas.TexturePixels var25 = (UiTextureAtlas.TexturePixels)var25Object;
             var22 += (double)(var25.width() + 8) * (double)(var25.height() + 8);
         }
-        double var24 = Math.min(1.0, Math.sqrt(3858759.68 / Math.max(1.0, var22)));
+        double var24 = Math.min(1.0, Math.sqrt(15435038.72 / Math.max(1.0, var22)));
         while (true) {
             CharacterTextureAtlas var26;
             if ((var26 = CharacterTextureAtlas.tryPack(var3, var4, var24)) != null) {
@@ -151,12 +151,12 @@ final class CharacterTextureAtlas {
             UiTextureAtlas.TexturePixels var21 = var0.get(var20);
             int var22 = Math.max(1, (int)Math.round((double)var21.width() * var2));
             int var23 = Math.max(1, (int)Math.round((double)var21.height() * var2));
-            if (var5 + var22 + 8 > 2048) {
+            if (var5 + var22 + 8 > 4096) {
                 var5 = 0;
                 var6 += var7;
                 var7 = 0;
             }
-            if (var22 + 8 > 2048 || var6 + var23 + 8 > 2048) {
+            if (var22 + 8 > 4096 || var6 + var23 + 8 > 4096) {
                 return null;
             }
             Integer var25 = var20;

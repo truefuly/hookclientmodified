@@ -97,8 +97,8 @@ extends ClientModule {
         super("character-3d", "3D Character", "Replaces your player model with a 3D character.", ModuleCategory.VISUALS);
         String var10002 = "detail";
         String var10005 = "Detail";
-        String var10006 = CharacterDetailLevel.MEDIUM.label;
-        String[] var10007 = new String[]{CharacterDetailLevel.LOW.label, CharacterDetailLevel.MEDIUM.label, CharacterDetailLevel.HIGH.label};
+        String var10006 = CharacterDetailLevel.HIGH.label;
+        String[] var10007 = new String[]{CharacterDetailLevel.LOW.label, CharacterDetailLevel.MEDIUM.label, CharacterDetailLevel.HIGH.label, CharacterDetailLevel.ULTRA.label};
         this.detail = this.addSetting(var10002, new ModeSetting(var10005, var10006, var10007));
         this.heldItems = this.addSetting("held-items", new BooleanSetting("Held Items", false));
         this.showOthers = this.addSetting("show-others", new BooleanSetting("Show Others' Characters", true));
