@@ -114,6 +114,7 @@ public final class NametagConfigScreen extends class_437 {
             case "distance" -> this.change(() -> this.bool("distance").toggle());
             case "gamemode" -> this.change(() -> this.bool("gameMode").toggle());
             case "equipment" -> this.change(() -> this.bool("equipment").toggle());
+            case "durability" -> this.change(() -> this.bool("durability").toggle());
             default -> {
             }
         }
@@ -272,6 +273,7 @@ public final class NametagConfigScreen extends class_437 {
             case "distance" -> "Distance";
             case "gamemode" -> "Game mode";
             case "equipment" -> "Armor & held items";
+            case "durability" -> "Durability bars";
             default -> id;
         };
     }

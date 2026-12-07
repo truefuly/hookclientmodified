@@ -431,12 +431,16 @@ public final class NametagsModule extends Module {
             class_1799 stack = living.method_6118(slot);
             if (!stack.method_7960()) stacks.add(stack);
         }
-        if (stacks.isEmpty() && this.preview) {
-            stacks.add(new class_1799(net.minecraft.class_1802.field_22022));
-            stacks.add(new class_1799(net.minecraft.class_1802.field_22027));
-            stacks.add(new class_1799(net.minecraft.class_1802.field_22028));
-            stacks.add(new class_1799(net.minecraft.class_1802.field_22029));
-            stacks.add(new class_1799(net.minecraft.class_1802.field_22030));
+        if (this.preview) {
+            // the studio always shows a full diamond set, a bit worn, so the durability bars can be seen and toggled
+            stacks.clear();
+            net.minecraft.class_1792[] set = {net.minecraft.class_1802.field_8802, net.minecraft.class_1802.field_8805, net.minecraft.class_1802.field_8058, net.minecraft.class_1802.field_8348, net.minecraft.class_1802.field_8285};
+            float[] worn = {0.35f, 0.15f, 0.6f, 0.3f, 0.8f};
+            for (int i = 0; i < set.length; i++) {
+                class_1799 st = new class_1799(set[i]);
+                st.method_7974(Math.round(st.method_7936() * worn[i]));
+                stacks.add(st);
+            }
         }
         if (stacks.isEmpty()) return;
         float itemPx = 12.0f * unit;
@@ -444,15 +448,18 @@ public final class NametagsModule extends Module {
         float total = stacks.size() * itemPx + (stacks.size() - 1) * spacing;
         float left = centerX - total / 2.0f;
         float top = bottom - itemPx;
-        this.region("equipment", left, top, total, itemPx);
+        this.region("equipment", left, top, total, itemPx * 0.8f);
+        this.region("durability", left, top + itemPx * 0.8f, total, itemPx * 0.3f);
         for (int i = 0; i < stacks.size(); i++) {
             class_1799 stack = stacks.get(i);
             ctx.method_51448().pushMatrix();
             ctx.method_51448().translate(left + i * (itemPx + spacing), top);
             ctx.method_51448().scale(itemPx / 16.0f);
             ctx.method_51427(stack, 0, 0);
-            if (this.durability.getValue()) {
+            if (this.durability.getValue() || this.preview) {
                 ctx.method_51431(this.mc.field_1772, stack, 0, 0);
+                // turned off (studio only): the bar is shown faded
+                if (!this.durability.getValue()) ctx.method_25294(1, 12, 15, 15, 0xB0101114);
             }
             ctx.method_51448().popMatrix();
         }
