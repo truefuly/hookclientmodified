@@ -68,6 +68,7 @@ final class CartTest {
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("badge".equals(ONLY)) { badge(mc, p); return; }
+        if ("nametags".equals(ONLY)) { nametags(mc, p); return; }
         if ("themes".equals(ONLY)) { themes(mc, p); return; }
         if ("lobby".equals(ONLY)) { lobby(mc); return; }
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
@@ -1650,6 +1651,39 @@ final class CartTest {
         }
         if (clock == 176) {
             System.out.println("CARTTEST DONE badge uses=" + hook.manager.HookUsers.uses(p.method_5667()));
+            mc.method_1592();
+            phase = 99;
+        }
+    }
+
+    /** -Dhook.carttest.only=nametags: client and vanilla nametag styles, then the configurator. */
+    private static void nametags(class_310 mc, net.minecraft.class_746 p) {
+        NametagsModule nt = (NametagsModule) hook.Hook.INSTANCE.getModuleManager().getModuleByClass(NametagsModule.class);
+        if (clock == 100) {
+            cmd("time set day");
+            cmd("tp @s 0.5 150 0.5 0 0");
+            cmd("fill -4 149 -4 4 149 8 stone");
+            cmd("fill -4 150 -4 4 154 8 air");
+            nt.setEnabled(true);
+            ((hook.module.setting.ModeSetting<?>) nt.setting("style")).setModeIndex(0);
+        }
+        if (clock == 120) {
+            friendFake = new net.minecraft.class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "TagTest"));
+            friendFake.method_5673(net.minecraft.class_1304.field_6169, new net.minecraft.class_1799(net.minecraft.class_1802.field_8805));
+            friendFake.method_5673(net.minecraft.class_1304.field_6173, new net.minecraft.class_1799(net.minecraft.class_1802.field_8802));
+            friendFake.method_5808(0.5, 150.0, 4.0, 180.0f, 0.0f);
+            mc.field_1687.method_53875(friendFake);
+        }
+        if (clock == 150) shot(mc, "nt_client");
+        if (clock == 152) ((hook.module.setting.ModeSetting<?>) nt.setting("style")).setModeIndex(1);
+        if (clock == 162) shot(mc, "nt_vanilla");
+        if (clock == 164) mc.method_1507(new NametagConfigScreen(nt));
+        if (clock == 180) shot(mc, "nt_config_vanilla");
+        if (clock == 182) { ((hook.module.setting.ModeSetting<?>) nt.setting("style")).setModeIndex(0); ((hook.module.setting.BooleanSetting) nt.setting("ping")).setValue(false); }
+        if (clock == 198) shot(mc, "nt_config_client");
+        if (clock == 200) {
+            ((hook.module.setting.BooleanSetting) nt.setting("ping")).setValue(true);
+            System.out.println("CARTTEST DONE nametags");
             mc.method_1592();
             phase = 99;
         }
