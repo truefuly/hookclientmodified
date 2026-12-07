@@ -63,6 +63,7 @@ final class CartTest {
         if ("autominer".equals(ONLY)) { autominer(mc, p); return; }
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
+        if ("xbowhl".equals(ONLY)) { xbowHighlight(mc, p); return; }
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
@@ -880,6 +881,27 @@ final class CartTest {
         if (clock == 210) shot(mc, "look_ents");
         if (clock == 335) shot(mc, "look_late");
         if (clock == 340) { System.out.println("CARTTEST DONE esplook"); mc.method_1592(); phase = 99; }
+    }
+
+    /** -Dhook.carttest.only=xbowhl: Xbow Cart's outline while holding a loaded crossbow and looking at the ground. */
+    private static void xbowHighlight(class_310 mc, net.minecraft.class_746 p) {
+        if (clock == 100) {
+            cmd("gamemode survival");
+            cmd("time set noon");
+            cmd("weather clear");
+            cmd("fill -8 150 -4 8 150 12 stone");
+            cmd("fill -8 151 -4 8 158 12 air");
+            cmd("clear @s");
+            cmd("item replace entity @s hotbar.0 with crossbow[charged_projectiles=[{id:\"minecraft:arrow\",count:1}]]");
+            cmd("item replace entity @s hotbar.1 with rail 16");
+            cmd("item replace entity @s hotbar.2 with tnt_minecart");
+            cmd("item replace entity @s hotbar.3 with flint_and_steel");
+            cmd("tp @s 0.5 151 0.5 0 40");
+            p.method_31548().method_61496(0);
+            mc.field_1690.method_31043(net.minecraft.class_5498.field_26664);
+        }
+        if (clock == 150) { System.out.println("CARTTEST XBOWHL preview=" + (XbowCartModule.instance == null ? "-" : XbowCartModule.instance.testPreview())); shot(mc, "xbow_highlight"); }
+        if (clock == 170) { System.out.println("CARTTEST DONE xbowhl"); mc.method_1592(); phase = 99; }
     }
 
     private static void esp(class_310 mc, net.minecraft.class_746 p) {

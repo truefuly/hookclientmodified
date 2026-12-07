@@ -479,6 +479,16 @@ final class CartPlanner {
      * accepts; middle of the box first. Returns {yaw, pitch} or null.
      */
     static float[] searchAim(class_243 start, class_238 box, java.util.function.Predicate<Trace> accept) {
+        return searchAim(start, box, accept, null);
+    }
+
+    /**
+     * With {@code near} = {yaw, pitch}: of all aim points that work, the one closest to that rotation (least head
+     * movement). Without: the first one found from the middle outwards.
+     */
+    static float[] searchAim(class_243 start, class_238 box, java.util.function.Predicate<Trace> accept, float[] near) {
+        float[] best = null;
+        double bestD = Double.MAX_VALUE;
         double cx = (box.field_1323 + box.field_1320) / 2, cz = (box.field_1321 + box.field_1324) / 2;
         double h = box.field_1325 - box.field_1322;
         try {
@@ -492,14 +502,19 @@ final class CartPlanner {
                         double oz = ((iz % 2 == 0) ? 1 : -1) * ((iz + 1) / 2) * 0.07;
                         float[] a = aimAt(start, new class_243(cx + ox, box.field_1322 + fy, cz + oz));
                         Trace tr = trace(start, dir(a[0], a[1]).method_1021(3.15), box);
-                        if (tr.hitsCart && accept.test(tr)) return a;
+                        if (!tr.hitsCart || !accept.test(tr)) continue;
+                        if (near == null) return a;
+                        double dy = net.minecraft.class_3532.method_15393(a[0] - near[0]), dp = a[1] - near[1];
+                        double dd = dy * dy + dp * dp;
+                        if (dd < bestD) { bestD = dd; best = a; }
                     }
                 }
+                if (best != null) return best;
             }
         } finally {
             INSET = 0.06;
         }
-        return null;
+        return best;
     }
 
     static void placeRail(Plan plan) {

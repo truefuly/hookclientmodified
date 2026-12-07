@@ -53,7 +53,7 @@ public final class BowCartModule extends Module {
     private final BooleanSetting lookBack = new BooleanSetting(EncryptedString.of("Look Back"), true);
     private final CartHuman.Turner turner = new CartHuman.Turner();
     private int lookBackAt = -1, lookBackEnd = -1;
-    private float backYaw, backPitch;
+    private float backYaw, backPitch, placedYaw, placedPitch;
     private CartPlanner.Plan pending;
     private volatile CartPlanner.Plan preview;
     private int lastAge = Integer.MIN_VALUE;
@@ -94,7 +94,7 @@ public final class BowCartModule extends Module {
         this.swapDelay.setDescription(EncryptedString.of("Stays on the minecart slot this many ticks before going back to the bow, like a real player."));
         hook.module.setting.SettingVisibility.set(this.swapDelay, this.swapBack::getValue);
         this.humanize.setDescription(EncryptedString.of("Places like a player: one real mouse-like look at the spot (no extra rotation packets), click points on that view line instead of the exact centre, one arm swing per placement, random swap-back pause. Off = rotation packets only."));
-        this.lookBack.setDescription(EncryptedString.of("After placing, the head moves smoothly back to where you were aiming, like you would."));
+        this.lookBack.setDescription(EncryptedString.of("After placing, the head flicks smoothly back to where you were aiming. Stops the moment you move the mouse yourself."));
         hook.module.setting.SettingVisibility.set(this.lookBack, this.humanize::getValue);
         this.cooldown.follow(this.speed, 2, 30);
         this.swapDelay.follow(this.speed, 0, 6);
@@ -228,10 +228,13 @@ public final class BowCartModule extends Module {
         }
         if (human && m.lookBack.getValue() && turned && CartHuman.angle(p, yaw0, pitch0) > 1.0) {
             // look back up to where you aimed, a moment later and not perfectly exact
-            m.backYaw = yaw0 + (float) CartHuman.gauss(0, 1.2, -3, 3);
-            m.backPitch = pitch0 + (float) CartHuman.gauss(0, 1.0, -3, 3);
-            m.lookBackAt = p.field_6012 + CartHuman.ticks(0.9, 0.4, 1);
-            m.lookBackEnd = m.lookBackAt + 20;
+            // the clicks are already out with this tick's rotation: the flick back starts on the very next frame,
+            // with the same smooth turn as Xbow Cart, so down + back reads as one quick motion
+            m.backYaw = yaw0;
+            m.backPitch = pitch0;
+            m.lookBackAt = -1;
+            m.lookBackEnd = p.field_6012 + 12;
+            m.turner.aim(p, yaw0, pitch0, 150.0, true);
         }
         m.watchUntil = p.field_6012 + 16;
         m.watchRail = plan.rail;
@@ -260,7 +263,9 @@ public final class BowCartModule extends Module {
         // already looking at the spot (crosshair mode): no head movement at all, the clicks lie on your own view line
         boolean turned = !looksInto(eye, dir, r);
         if (turned) {
-            class_243 aim = new class_243(r.method_10263() + 0.5 + CartHuman.jitter(0.26), r.method_10264() + 0.125, r.method_10260() + 0.5 + CartHuman.jitter(0.26));
+            // same as Xbow Cart: the point of the rail spot nearest to where you look, a third of the way to its middle
+            double y = r.method_10264() + 0.125;
+            class_243 aim = CartHuman.nearestOnTop(eye, dir, r, y, 0.2).method_35590(new class_243(r.method_10263() + 0.5, y, r.method_10260() + 0.5), 0.33);
             CartHuman.turnTo(p, CartPlanner.aimAt(eye, aim));
             dir = CartPlanner.dir(p.method_36454(), p.method_36455());
         }
@@ -305,12 +310,15 @@ public final class BowCartModule extends Module {
         if (p.field_6012 == this.lastAge) return; // the tick event fires twice per game tick
         this.lastAge = p.field_6012;
         if (this.lookBackAt >= 0 && p.field_6012 >= this.lookBackAt) {
-            this.turner.aim(p, this.backYaw, this.backPitch, 90.0, false);
+            // only if you didn't already turn away yourself; your own mouse always wins (no pulling back to a cart
+            // that is long gone)
+            if (CartHuman.angle(p, this.placedYaw, this.placedPitch) < 0.5 && !p.method_6115())
+                this.turner.aim(p, this.backYaw, this.backPitch, 140.0, true);
             this.lookBackAt = -1;
         }
         if (this.turner.active()) {
             this.turner.tickFallback(p);
-            if (p.field_6012 > this.lookBackEnd || this.turner.dist(p) < 0.3 || p.method_6115()) this.turner.stop();
+            if (p.field_6012 > this.lookBackEnd || this.turner.dist(p) < 0.2 || p.method_6115()) this.turner.stop();
         }
         if (this.swapBackAt >= 0 && p.field_6012 >= this.swapBackAt) {
             if (!p.method_6115()) InventoryUtil.swap(this.swapBackSlot);
@@ -345,7 +353,7 @@ public final class BowCartModule extends Module {
     }
 
     /** Thin outline lying on the top of the block below this cell, with two faint wider layers as a soft glow. */
-    private static void floor(List<RenderUtils.ColoredLine> lines, class_2338 c, double lift, Color col, double flicker) {
+    static void floor(List<RenderUtils.ColoredLine> lines, class_2338 c, double lift, Color col, double flicker) {
         double y = c.method_10264() + 0.02 + lift;
         double[][] layers = {{0.0, 200, 1.6}, {0.035, 70, 3.5}, {0.07, 28, 6.0}};
         for (double[] l : layers) {
