@@ -76,6 +76,9 @@ public final class BowCartModule extends Module {
     private volatile long shotNanos, arrowPacketNanos;
     // TNT carts can't explode here (gamerule / protected area): stop wasting carts until you join again or move away
     private int tntBlockedHits;
+    // how long the bow was drawn for the last shot: right at the minimum the server may count one tick less and fire
+    // nothing - that is not lag, so it must not switch the lag fix on
+    private int drawTicks;
     private class_243 tntBlockedAt;
 
 
@@ -134,6 +137,7 @@ public final class BowCartModule extends Module {
         if (m == null) return;
         m.pending = null;
         if (!m.isEnabled()) return;
+        m.drawTicks = m.mc.field_1724 == null ? 0 : m.mc.field_1724.method_6048();
         try { m.pending = m.plan(false); } catch (Throwable t) { m.pending = null; }
     }
 
@@ -392,7 +396,8 @@ public final class BowCartModule extends Module {
             return;
         }
         if (!this.watchArrow) {
-            if (this.placeDelay < 2) {
+            if (this.drawTicks < 5) this.fail("drawn too short - the server didn't count it as a shot (draw a tick longer)");
+            else if (this.placeDelay < 2) {
                 this.placeDelay++;
                 this.fail("the server dropped your arrow - lag fix: next shots place " + this.placeDelay + " tick later");
             } else this.fail("the server didn't fire your arrow");
@@ -438,13 +443,8 @@ public final class BowCartModule extends Module {
         // a normal arrow can't light a TNT minecart: placing one would only catch the arrow
         if (!CartPlanner.hasFlame(bow)) return quiet || this.flameOnly.getValue() ? null : this.fail("this bow has no Flame - the arrow can't light the cart");
         if (power < Math.max(0.1f, this.minPower.getFloatValue() / 100.0f)) return null;
-        // The server counts the draw itself: from your start-drawing packet to your release packet. Both arrive one
-        // ping late, so it sees about the same draw time you do; under 3 ticks it fires no arrow at all (and a cart
-        // placed with the shot would just stand there). One tick of margin covers lag jitter - a quick tap is enough.
-        if (!quiet && p.method_6115()) {
-            int need = 3 + 1;
-            if (p.method_6048() < need) return this.fail("drawn too short for the server (" + p.method_6048() + "/" + need + " ticks) - just shot, no cart placed");
-        }
+        // No extra minimum: any draw that fires an arrow at all (vanilla: 3 ticks, power >= 0.1, checked above) gets a
+        // cart where that arrow lands - as long as it isn't on your own spot (prepareRail refuses that).
         if (CartPlanner.cartSlot() < 0) return quiet ? null : this.fail("no TNT minecart in hotbar");
 
         // same launch as BowItem: eye - 0.1, rotation * power * 3, plus your own movement
@@ -528,7 +528,7 @@ public final class BowCartModule extends Module {
 
         String why = "can't place a rail where it lands";
         CartPlanner.Plan plan = null;
-        for (double inset : new double[]{0.15, 0.06}) {
+        for (double inset : new double[]{0.15, 0.06, 0.02}) {
             CartPlanner.INSET = inset;
             for (class_2338 c : candidates) {
                 CartPlanner.Plan cand = new CartPlanner.Plan();
@@ -549,7 +549,7 @@ public final class BowCartModule extends Module {
             }
             outer:
             for (boolean placeBlock : new boolean[]{false, true})
-                for (double inset : new double[]{0.15, 0.06}) {
+                for (double inset : new double[]{0.15, 0.06, 0.02}) {
                     CartPlanner.INSET = inset;
                     for (class_2338 c : lows) {
                         for (class_2350 d : CartPlanner.HORIZONTAL) {

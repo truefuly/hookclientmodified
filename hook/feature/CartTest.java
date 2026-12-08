@@ -159,8 +159,8 @@ final class CartTest {
             return;
         }
         if (phase == 3) {
-            // keep aiming while drawing; release after 22 ticks (full power) - quick shots after 5 ticks (barely drawn)
-            if (clock >= 200 + (t.kind.equals("bowquick") ? 5 : 22)) {
+            // keep aiming while drawing; release after 22 ticks (full power) - quick shots right at the vanilla minimum
+            if (clock >= 200 + (t.kind.equals("bowquick") ? 3 : 22)) {
                 mc.field_1690.field_1904.method_23481(false); // vanilla releases the bow next input pass
                 phase = 4;
                 clock = 300;
