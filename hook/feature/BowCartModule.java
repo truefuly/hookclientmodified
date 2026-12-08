@@ -438,11 +438,11 @@ public final class BowCartModule extends Module {
         // a normal arrow can't light a TNT minecart: placing one would only catch the arrow
         if (!CartPlanner.hasFlame(bow)) return quiet || this.flameOnly.getValue() ? null : this.fail("this bow has no Flame - the arrow can't light the cart");
         if (power < Math.max(0.1f, this.minPower.getFloatValue() / 100.0f)) return null;
-        // The server counts the draw itself, from when YOUR start-drawing packet arrived. With lag that can be a few
-        // ticks less than you see; under 3 server ticks it fires no arrow at all - and then a cart placed with the
-        // shot would just stand there. So only cart shots the server surely fires (2 ticks + your ping of margin).
+        // The server counts the draw itself: from your start-drawing packet to your release packet. Both arrive one
+        // ping late, so it sees about the same draw time you do; under 3 ticks it fires no arrow at all (and a cart
+        // placed with the shot would just stand there). One tick of margin covers lag jitter - a quick tap is enough.
         if (!quiet && p.method_6115()) {
-            int need = 3 + 2 + this.pingTicks();
+            int need = 3 + 1;
             if (p.method_6048() < need) return this.fail("drawn too short for the server (" + p.method_6048() + "/" + need + " ticks) - just shot, no cart placed");
         }
         if (CartPlanner.cartSlot() < 0) return quiet ? null : this.fail("no TNT minecart in hotbar");

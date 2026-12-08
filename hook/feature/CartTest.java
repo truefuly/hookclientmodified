@@ -23,11 +23,11 @@ final class CartTest {
     private static final List<Trial> TRIALS = new ArrayList<>();
     static {
         float[] yaws = {0, 45, 90, 180, -30, -135};
-        for (String k : new String[]{"xbow", "bowflame", "bownorm", "bowup", "xbowmob", "bowmob"})
+        for (String k : new String[]{"xbow", "bowflame", "bowquick", "bownorm", "bowup", "xbowmob", "bowmob"})
             for (int d : new int[]{2, 3, 4})
                 for (float y : yaws)
                     for (int h : k.equals("bowflame") ? new int[]{0, 1, 3} : k.equals("xbow") ? new int[]{0, 1} : new int[]{0})
-                        if ((k.equals("xbow") || k.equals("bowflame") || k.endsWith("mob") || d == 3) && (!k.endsWith("mob") || h == 0) && (!k.equals("bowup") || y == 0) && (ONLY == null || java.util.Arrays.asList(ONLY.split(",")).contains(k))) TRIALS.add(new Trial(k, d, y, h));
+                        if ((k.equals("xbow") || k.equals("bowflame") || k.equals("bowquick") || k.endsWith("mob") || d == 3) && (!k.endsWith("mob") || h == 0) && (!k.equals("bowup") || y == 0) && (ONLY == null || java.util.Arrays.asList(ONLY.split(",")).contains(k))) TRIALS.add(new Trial(k, d, y, h));
     }
 
     private static int lastAge = -1, clock, trial = -1, phase;
@@ -159,8 +159,8 @@ final class CartTest {
             return;
         }
         if (phase == 3) {
-            // keep aiming while drawing; release after 22 ticks (full power)
-            if (clock >= 200 + 22) {
+            // keep aiming while drawing; release after 22 ticks (full power) - quick shots after 5 ticks (barely drawn)
+            if (clock >= 200 + (t.kind.equals("bowquick") ? 5 : 22)) {
                 mc.field_1690.field_1904.method_23481(false); // vanilla releases the bow next input pass
                 phase = 4;
                 clock = 300;
