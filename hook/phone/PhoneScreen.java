@@ -638,6 +638,10 @@ public final class PhoneScreen extends class_437 {
     }
 
     void openFor(PhoneNet.Banner b) {
+        if (b != null && "whatsapp".equals(b.kind())) {
+            launch(PhoneApps.create("whatsapp"), PhoneGfx.W / 2, 20);
+            return;
+        }
         if (b == null || b.uuid() == null) return;
         switch (b.kind()) {
             case "request" -> launch(PhoneApps.create("contacts"), PhoneGfx.W / 2, 20);
@@ -648,6 +652,10 @@ public final class PhoneScreen extends class_437 {
                 launch(m, PhoneGfx.W / 2, 20);
             }
         }
+    }
+
+    String bannerShown() {
+        return this.banner == null ? "none" : this.banner.title() + ":" + this.banner.kind();
     }
 
     void showBanner(PhoneNet.Banner b) {

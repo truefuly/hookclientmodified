@@ -109,6 +109,16 @@ public final class PhoneTest {
         if (clock == 1250) mc.method_1507(new PhoneScreen());
         boolean yt = System.getProperty("hook.ytTest") != null; // YouTube instead of TikTok in this run
         if (clock == 1268 && yt) PhoneData.get().settings.installed.add("youtube");
+        boolean wa = System.getProperty("hook.waTest") != null; // WhatsApp instead of TikTok in this run
+        if (wa) {
+            if (clock == 1268) PhoneData.get().settings.installed.add("whatsapp");
+            if (clock == 1270 && s != null) s.launch(PhoneApps.create("whatsapp"), 90, 100);
+            if (clock == 1400 || clock == 1500) PhoneWhatsApp.evalForTest("location.href+' w='+innerWidth+' linked='+!!document.querySelector('#side')+' qr='+!!document.querySelector('canvas')+' notif='+(typeof Notification)+'/'+Notification.permission+' feel='+!!document.getElementById('hk-wa')");
+            if (clock == 1440) PhoneWhatsApp.evalForTest("new Notification('Lisa',{body:'Kommst du heute Abend noch auf den Server?'});1");
+            if (clock == 1441) PhoneWhatsApp.evalForTest("'notes='+(window.__hkNotes||[]).length+' N='+(window.Notification===undefined?'none':String(window.Notification).slice(0,40))");
+            if (clock == 1452) System.out.println("CARTTEST PHONE banners queued=" + PhoneNet.banners.size() + " shown=" + (s == null ? "-" : String.valueOf(s.bannerShown())));
+            return;
+        }
         if (clock == 1270 && s != null) s.launch(PhoneApps.create(yt ? "youtube" : "tiktok"), 90, 100);
         if (clock == 1331 && yt) System.out.println("CARTTEST PHONE yt ready=" + PhoneYouTube.ready + " problem=" + PhoneYouTube.problem + " app=" + (s == null ? "no phone" : s.app));
         if (yt) {

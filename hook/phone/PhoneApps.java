@@ -25,6 +25,7 @@ final class PhoneApps {
         new Info("beeline", "Bee Line", "icon_game.png", true, "Fly the bee through the log gates. Tap or press Space. Send your score to friends."),
         new Info("tiktok", "TikTok", "icon_tiktok.png", true, "Your real For You feed right on the phone. You sign in on tiktok.com itself."),
         new Info("youtube", "YouTube", "icon_youtube.png", true, "Real YouTube with your Google account, light or dark like your phone, and a built-in ad blocker."),
+        new Info("whatsapp", "WhatsApp", "icon_whatsapp.png", true, "Your WhatsApp chats on the phone. Link it once with the QR code (WhatsApp > Linked devices). New messages pop up in game. Calls only work in the WhatsApp phone app."),
         new Info("calc", "Calculator", "icon_calc.png", true, "Quick maths without leaving the game."),
         new Info("notes", "Notes", "icon_notes.png", true, "Coordinates, shopping lists, plans. Saved encrypted on this PC."),
         new Info("world", "World", "icon_world.png", true, "Live compass, coordinates, Nether coords, biome, light level and moon phase.")
@@ -52,6 +53,7 @@ final class PhoneApps {
             case "beeline" -> new BeeLine();
             case "tiktok" -> new TikTok();
             case "youtube" -> new YouTube();
+            case "whatsapp" -> new WhatsApp();
             case "calc" -> new Calc();
             case "notes" -> new Notes();
             case "world" -> new World();
@@ -1306,6 +1308,8 @@ final class PhoneApps {
         private String tiktokNote = "";
         private boolean confirmYouTube;
         private String youtubeNote = "";
+        private boolean confirmWhatsApp;
+        private String whatsappNote = "";
         /** Keybinds page: the action waiting for a key press. */
         private String capturing;
         private java.util.List<String> micList, speakerList;
@@ -1322,6 +1326,7 @@ final class PhoneApps {
                 this.page = null;
                 this.confirmTikTok = false;
                 this.confirmYouTube = false;
+                this.confirmWhatsApp = false;
                 this.sc.off = 0;
                 return true;
             }
@@ -1691,7 +1696,27 @@ final class PhoneApps {
                 }
             }
             y += 26;
-            return footer(s, g, y, this.youtubeNote.isEmpty() ? "Removes the Google login and browsing data that YouTube keeps on this PC." : this.youtubeNote, measure);
+            y = footer(s, g, y, this.youtubeNote.isEmpty() ? "Removes the Google login and browsing data that YouTube keeps on this PC." : this.youtubeNote, measure);
+            y += 8;
+            if (!measure) PhoneUi.sectionLabel(s, g, "WhatsApp", y);
+            y += 10;
+            if (!measure) {
+                float by = y;
+                PhoneUi.group(s, g, y, 24);
+                if (!this.confirmWhatsApp) {
+                    PhoneUi.button(s, g, 8, by, PhoneGfx.W - 16, 24, "Unlink WhatsApp", s.card(), 0xFFFF453A, () -> this.confirmWhatsApp = true);
+                } else {
+                    float w = (PhoneGfx.W - 22) / 2;
+                    PhoneUi.button(s, g, 8, by, w, 24, "Unlink", 0xFFFF3B30, 0xFFFFFFFF, () -> {
+                        this.confirmWhatsApp = false;
+                        this.whatsappNote = "Unlinking…";
+                        PhoneNet.action(() -> this.whatsappNote = PhoneWhatsApp.signOut() ? "WhatsApp unlinked from this PC" : "Could not remove the WhatsApp data");
+                    });
+                    PhoneUi.button(s, g, 14 + w, by, w, 24, "Cancel", s.card(), s.fg(), () -> this.confirmWhatsApp = false);
+                }
+            }
+            y += 26;
+            return footer(s, g, y, this.whatsappNote.isEmpty() ? "Removes the WhatsApp link and its data from this PC. (Also remove it on your phone under Linked devices.)" : this.whatsappNote, measure);
         }
 
         private float general(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
@@ -2267,6 +2292,132 @@ final class PhoneApps {
             }
             PhoneUi.button(s, g, 40, PhoneGfx.H - 44, PhoneGfx.W - 80, 20, "Sign in with Google", 0xFFFF0033, 0xFFFFFFFF, PhoneYouTube::openLogin);
             g.textC("Opens a separate sign-in window", PhoneGfx.W / 2, PhoneGfx.H - 18, PhoneGfx.alpha(fg, 0.45f + pulse * 0.0f), 0.5f);
+        }
+    }
+
+    // =================================================================== WhatsApp (WhatsApp Web, linked with a QR code)
+
+    static final class WhatsApp extends App {
+        static final float TOP = 18, SAFE = 10, VIEW_H = PhoneGfx.H - TOP - SAFE;
+        private boolean down, moved;
+        private float px, py, dragY;
+
+        @Override
+        boolean lightStatus() {
+            return PhoneData.get().settings.dark;
+        }
+
+        private static boolean inView(float x, float y) {
+            return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= TOP + VIEW_H;
+        }
+
+        private static double cssX(float x) {
+            return Math.max(0, Math.min(PhoneWhatsApp.CSS_W - 1, x / PhoneGfx.W * PhoneWhatsApp.CSS_W));
+        }
+
+        private static double cssY(float y) {
+            return Math.max(0, Math.min(PhoneWhatsApp.CSS_H - 1, (y - TOP) / VIEW_H * PhoneWhatsApp.CSS_H));
+        }
+
+        @Override
+        void closed() {
+            // WhatsApp keeps running in the background for a while: new messages still pop up in game
+        }
+
+        @Override
+        boolean back(PhoneScreen s) {
+            // Esc / right click: an open chat closes first, then the app
+            if (PhoneWhatsApp.ready && PhoneWhatsApp.chatOpen) {
+                PhoneWhatsApp.key(256);
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        void press(PhoneScreen s, float x, float y) {
+            this.down = inView(x, y) && PhoneWhatsApp.ready;
+            this.moved = false;
+            this.px = x;
+            this.py = y;
+            this.dragY = 0;
+        }
+
+        @Override
+        void drag(PhoneScreen s, float dx, float dy) {
+            if (!this.down) return;
+            this.dragY += dy;
+            if (Math.abs(this.dragY) > 3) this.moved = true;
+            // dragging scrolls like a finger: the list follows the mouse
+            if (this.moved && dy != 0) PhoneWhatsApp.wheel(cssX(this.px), cssY(this.py), -dy / VIEW_H * PhoneWhatsApp.CSS_H);
+        }
+
+        @Override
+        void release(PhoneScreen s) {
+            if (!this.down) return;
+            this.down = false;
+            if (!this.moved) PhoneWhatsApp.tap(cssX(this.px), cssY(this.py));
+        }
+
+        @Override
+        void scroll(PhoneScreen s, float v) {
+            if (v != 0) PhoneWhatsApp.wheel(PhoneWhatsApp.CSS_W / 2.0, PhoneWhatsApp.CSS_H / 2.0, -v * 120);
+        }
+
+        @Override
+        boolean key(PhoneScreen s, int code) {
+            boolean ctrl = net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 341) || net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 345);
+            if (ctrl && code == 86) {
+                try {
+                    PhoneWhatsApp.paste(org.lwjgl.glfw.GLFW.glfwGetClipboardString(class_310.method_1551().method_22683().method_4490()));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+            PhoneWhatsApp.key(code);
+            return true; // typing goes to WhatsApp while it is open
+        }
+
+        @Override
+        void chr(PhoneScreen s, char c) {
+            PhoneWhatsApp.type(c);
+        }
+
+        @Override
+        void render(PhoneScreen s, PhoneGfx g) {
+            PhoneWhatsApp.shown();
+            boolean dark = PhoneData.get().settings.dark;
+            g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, dark ? 0xFF111B21 : 0xFFFFFFFF);
+            int fg = dark ? 0xFFE9EDEF : 0xFF111B21;
+            PhoneGfx.Tex t = PhoneWhatsApp.texture();
+            if (t != null) {
+                PhoneWhatsApp.viewPixels(s.g.X(PhoneGfx.W) - s.g.X(0));
+                g.pixelImage(t, 0, TOP, PhoneGfx.W, VIEW_H);
+                if (!PhoneWhatsApp.linked) {
+                    // the first time: how to link it
+                    float hy = PhoneGfx.H - SAFE - 30;
+                    g.round(6, hy, PhoneGfx.W - 12, 26, 8, 0xF0202C33);
+                    g.textC("Phone: WhatsApp > Linked devices", PhoneGfx.W / 2, hy + 5, 0xFFFFFFFF, 0.55f);
+                    g.textC("> Link a device, then scan this code", PhoneGfx.W / 2, hy + 15, 0xFFB0BEC5, 0.5f);
+                }
+                return;
+            }
+            PhoneGfx.Tex icon = PhoneGfx.asset("icon_whatsapp.png");
+            float iy = PhoneGfx.H / 2 - 40;
+            g.image(icon, PhoneGfx.W / 2 - 24, iy, 48, 48);
+            float y = iy + 62;
+            String p = PhoneWhatsApp.problem;
+            if (p != null) {
+                List<String> lines = g.wrap(p, PhoneGfx.W - 30, 0.6f);
+                for (int i = 0; i < lines.size(); i++) g.textC(lines.get(i), PhoneGfx.W / 2, y + i * 10, 0xFFFF9F0A, 0.6f);
+                PhoneUi.button(s, g, 50, y + 8 + lines.size() * 10, PhoneGfx.W - 100, 20, "Try again", 0xFF25D366, 0xFF0B141A, PhoneWhatsApp::retry);
+            } else {
+                for (int i = 0; i < 3; i++) {
+                    float k = (float) (Math.sin(System.currentTimeMillis() / 180.0 - i * 0.9) * 0.5 + 0.5);
+                    g.circle(PhoneGfx.W / 2 - 10 + i * 10, y + 4, 2.5f, PhoneGfx.alpha(0xFF25D366, 0.35f + k * 0.65f));
+                }
+                g.textC("Opening WhatsApp…", PhoneGfx.W / 2, y + 16, PhoneGfx.alpha(fg, 0.7f), 0.6f);
+            }
         }
     }
 
