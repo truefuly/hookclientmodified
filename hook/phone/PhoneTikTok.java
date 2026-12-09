@@ -59,6 +59,16 @@ final class PhoneTikTok {
      * TikTok's full page squeezed to the phone's width instead; leaving the search goes back to the phone page.
      */
     private static volatile boolean desktopSearch;
+    /**
+     * Logged in: TikTok's full page is used for everything, squeezed to the phone and made to look like the app (the
+     * phone page stops after two videos even with an account and pushes the app; the full page keeps going).
+     */
+    static volatile boolean desktopFeed;
+    /** The video feed is on screen in the full page (a swipe there moves one video). */
+    static volatile boolean onFeed;
+
+    /** The full page made phone-like: no side bar, the video fills the screen, actions on the video, own tab bar. */
+    private static final String DESK = "(()=>{const css=\"html,body{overflow-x:hidden!important;background:#000!important}\\n[class*=DivSideNavPlaceholderContainer],[class*=DivSideNavContainer],aside[class*=Sidebar]{display:none!important}\\nhtml.hk-feed #app-header,html.hk-feed #top-right-action-bar,html.hk-feed [class*=DivHeaderWrapper]{display:none!important}\\nhtml.hk-feed #app [class*=BaseBodyContainer]{width:100vw!important;min-width:0!important;padding:0!important}\\nhtml.hk-feed main[id^=main-content]{margin:0!important;padding:0!important;width:100vw!important;min-width:0!important;max-width:none!important;left:0!important}\\nhtml.hk-feed #column-list-container{width:100vw!important;min-width:0!important;max-width:none!important;padding:0!important;margin:0!important}\\nhtml.hk-feed article[data-e2e=recommend-list-item-container]{width:100vw!important;min-width:0!important;max-width:none!important;height:100vh!important;padding:0!important;margin:0!important}\\nhtml.hk-feed article[data-e2e=recommend-list-item-container] [class*=DivContentFlexLayout]{position:relative!important;width:100vw!important;height:100vh!important;max-width:none!important;margin:0!important;padding:0!important;gap:0!important}\\nhtml.hk-feed section[data-e2e=feed-video]{width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;border-radius:0!important;margin:0!important;aspect-ratio:auto!important}\\nhtml.hk-feed section[data-e2e=feed-video] video{object-fit:contain!important}\\nhtml.hk-feed section[class*=SectionActionBarContainer]{position:absolute!important;right:6px!important;bottom:84px!important;top:auto!important;z-index:20!important;height:auto!important;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}\\nhtml.hk-feed section[class*=SectionActionBarContainer] strong{color:#fff!important}\\nhtml.hk-feed section[class*=SectionActionBarContainer] [class*=ButtonActionItem]{background:transparent!important}\\nhtml.hk-feed article[data-e2e=recommend-list-item-container],html.hk-feed article[data-e2e=recommend-list-item-container] [class*=DivContentFlexLayout],html.hk-feed section[data-e2e=feed-video]{height:calc(100vh - 50px)!important}\\nmain[id^=main-content],#app [class*=BaseBodyContainer]{margin-left:0!important;padding-bottom:50px!important}\\n#hk-tabs{position:fixed;left:0;right:0;bottom:0;height:50px;z-index:2147483000;display:flex;background:#000;border-top:1px solid #222;font:600 11px/1.1 system-ui,sans-serif}\\n#hk-tabs div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#9a9a9a;cursor:pointer}\\n#hk-tabs div b{font-size:19px;line-height:19px;font-weight:400}\\n#hk-tabs div.on{color:#fff}\";let st=document.getElementById('hk-desk');if(!st&&(document.head||document.documentElement)){st=document.createElement('style');st.id='hk-desk';st.textContent=css;(document.head||document.documentElement).appendChild(st)}const p=location.pathname;const feed=p==='/'||p==='/foryou'||p==='/following'||p==='/friends'||p.startsWith('/foryou');document.documentElement.classList.toggle('hk-feed',feed);if(document.body&&!document.getElementById('hk-tabs')){const bar=document.createElement('div');bar.id='hk-tabs';const tabs=[['⌂','Home','/foryou'],['◎','Discover','/explore'],['✉','Inbox','/messages'],['●','Profile','']];for(const t of tabs){const b=document.createElement('div');b.dataset.path=t[2];b.innerHTML='<b>'+t[0]+'</b>'+t[1];b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();let u=t[2];if(!u){const a=document.querySelector('a[data-e2e=nav-profile]');u=a?a.getAttribute('href'):'/profile'}if(u)location.href=u},true);bar.appendChild(b)}document.body.appendChild(bar)}for(const b of document.querySelectorAll('#hk-tabs div')){const q=b.dataset.path;b.classList.toggle('on',q?(q==='/foryou'?feed:p.startsWith(q)):p.startsWith('/@')||p==='/profile')}try{const cb=document.querySelector('tiktok-cookie-banner');const r=cb&&cb.shadowRoot;if(r){const b=[...r.querySelectorAll('button')].find(x=>/ablehnen|decline|reject/i.test(x.textContent||''));if(b)b.click()}}catch(e){}return feed?'feed':''})()";
 
     private static void userAgent(boolean desktop) {
         String major = chromeMajor;
@@ -384,8 +394,27 @@ final class PhoneTikTok {
                 if (slash > 0) major = prod.substring(slash + 1).split("\\.")[0];
             }
             chromeMajor = major;
-            desktopSearch = false;
-            userAgent(false);
+            // logged in: the full page (endless feed); a guest gets the phone page
+            boolean account = false;
+            try {
+                JsonObject q = new JsonObject();
+                JsonArray urls = new JsonArray();
+                urls.add("https://www.tiktok.com/");
+                q.add("urls", urls);
+                JsonObject ck = send("Network.getCookies", q).get(3, TimeUnit.SECONDS);
+                if (ck != null && ck.has("cookies")) {
+                    for (var c : ck.getAsJsonArray("cookies")) {
+                        String n = c.getAsJsonObject().get("name").getAsString();
+                        if (n.equals("sessionid") || n.equals("sessionid_ss") || n.equals("sid_tt")) account = true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            desktopFeed = account || System.getProperty("hook.ttDesk") != null;
+            desktopSearch = desktopFeed;
+            onFeed = false;
+            userAgent(desktopFeed);
+            metrics(dpr);
             JsonObject nav = new JsonObject();
             nav.addProperty("url", HOME);
             send("Page.navigate", nav);
@@ -579,7 +608,7 @@ final class PhoneTikTok {
                 searchLayout(true, url); // a search was sent: show its results
                 return;
             }
-            if (desktopSearch && url.contains("tiktok.com") && !searchPage && !path.startsWith("/@") && !path.contains("/video/") && !path.contains("/photo/")) {
+            if (!desktopFeed && desktopSearch && url.contains("tiktok.com") && !searchPage && !path.startsWith("/@") && !path.contains("/video/") && !path.contains("/photo/")) {
                 searchLayout(false, path.isEmpty() || path.equals("/") ? HOME : url); // left the search: back to the phone page
                 return;
             }
@@ -729,6 +758,19 @@ final class PhoneTikTok {
             }, "Hook Phone TikTok feed check");
             check.setDaemon(true);
             check.start();
+            if (desktopSearch) {
+                String k = next ? "ArrowDown" : "ArrowUp";
+                JsonObject down = new JsonObject();
+                down.addProperty("type", "rawKeyDown");
+                down.addProperty("key", k);
+                down.addProperty("code", k);
+                down.addProperty("windowsVirtualKeyCode", next ? 40 : 38);
+                JsonObject up = down.deepCopy();
+                up.addProperty("type", "keyUp");
+                send("Input.dispatchKeyEvent", down);
+                send("Input.dispatchKeyEvent", up);
+                return;
+            }
             try {
                 touchNow("touchStart", x, from);
                 for (int i = 1; i <= 6; i++) {
@@ -837,10 +879,14 @@ final class PhoneTikTok {
             + APP_FEEL + ";"
             // TikTok's "more videos in the app" sheet: closed (any language); it means the feed stops for guests
             + "(()=>{const p=document.querySelector('[data-e2e=fyp-launch-popup]');if(!p)return '';"
-            + "const d=p.querySelector('[data-e2e=fyp-launch-popup-dismiss],[data-e2e=bottom-cta-cancel-btn]');if(d)d.click();return 'wall'})()");
+            + "const d=p.querySelector('[data-e2e=fyp-launch-popup-dismiss],[data-e2e=bottom-cta-cancel-btn]');if(d)d.click();return 'wall'})()"
+            + (desktopSearch ? "+'|'+" + DESK : ""));
         p.addProperty("returnByValue", true);
+        boolean desk = desktopSearch;
         send("Runtime.evaluate", p).thenAccept(r -> {
-            if (r != null && r.toString().contains("\"wall\"")) checkWall();
+            String res = r != null ? r.toString() : "";
+            onFeed = desk && res.contains("|feed");
+            if (res.contains("\"wall")) checkWall();
         });
     }
 
@@ -870,6 +916,11 @@ final class PhoneTikTok {
                 }
             }
             if (!loggedIn) wall = true;
+            else if (!desktopFeed) {
+                desktopFeed = true;
+                stuckFlicks = 0;
+                searchLayout(true, HOME);
+            }
         });
     }
 

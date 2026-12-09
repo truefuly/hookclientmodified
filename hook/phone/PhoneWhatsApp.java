@@ -38,7 +38,7 @@ import javax.imageio.ImageIO;
 final class PhoneWhatsApp {
     static final String HOME = "https://web.whatsapp.com/";
     /** CSS size of the page (a tall, phone-shaped viewport). */
-    static final int CSS_W = 520, CSS_H = 872; // the phone screen below the status bar, above the home-bar strip
+    static final int CSS_W = 400, CSS_H = 671; // the phone screen below the status bar, above the home-bar strip
     /** Turned sideways (full-screen video): the whole screen, no status bar. */
     static final int LAND_W = 660, LAND_H = 360;
     /** Sideways right now (the page has the landscape size). */
@@ -870,21 +870,7 @@ final class PhoneWhatsApp {
      * WhatsApp on a phone-sized screen: one column at a time (the chat list, or the open chat filling the screen),
      * and its message notifications are caught so they can pop up in game.
      */
-    static final String WA_FEEL = "(()=>{if(!window.__hkWa){window.__hkWa=1;window.__hkNotes=[];"
-        + "const N=function(t,o){try{window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')})}catch(e){}this.close=()=>{};this.addEventListener=()=>{};};"
-        + "N.permission='granted';N.requestPermission=(cb)=>{if(cb)cb('granted');return Promise.resolve('granted')};"
-        + "try{Object.defineProperty(window,'Notification',{value:N,configurable:true,writable:true})}catch(e){window.Notification=N}"
-        + "try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')});return Promise.resolve()}}catch(e){}}"
-        + "if(!document.getElementById('hk-wa')&&(document.head||document.documentElement)){const st=document.createElement('style');st.id='hk-wa';st.textContent="
-        + "'html.hk-chat [data-hk-side]{display:none!important}html:not(.hk-chat) [data-hk-main]{display:none!important}"
-        + "[data-hk-col]{flex:1 1 100%!important;max-width:100%!important;width:100%!important;min-width:0!important}"
-        + "#app,#app>div,#app>div>div{min-width:0!important}body{overflow-x:hidden!important}';"
-        + "(document.head||document.documentElement).appendChild(st)}"
-        + "const side=document.querySelector('#side');if(side){let c=side;"
-        + "while(c.parentElement&&c.parentElement!==document.body&&c.parentElement.getBoundingClientRect().width<innerWidth-2)c=c.parentElement;"
-        + "const box=c.parentElement;if(box&&!c.hasAttribute('data-hk-side')){c.setAttribute('data-hk-side','');c.setAttribute('data-hk-col','');"
-        + "for(const o of box.children)if(o!==c&&o.getBoundingClientRect().width>0){o.setAttribute('data-hk-main','');o.setAttribute('data-hk-col','')}}}"
-        + "document.documentElement.classList.toggle('hk-chat',!!document.querySelector('#main'));})()";
+    static final String WA_FEEL = "(()=>{if(!window.__hkWa){window.__hkWa=1;window.__hkNotes=[];const N=function(t,o){try{window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')})}catch(e){}this.close=()=>{};this.addEventListener=()=>{};};N.permission='granted';N.requestPermission=(cb)=>{if(cb)cb('granted');return Promise.resolve('granted')};try{Object.defineProperty(window,'Notification',{value:N,configurable:true,writable:true})}catch(e){window.Notification=N}try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')});return Promise.resolve()}}catch(e){}}const root=document.head||document.documentElement;if(root&&!document.getElementById('hk-wa')){const st=document.createElement('style');st.id='hk-wa';st.textContent='html,body{overflow-x:hidden!important;min-width:0!important;max-width:100vw!important}'+'html.hk-chat [data-hk-side]{display:none!important}html.hk-list [data-hk-main]{display:none!important}[data-hk-rail]{display:none!important}'+'[data-hk-col]{flex:1 1 100%!important;max-width:100vw!important;width:100vw!important;min-width:0!important}'+'[data-hk-fit]{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}';root.appendChild(st)}const W=innerWidth;if(document.body){const q=[document.body];let n=0;while(q.length&&n<1500){const e=q.shift();n++;const lim=Math.min(W,e.clientWidth||W)+1;for(const c of e.children){const r=c.getBoundingClientRect();if(r.width>lim){if(!c.hasAttribute('data-hk-fit'))c.setAttribute('data-hk-fit','');q.push(c)}else if(r.width>=W*0.6||c.scrollWidth>c.clientWidth+1&&c.clientWidth>40)q.push(c)}}}const side=document.querySelector('#side');const main=document.querySelector('#main');if(side){let c=side;while(c.parentElement&&c.parentElement!==document.body){const pr=c.parentElement;const kids=[...pr.children].filter(k=>k.getBoundingClientRect().width>0||k.hasAttribute('data-hk-col')||k.hasAttribute('data-hk-rail'));if(kids.length>1)break;c=pr}const box=c.parentElement;if(box){c.setAttribute('data-hk-side','');c.setAttribute('data-hk-col','');for(const o of box.children){if(o===c)continue;if(o.hasAttribute('data-hk-col')||o.hasAttribute('data-hk-rail'))continue;const r=o.getBoundingClientRect();if(r.width<=0)continue;if(r.width<90&&r.left<c.getBoundingClientRect().left)o.setAttribute('data-hk-rail','');else{o.setAttribute('data-hk-main','');o.setAttribute('data-hk-col','')}}}}document.documentElement.classList.toggle('hk-chat',!!main);document.documentElement.classList.toggle('hk-list',!!side&&!main);return document.documentElement.scrollWidth})()";
 
     /** Nothing is blocked for WhatsApp. */
     private static final String[] BLOCKED = {};

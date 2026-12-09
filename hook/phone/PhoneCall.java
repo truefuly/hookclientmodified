@@ -132,6 +132,16 @@ public final class PhoneCall {
         sendState();
     }
 
+    /** This phone's sealed network addresses for the direct line, passed on by the server. */
+    static void sendDirectInfo(String sealed) {
+        if (state != State.LIVE) return;
+        JsonObject m = new JsonObject();
+        m.addProperty("t", "p2p");
+        m.addProperty("callId", callId);
+        m.addProperty("d", sealed);
+        PhoneNet.sendJson(m);
+    }
+
     private static void sendState() {
         if (state != State.LIVE) return;
         JsonObject m = new JsonObject();
@@ -191,6 +201,9 @@ public final class PhoneCall {
                 if (wasOutgoing && (why.equals("no answer") || why.equals("unavailable"))) PhoneNet.sendMissed(peer);
                 finish(text, wasIncoming, wasOutgoing);
             }
+            case "p2p" -> {
+                if (id.equals(callId) && state == State.LIVE && m.has("d")) PhoneDirect.info(m.get("d").getAsString());
+            }
             case "state" -> {
                 if (!id.equals(callId)) return;
                 remoteMuted = m.has("mic") && !m.get("mic").getAsBoolean();
@@ -219,6 +232,7 @@ public final class PhoneCall {
         PhoneSounds.stopRing();
         liveAt = System.currentTimeMillis();
         set(State.LIVE);
+        PhoneDirect.start(frames); // sound and picture go straight PC to PC once the line stands
         startAudio();
         sendState();
     }
@@ -231,6 +245,7 @@ public final class PhoneCall {
         set(State.ENDED);
         PhoneSounds.stopRing();
         stopAudio();
+        PhoneDirect.stop();
         frames = null;
         remoteFrame = null;
         if (who != null) {
@@ -265,41 +280,61 @@ public final class PhoneCall {
         if (state == State.ENDED && System.currentTimeMillis() - stateAt > 2200L) set(State.IDLE);
         if (state == State.LIVE && worldCam && frames != null) {
             long now = System.currentTimeMillis();
-            if (now >= nextCapture) {
-                nextCapture = now + 220L;
-                capture();
+            if (now >= nextCapture && !encoding) {
+                boolean hd = PhoneDirect.direct();
+                nextCapture = now + (hd ? 66L : 220L); // ~15 pictures a second direct, ~4 over the server
+                capture(hd);
             }
         }
     }
 
-    private static void capture() {
+    private static volatile boolean encoding;
+
+    /**
+     * One picture of your game view, cut to the phone's upright shape. Over the direct line it keeps the screen's full
+     * resolution (1080 pixels high on a 1080p screen, up to 1080 x 1920); over the server it is a small preview.
+     */
+    private static void capture(boolean hd) {
         try {
             class_310 mc = class_310.method_1551();
+            encoding = true;
             net.minecraft.class_318.method_1663(mc.method_1522(), img -> {
                 try {
                     int w = img.method_4307(), h = img.method_4323();
                     // portrait crop from the middle of the screen, like holding the phone up
                     int ch = h, cw = Math.min(w, ch * 9 / 16);
                     int x0 = (w - cw) / 2;
-                    int ow = 108, oh = 192;
-                    BufferedImage bi = new BufferedImage(ow, oh, BufferedImage.TYPE_INT_RGB);
+                    int ow, oh;
+                    if (hd) {
+                        float sc = Math.min(1f, Math.min(1080f / cw, 1920f / ch));
+                        ow = Math.max(2, Math.round(cw * sc));
+                        oh = Math.max(2, Math.round(ch * sc));
+                    } else {
+                        ow = 108;
+                        oh = 192;
+                    }
+                    int[] px = new int[ow * oh];
                     for (int y = 0; y < oh; y++) {
                         int sy = y * ch / oh;
-                        for (int x = 0; x < ow; x++) {
-                            int c = img.method_61940(x0 + x * cw / ow, sy);
-                            bi.setRGB(x, y, c & 0xFFFFFF);
-                        }
+                        for (int x = 0; x < ow; x++) px[y * ow + x] = img.method_61940(x0 + x * cw / ow, sy) & 0xFFFFFF;
                     }
                     img.close();
-                    PhoneNet.action(() -> {
+                    BufferedImage bi = new BufferedImage(ow, oh, BufferedImage.TYPE_INT_RGB);
+                    bi.setRGB(0, 0, ow, oh, px, 0, ow);
+                    Thread enc = new Thread(() -> {
                         try {
-                            byte[] jpg = PhoneMedia.jpeg(bi, 0.55f);
+                            byte[] jpg = PhoneMedia.jpeg(bi, hd ? 0.82f : 0.55f);
                             PhoneCrypto.Frames fr = frames;
-                            if (fr != null && jpg.length < 60000) PhoneNet.sendFrame(fr.seal((byte) 2, jpg));
+                            if (fr != null && (hd ? jpg.length < 1_500_000 : jpg.length < 60000)) PhoneDirect.send(fr.seal((byte) 2, jpg));
                         } catch (Exception ignored) {
+                        } finally {
+                            encoding = false;
                         }
-                    });
+                    }, "Hook Phone camera");
+                    enc.setDaemon(true);
+                    enc.start();
                 } catch (Throwable t) {
+                    encoding = false;
                     try {
                         img.close();
                     } catch (Throwable ignored) {
@@ -307,6 +342,7 @@ public final class PhoneCall {
                 }
             });
         } catch (Throwable ignored) {
+            encoding = false;
         }
     }
 
@@ -321,7 +357,7 @@ public final class PhoneCall {
         } else if (plain[0] == 2 && remoteWorldCam) {
             try {
                 BufferedImage img = ImageIO.read(new ByteArrayInputStream(plain, 1, plain.length - 1));
-                if (img != null && img.getWidth() <= 256 && img.getHeight() <= 256) {
+                if (img != null && img.getWidth() <= 2160 && img.getHeight() <= 3840) {
                     remoteFrame = img;
                     remoteFrameAt = System.currentTimeMillis();
                 }
@@ -458,7 +494,7 @@ public final class PhoneCall {
                     law[i] = MuLaw.encode(s);
                 }
                 PhoneCrypto.Frames fr = frames;
-                if (fr != null) PhoneNet.sendFrame(fr.seal((byte) 1, law));
+                if (fr != null) PhoneDirect.send(fr.seal((byte) 1, law));
             }
         } catch (InterruptedException ignored) {
         } catch (Throwable ignored) {

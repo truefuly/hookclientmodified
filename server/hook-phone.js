@@ -286,6 +286,12 @@ module.exports = function hookPhone(app, opt) {
         } else if (m.t === 'state') {
           const c = calls.get(callId); if (!c || !c.live || (c.a !== me && c.b !== me)) return;
           push(c.a === me ? c.b : c.a, { t: 'state', callId, mic: m.mic === true, video: m.video === true });
+        } else if (m.t === 'p2p') {
+          // the two phones' own network addresses, sealed with the call key: after this, sound and picture go straight
+          // from PC to PC and this server only carries the ring / answer / end
+          const c = calls.get(callId); if (!c || !c.live || (c.a !== me && c.b !== me)) return;
+          const d = String(m.d || ''); if (!/^[A-Za-z0-9+/=]{1,2000}$/.test(d)) return;
+          push(c.a === me ? c.b : c.a, { t: 'p2p', callId, d });
         }
       });
       ws.on('close', () => {

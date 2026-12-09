@@ -166,7 +166,10 @@ public final class PhoneCrypto {
         }
 
         byte[] seal(byte type, byte[] data) throws Exception {
-            long s = ++this.seq;
+            long s;
+            synchronized (this) {
+                s = ++this.seq; // several threads send (sound, picture, the direct line): every nonce stays unique
+            }
             byte[] nonce = nonce(this.sendDir, s);
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, this.key, new GCMParameterSpec(128, nonce));

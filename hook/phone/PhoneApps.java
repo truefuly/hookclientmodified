@@ -240,7 +240,7 @@ final class PhoneApps {
             String sub = switch (st) {
                 case OUTGOING -> PhoneCall.video ? "FaceTime..." : "Calling...";
                 case INCOMING -> PhoneCall.video ? "FaceTime call" : "Hook call";
-                case LIVE -> String.format("%02d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60);
+                case LIVE -> String.format("%02d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60) + (PhoneDirect.direct() ? "  ·  HD direct" : "");
                 case ENDED -> PhoneCall.endReason;
                 default -> "";
             };
@@ -2046,8 +2046,13 @@ final class PhoneApps {
             if (!this.touching) return;
             this.tx = x;
             this.ty = y;
+            this.sy = y;
+            this.swipe = PhoneTikTok.desktopFeed && PhoneTikTok.onFeed;
             PhoneTikTok.touch("touchStart", cssX(x), cssY(y));
         }
+
+        private float sy;
+        private boolean swipe;
 
         @Override
         void drag(PhoneScreen s, float dx, float dy) {
@@ -2057,6 +2062,7 @@ final class PhoneApps {
             long now = System.nanoTime();
             if (now - this.moveAt < 12_000_000L) return;
             this.moveAt = now;
+            if (this.swipe) return; // the feed moves a whole video when the finger lifts
             PhoneTikTok.touch("touchMove", cssX(this.tx), cssY(this.ty));
         }
 
@@ -2064,6 +2070,11 @@ final class PhoneApps {
         void release(PhoneScreen s) {
             if (!this.touching) return;
             this.touching = false;
+            if (this.swipe && Math.abs(this.ty - this.sy) > 14) {
+                PhoneTikTok.touch("touchEnd", cssX(this.tx), cssY(this.ty));
+                PhoneTikTok.flick(this.ty < this.sy);
+                return;
+            }
             PhoneTikTok.touch("touchMove", cssX(this.tx), cssY(this.ty));
             PhoneTikTok.touch("touchEnd", cssX(this.tx), cssY(this.ty));
         }
