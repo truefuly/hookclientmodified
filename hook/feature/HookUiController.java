@@ -902,6 +902,14 @@ public final class HookUiController {
 
     private List<Object> pageItems(Module var1) {
         ArrayList<Object> var2 = new ArrayList<Object>();
+        if (var1 instanceof QuickUtilitiesModule) {
+            // the wheel's own settings, then a section with everything for the phone (it lives in Quick Utilities)
+            var2.add("Wheel");
+            for (Setting st : var1.getSettings()) if (SettingVisibility.visible(st)) var2.add(st);
+            var2.add("Phone");
+            for (Setting st : hook.phone.PhoneModule.phoneSettings()) if (SettingVisibility.visible(st)) var2.add(st);
+            return var2;
+        }
         if (!this.isClient(var1)) {
             for (Setting var8 : var1.getSettings()) {
                 if (!SettingVisibility.visible(var8)) continue;

@@ -411,7 +411,7 @@ public final class PhoneCall {
     private static void play(byte[] plain) {
         int n = plain.length - 1;
         byte[] pcm = new byte[n * 2];
-        float vol = speaker ? 1.0f : 0.45f;
+        float vol = (speaker ? 1.0f : 0.45f) * Math.min(1f, PhoneData.get().settings.volume * 1.25f);
         long sum = 0;
         for (int i = 0; i < n; i++) {
             int s = (int) (MuLaw.decode(plain[i + 1]) * vol);

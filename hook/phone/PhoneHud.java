@@ -57,6 +57,8 @@ final class PhoneHud {
                 keyCap(g, w - 20, top + ph + 3, key);
                 return;
             }
+            // with the phone out, calls and banners show on the phone itself
+            if (PhoneScreen.current != null) return;
             if (PhoneCall.busy() || st == PhoneCall.State.ENDED) {
                 String name = PhoneCall.peer == null ? "" : d.name(PhoneCall.peer);
                 String t = st == PhoneCall.State.LIVE ? String.format("%02d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60)

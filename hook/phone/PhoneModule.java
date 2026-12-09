@@ -1,34 +1,61 @@
 package hook.phone;
 
 import hook.event.EventListener;
+import hook.event.events.KeyEvent;
+import hook.event.events.MouseButtonEvent;
+import hook.event.events.MouseScrolledEvent;
 import hook.event.events.Render2DEvent;
+import hook.event.events.Render3DEvent;
 import hook.event.events.TickEvent;
 import hook.module.Category;
 import hook.module.Module;
 import hook.module.setting.BindSetting;
 import hook.module.setting.BooleanSetting;
+import hook.module.setting.NumberSetting;
+import hook.module.setting.Setting;
 import hook.utils.EncryptedString;
+import java.util.List;
 import net.minecraft.class_310;
-import net.minecraft.class_3675;
 
 /**
  * Hook Phone: a working phone in your left hand. Messages, FaceTime and friends between HookVisuals players
  * (end-to-end encrypted), camera, gallery, an App Store with a game, TikTok, calculator, notes and a world app.
+ * <p>
+ * Two modes: unfocused (the phone sits at the side and you keep playing: look around, fight, watch TikTok, FaceTime)
+ * and focused (the phone moves to the middle, gets bigger and takes the mouse). Esc on the home screen puts it away.
  */
 public final class PhoneModule extends Module {
     static PhoneModule instance;
     final BindSetting openKey = new BindSetting(EncryptedString.of("Open Key"), 79, false); // O
+    final BindSetting focusKey = new BindSetting(EncryptedString.of("Focus Key"), 342, false); // Left Alt
+    final BooleanSetting openFocused = new BooleanSetting(EncryptedString.of("Open Focused"), false);
+    final NumberSetting focusSize = new NumberSetting(EncryptedString.of("Focused Size"), 1.0, 2.0, 1.45, 0.05);
+    final BindSetting photoKey = new BindSetting(EncryptedString.of("Take Photo Key"), 257, false); // Enter
+    final BooleanSetting clickPhoto = new BooleanSetting(EncryptedString.of("Left Click Takes Photo"), true);
+    final BindSetting flipKey = new BindSetting(EncryptedString.of("Switch Camera Key"), 82, false); // R
+    final BooleanSetting wheelTikTok = new BooleanSetting(EncryptedString.of("Scroll TikTok Unfocused"), true);
     final BindSetting declineKey = new BindSetting(EncryptedString.of("Decline Call Key"), 78, false); // N
     final BooleanSetting showOthers = new BooleanSetting(EncryptedString.of("Show Others' Phones"), true);
-    private boolean wasDown, declineWasDown;
 
     public PhoneModule() {
         super(EncryptedString.of("Phone"), EncryptedString.of("A real phone in your hand: messages, FaceTime and friends with other HookVisuals players (end-to-end encrypted), camera, gallery, App Store and more. Press the key to take it out."), -1, Category.MISC);
-        this.openKey.setDescription(EncryptedString.of("Takes the phone out (and puts it away again)"));
-        this.showOthers.setDescription(EncryptedString.of("Draw the phone in the hand of other HookVisuals players while they use theirs"));
+        this.openKey.setDescription(EncryptedString.of("Takes the phone out. While it is out: switches between focused and side mode"));
+        this.focusKey.setDescription(EncryptedString.of("Focused: phone big in the middle, the mouse uses the phone. Side: you keep playing"));
+        this.openFocused.setDescription(EncryptedString.of("Take the phone out straight into focused mode (off: it starts at the side)"));
+        this.focusSize.setDescription(EncryptedString.of("How much bigger the phone gets in focused mode"));
+        this.photoKey.setDescription(EncryptedString.of("Takes a photo with the camera app open"));
+        this.clickPhoto.setDescription(EncryptedString.of("At the side with the camera open, left click takes a photo instead of attacking"));
+        this.flipKey.setDescription(EncryptedString.of("Switches between the back and the front (selfie) camera"));
+        this.wheelTikTok.setDescription(EncryptedString.of("At the side with TikTok open, the mouse wheel goes to the next / previous video"));
         this.declineKey.setDescription(EncryptedString.of("Declines an incoming call while you play (the open key answers it)"));
-        this.addSettings(this.openKey, this.declineKey, this.showOthers);
+        this.showOthers.setDescription(EncryptedString.of("Draw the phone in the hand of other HookVisuals players while they use theirs"));
+        this.addSettings(this.openKey, this.focusKey, this.openFocused, this.focusSize, this.photoKey, this.clickPhoto, this.flipKey, this.wheelTikTok, this.declineKey, this.showOthers);
         instance = this;
+    }
+
+    /** The phone's settings, shown in their own "Phone" section of the Quick Utilities settings too. */
+    public static List<Setting> phoneSettings() {
+        return instance == null ? List.of() : instance.getSettings();
     }
 
     public static boolean active() {
@@ -44,8 +71,16 @@ public final class PhoneModule extends Module {
         return instance != null && instance.showOthers.getValue();
     }
 
+    static boolean isKey(BindSetting b, int code) {
+        return b != null && b.getValue() > 0 && b.getValue() == code;
+    }
+
     static boolean isOpenKey(int code) {
-        return instance != null && instance.openKey.getValue() == code;
+        return instance != null && isKey(instance.openKey, code);
+    }
+
+    static float focusScale() {
+        return instance == null ? 1.45f : (float) instance.focusSize.getValue();
     }
 
     @Override
@@ -54,42 +89,95 @@ public final class PhoneModule extends Module {
         PhoneNet.wake();
     }
 
+    @Override
+    public void onDisable() {
+        PhoneScreen s = PhoneScreen.current;
+        if (s != null) s.close();
+    }
+
     @EventListener
     public void onTick(TickEvent event) {
         PhoneNet.start();
         PhoneSounds.tick();
+    }
+
+    /** Keys while playing (no screen open). In focused mode the phone screen gets the keys itself. */
+    @EventListener
+    public void onKey(KeyEvent e) {
+        if (e.mode != 1) return;
         class_310 mc = class_310.method_1551();
-        int key = this.openKey.getValue();
-        boolean down = false;
-        if (key > 0) {
-            try {
-                down = class_3675.method_15987(mc.method_22683(), key);
-            } catch (Throwable ignored) {
-            }
-        }
-        if (down && !this.wasDown && mc.field_1724 != null && mc.field_1755 == null) {
-            // with a call ringing, the phone key answers it and opens the phone on the call
-            if (PhoneCall.state == PhoneCall.State.INCOMING) PhoneCall.accept();
+        if (mc.field_1724 == null || mc.field_1755 != null) return;
+        int code = e.key;
+        PhoneScreen s = PhoneScreen.current;
+        if (isKey(this.openKey, code)) {
+            boolean ringing = PhoneCall.state == PhoneCall.State.INCOMING;
+            if (ringing) PhoneCall.accept();
             PhoneApps.CallUi.minimized = false;
-            mc.method_1507(new PhoneScreen());
+            if (s == null) PhoneScreen.takeOut(this.openFocused.getValue());
+            else if (!ringing) s.setFocused(true);
+            e.cancel();
+            return;
         }
-        this.wasDown = down;
-        int dk = this.declineKey.getValue();
-        boolean dDown = false;
-        if (dk > 0) {
-            try {
-                dDown = class_3675.method_15987(mc.method_22683(), dk);
-            } catch (Throwable ignored) {
+        if (s != null && isKey(this.focusKey, code)) {
+            s.setFocused(true);
+            e.cancel();
+            return;
+        }
+        if (isKey(this.declineKey, code) && PhoneCall.state == PhoneCall.State.INCOMING) {
+            PhoneCall.decline();
+            e.cancel();
+            return;
+        }
+        if (s == null || s.focused) return;
+        if (code == 256 && s.onHome()) { // Esc on the home screen puts the phone away
+            s.close();
+            e.cancel();
+            return;
+        }
+        if (s.app instanceof PhoneApps.Camera cam) {
+            if (isKey(this.photoKey, code)) {
+                cam.shoot(s);
+                e.cancel();
+            } else if (isKey(this.flipKey, code)) {
+                cam.flip();
+                e.cancel();
             }
         }
-        if (dDown && !this.declineWasDown && mc.field_1755 == null && PhoneCall.state == PhoneCall.State.INCOMING) PhoneCall.decline();
-        this.declineWasDown = dDown;
+    }
+
+    @EventListener
+    public void onMouse(MouseButtonEvent e) {
+        class_310 mc = class_310.method_1551();
+        PhoneScreen s = PhoneScreen.current;
+        if (s == null || s.focused || mc.field_1755 != null || mc.field_1724 == null) return;
+        if (e.button == 0 && this.clickPhoto.getValue() && s.app instanceof PhoneApps.Camera cam) {
+            if (e.actions == 1) cam.shoot(s);
+            e.cancel(); // no attack while the camera takes the click
+        }
+    }
+
+    @EventListener
+    public void onScroll(MouseScrolledEvent e) {
+        class_310 mc = class_310.method_1551();
+        PhoneScreen s = PhoneScreen.current;
+        if (s == null || s.focused || mc.field_1755 != null || mc.field_1724 == null) return;
+        if (this.wheelTikTok.getValue() && s.app instanceof PhoneApps.TikTok && e.amount != 0) {
+            PhoneTikTok.flick(e.amount < 0);
+            e.cancel();
+        }
+    }
+
+    @EventListener
+    public void onRender3D(Render3DEvent e) {
+        PhoneScreen s = PhoneScreen.current;
+        if (s != null && s.app instanceof PhoneApps.Camera cam) cam.captureWorldIfAsked();
     }
 
     @EventListener
     public void onRender2D(Render2DEvent event) {
         if (!(class_310.method_1551().field_1755 instanceof PhoneScreen)) {
             PhoneCall.renderTick();
+            PhoneScreen.renderSide(event.context);
             PhoneHud.render(event.context);
         }
     }

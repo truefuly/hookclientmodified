@@ -60,6 +60,7 @@ public final class PhoneData {
         public boolean clock24 = true;
         public boolean readReceipts = true;
         public float brightness = 1.0f;
+        public float volume = 0.8f;
         public List<String> installed = new ArrayList<>();
         public List<String> dock = new ArrayList<>(List.of("messages", "facetime", "camera", "settings"));
     }

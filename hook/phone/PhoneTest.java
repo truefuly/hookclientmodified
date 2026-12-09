@@ -8,7 +8,7 @@ public final class PhoneTest {
     }
 
     private static PhoneScreen screen() {
-        return class_310.method_1551().field_1755 instanceof PhoneScreen s ? s : null;
+        return PhoneScreen.current;
     }
 
     private static String buddy() {
@@ -84,13 +84,20 @@ public final class PhoneTest {
         if (clock == 1230) state("end");
         if (clock == 1250) mc.method_1507(new PhoneScreen());
         if (clock == 1270 && s != null) s.launch(PhoneApps.create("tiktok"), 90, 100);
-        if (clock == 1556) PhoneTikTok.touch("touchStart", 180, 470);
-        if (clock == 1557) PhoneTikTok.touch("touchMove", 180, 380);
-        if (clock == 1558) PhoneTikTok.touch("touchMove", 180, 250);
-        if (clock == 1559) PhoneTikTok.touch("touchMove", 180, 120);
-        if (clock == 1560) PhoneTikTok.touch("touchEnd", 180, 120);
+        if (clock == 1400) PhoneTikTok.touch("touchStart", 101, 581);
+        if (clock == 1401) PhoneTikTok.touch("touchEnd", 101, 581);
+        if (clock == 1420) PhoneTikTok.evalForTest("(()=>{const b=[...document.querySelectorAll('[aria-label],button,div[role=button]')].find(e=>/close|schlie/i.test(e.getAttribute('aria-label')||''));if(b)b.click();return !!b})()");
+        if (clock == 1462 || clock == 1528) PhoneTikTok.evalForTest("(()=>{const v=[...document.querySelectorAll('video')].find(v=>{const r=v.getBoundingClientRect();return r.top>-50&&r.top<200&&r.height>100});return (v?v.currentSrc.slice(-40):'none')+' y='+Math.round(scrollY)})()");
+        if (clock == 1460) System.out.println("CARTTEST PHONE tiktok ready=" + PhoneTikTok.ready + " problem=" + PhoneTikTok.problem + " status=" + PhoneTikTok.status);
+        if (clock == 1480 && s != null && s.app != null) { s.app.scroll(s, -1f); s.app.scroll(s, -1f); s.app.scroll(s, -1f); } // three notches at once = one video
+        if (clock == 1540 && s != null) s.setFocused(false);
+        if (clock == 1570) PhoneTikTok.flick(true);
         if (clock == 1615 && s != null) s.closeApp();
         if (clock == 1638) System.out.println("CARTTEST PHONE tiktok after close ready=" + PhoneTikTok.ready);
-        if (clock == 1600) System.out.println("CARTTEST PHONE tiktok ready=" + PhoneTikTok.ready + " problem=" + PhoneTikTok.problem + " status=" + PhoneTikTok.status);
+        if (clock == 1640 && s != null) s.launch(PhoneApps.create("camera"), 90, 100);
+        if (clock == 1665) System.out.println("CARTTEST PHONE photos before=" + PhoneMedia.photos().size() + " focused=" + (s != null && s.focused));
+        if (clock == 1666 && s != null && s.app instanceof PhoneApps.Camera c) c.shoot(s);
+        if (clock == 1690) System.out.println("CARTTEST PHONE photos after=" + PhoneMedia.photos().size());
+        if (clock == 1692 && s != null) s.setFocused(true);
     }
 }

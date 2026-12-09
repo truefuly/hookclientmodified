@@ -20,7 +20,9 @@ final class PhoneSounds {
     private static void play(class_3414 s, float pitch, float vol) {
         try {
             class_310 mc = class_310.method_1551();
-            mc.execute(() -> mc.method_1483().method_4873(class_1109.method_4757(s, pitch, vol)));
+            float v = vol * PhoneData.get().settings.volume;
+            if (v <= 0.001f) return;
+            mc.execute(() -> mc.method_1483().method_4873(class_1109.method_4757(s, pitch, v)));
         } catch (Throwable ignored) {
         }
     }

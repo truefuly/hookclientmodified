@@ -922,13 +922,41 @@ final class PhoneApps {
             if (this.zoom < 1.04f) this.zoom = 1f;
         }
 
-        private void flip() {
+        void flip() {
             this.selfie = !this.selfie;
             class_310.method_1551().field_1690.method_31043(this.selfie ? net.minecraft.class_5498.field_26666 : (this.before == null ? net.minecraft.class_5498.field_26664 : this.before));
         }
 
+        private volatile boolean worldShot;
+
+        /** The part of the game screen an unfocused photo keeps: the viewfinder's shape around the crosshair. */
+        static int[] centreRect() {
+            class_310 mc = class_310.method_1551();
+            int sw = mc.method_22683().method_4489(), sh = mc.method_22683().method_4506();
+            float h = sh * 0.62f, w = h * PhoneGfx.W / (PhoneGfx.H - VF_TOP - VF_BOTTOM);
+            if (w > sw * 0.9f) {
+                w = sw * 0.9f;
+                h = w * (PhoneGfx.H - VF_TOP - VF_BOTTOM) / PhoneGfx.W;
+            }
+            return new int[]{Math.round(sw / 2f - w / 2f), Math.round(sh / 2f - h / 2f), Math.round(sw / 2f + w / 2f), Math.round(sh / 2f + h / 2f)};
+        }
+
+        /** Unfocused photo: taken while the world is drawn, before hand, HUD and phone. */
+        void captureWorldIfAsked() {
+            if (!this.worldShot) return;
+            this.worldShot = false;
+            int[] r = centreRect();
+            save(r[0], r[1], r[2], r[3]);
+            this.flashAt = System.currentTimeMillis();
+            PhoneSounds.shutter();
+        }
+
         void shoot(PhoneScreen s) {
             class_310 mc = class_310.method_1551();
+            if (!s.focused) {
+                this.worldShot = true;
+                return;
+            }
             this.hudBefore = mc.field_1690.field_1842;
             mc.field_1690.field_1842 = true;
             s.hideFrames = 2;
@@ -938,9 +966,16 @@ final class PhoneApps {
         void captureNow(PhoneScreen s) {
             if (s.hideFrames > 0) return;
             class_310 mc = class_310.method_1551();
-            Path file = PhoneMedia.newPhotoFile(this.selfie ? "selfie" : null);
             // only what the viewfinder shows, not the whole game screen
-            int cx0 = s.g.X(0), cy0 = s.g.Y(VF_TOP), cx1 = s.g.X(PhoneGfx.W), cy1 = s.g.Y(PhoneGfx.H - VF_BOTTOM);
+            save(s.g.X(0), s.g.Y(VF_TOP), s.g.X(PhoneGfx.W), s.g.Y(PhoneGfx.H - VF_BOTTOM));
+            mc.field_1690.field_1842 = this.hudBefore;
+            this.flashAt = System.currentTimeMillis();
+            PhoneSounds.shutter();
+        }
+
+        private void save(int cx0, int cy0, int cx1, int cy1) {
+            class_310 mc = class_310.method_1551();
+            Path file = PhoneMedia.newPhotoFile(this.selfie ? "selfie" : null);
             try {
                 net.minecraft.class_318.method_1663(mc.method_1522(), img -> {
                     net.minecraft.class_1011 crop = null;
@@ -965,9 +1000,6 @@ final class PhoneApps {
                 });
             } catch (Throwable ignored) {
             }
-            mc.field_1690.field_1842 = this.hudBefore;
-            this.flashAt = System.currentTimeMillis();
-            PhoneSounds.shutter();
         }
 
         @Override
@@ -982,8 +1014,13 @@ final class PhoneApps {
 
         @Override
         boolean key(PhoneScreen s, int code) {
-            if (code == 32 || code == 257) {
+            PhoneModule m = PhoneModule.instance;
+            if (code == 32 || m != null && PhoneModule.isKey(m.photoKey, code)) {
                 shoot(s);
+                return true;
+            }
+            if (m != null && PhoneModule.isKey(m.flipKey, code)) {
+                flip();
                 return true;
             }
             return false;
@@ -1001,7 +1038,9 @@ final class PhoneApps {
             g.rect(0, 0, PhoneGfx.W, 40, 0xCC000000);
             g.rect(0, PhoneGfx.H - 80, PhoneGfx.W, 80, 0xCC000000);
             g.textC("PHOTO", PhoneGfx.W / 2, PhoneGfx.H - 76, 0xFFFFCC00, 0.62f);
-            g.textC(this.selfie ? "Selfie - drag to turn" : "Drag to look, scroll to zoom", PhoneGfx.W / 2, 26, 0xAAFFFFFF, 0.55f);
+            String hint = !s.focused ? "Click or " + PhoneHud.keyName(PhoneModule.instance.photoKey.getValue(), "Enter") + ": photo   " + PhoneHud.keyName(PhoneModule.instance.flipKey.getValue(), "R") + ": switch"
+                : this.selfie ? "Selfie - drag to turn" : "Drag to look, scroll to zoom";
+            g.textC(g.fit(hint, PhoneGfx.W - 30, 0.55f), PhoneGfx.W / 2, 26, 0xAAFFFFFF, 0.55f);
             // zoom: eased towards the wanted value; buttons like on a phone
             this.zoomShown += (this.zoom - this.zoomShown) * Math.min(1f, s.dt * 10f);
             if (Math.abs(this.zoom - this.zoomShown) < 0.005f) this.zoomShown = this.zoom;
@@ -1785,7 +1824,8 @@ final class PhoneApps {
 
         @Override
         void scroll(PhoneScreen s, float v) {
-            if (inView(s.mx, s.my)) PhoneTikTok.wheel(cssX(s.mx), cssY(s.my), -v * 160);
+            // one wheel notch = exactly one video, however hard the wheel is turned
+            if (v != 0) PhoneTikTok.flick(v < 0);
         }
 
         @Override

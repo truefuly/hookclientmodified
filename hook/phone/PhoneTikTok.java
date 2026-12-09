@@ -279,9 +279,11 @@ final class PhoneTikTok {
             ready = true;
             resume();
             // TikTok only lives while its app is on screen: leaving the app (or the phone) closes it completely
+            int n = 0;
             while (proc.isAlive() && socket != null && !closeRequested) {
                 Thread.sleep(150L);
                 if (System.currentTimeMillis() - shownAt > 1200L) break;
+                if (n++ % 4 == 0) applyVolume(); // new videos start at full volume: keep them at the phone's volume
             }
         } catch (Throwable t) {
             if (problem == null) fail("TikTok stopped unexpectedly.");
@@ -539,6 +541,79 @@ final class PhoneTikTok {
 
     static void wheel(double x, double y, double dy) {
         mouse("mouseWheel", x, y, "none", dy);
+    }
+
+    private static volatile long flickAt;
+
+    /**
+     * One video forward (next) or back. A whole wheel notch, however small or hard, moves exactly one video: further
+     * notches are ignored until the swipe has settled.
+     */
+    static void flick(boolean next) {
+        if (!ready) return;
+        long now = System.currentTimeMillis();
+        if (now - flickAt < 700L) return;
+        flickAt = now;
+        OUT.execute(() -> {
+            double x = CSS_W / 2.0, from = next ? CSS_H * 0.78 : CSS_H * 0.22, to = next ? CSS_H * 0.18 : CSS_H * 0.82;
+            try {
+                touchNow("touchStart", x, from);
+                for (int i = 1; i <= 6; i++) {
+                    Thread.sleep(12L);
+                    touchNow("touchMove", x, from + (to - from) * i / 6.0);
+                }
+                Thread.sleep(12L);
+                touchNow("touchEnd", x, to);
+            } catch (InterruptedException ignored) {
+            }
+        });
+    }
+
+    private static void touchNow(String type, double x, double y) {
+        JsonObject p = new JsonObject();
+        p.addProperty("type", type);
+        JsonArray pts = new JsonArray();
+        if (!"touchEnd".equals(type)) {
+            JsonObject pt = new JsonObject();
+            pt.addProperty("x", x);
+            pt.addProperty("y", y);
+            pt.addProperty("id", 1);
+            pts.add(pt);
+        }
+        p.add("touchPoints", pts);
+        send("Input.dispatchTouchEvent", p);
+    }
+
+    /** Test only: runs a script in the page and prints its result. */
+    static void evalForTest(String js) {
+        if (!ready) return;
+        OUT.execute(() -> {
+            try {
+                JsonObject p = new JsonObject();
+                p.addProperty("expression", js);
+                p.addProperty("returnByValue", true);
+                System.out.println("CARTTEST PHONE eval " + send("Runtime.evaluate", p).get(3, TimeUnit.SECONDS));
+            } catch (Throwable t) {
+                System.out.println("CARTTEST PHONE eval failed " + t);
+            }
+        });
+    }
+
+    /** The phone's volume buttons: TikTok's sound follows them. */
+    static void volume(float v) {
+        if (ready) OUT.execute(PhoneTikTok::applyVolume);
+    }
+
+    private static void applyVolume() {
+        if (!ready) return;
+        float v = PhoneData.get().settings.volume;
+        JsonObject p = new JsonObject();
+        // also keeps it looking like the app: TikTok's "get the app" nags are dismissed, "Open app" buttons hidden
+        p.addProperty("expression", "document.querySelectorAll('video,audio').forEach(m=>{m.volume=" + String.format(java.util.Locale.ROOT, "%.2f", v) + ";m.muted=" + (v <= 0.001f) + ";});"
+            + "for(const b of document.querySelectorAll('button,a,div[role=button],span')){const t=(b.textContent||'').trim();"
+            + "if(/^(jetzt nicht|nicht jetzt|not now|maybe later|später)$/i.test(t)&&b.offsetParent)b.click();"
+            + "else if(/^(app öffnen|open app|get app|app holen|in der app öffnen|open in app)$/i.test(t)){const e=b.closest('button,a,div[role=button]')||b;e.style.visibility='hidden';}}");
+        send("Runtime.evaluate", p);
     }
 
     /** Finger input (the page is in phone mode): type is touchStart, touchMove or touchEnd. */

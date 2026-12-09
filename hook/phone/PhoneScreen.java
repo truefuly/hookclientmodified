@@ -12,8 +12,9 @@ import net.minecraft.class_332;
 import net.minecraft.class_437;
 
 /**
- * The Hook Phone: held in your left hand at the left side of the screen while the game keeps running behind it.
- * Home button (bottom middle): closes the open app, or puts the phone away on the home screen.
+ * The Hook Phone, held in your left hand. Unfocused it sits at the side and is drawn over the HUD while you keep
+ * playing; focused it moves to the middle, grows and is the open screen (mouse and keys go to the phone).
+ * Swipe up on the bottom bar to leave an app; Esc on the home screen (or the power button) puts the phone away.
  */
 public final class PhoneScreen extends class_437 {
     static PhoneScreen current;
@@ -21,8 +22,92 @@ public final class PhoneScreen extends class_437 {
     /** Zoom of the phone camera while it is open (1 = none); used by the game's field of view. */
     public static float cameraZoom() {
         PhoneScreen s = current;
-        if (s == null || class_310.method_1551().field_1755 != s || !(s.app instanceof PhoneApps.Camera c)) return 1f;
+        if (s == null || !(s.app instanceof PhoneApps.Camera c)) return 1f;
         return c.zoomShown;
+    }
+
+    /** Focused: big in the middle and taking the mouse. Unfocused: at the side while you play. */
+    boolean focused = true;
+    private float focusT = -1f;
+    private boolean putAway;
+    private long volumeAt, powerAt, volUpAt, volDownAt;
+
+    /** Takes the phone out (only when it is not out yet). */
+    static PhoneScreen takeOut(boolean focused) {
+        PhoneModule.ensureOn();
+        if (current != null) {
+            current.setFocused(focused);
+            return current;
+        }
+        PhoneScreen s = new PhoneScreen();
+        s.focused = focused;
+        s.focusT = focused ? 1f : 0f;
+        s.shown();
+        if (focused) class_310.method_1551().method_1507(s);
+        return s;
+    }
+
+    void setFocused(boolean f) {
+        class_310 mc = class_310.method_1551();
+        if (this.closingAt >= 0) return;
+        this.mouseDown = false;
+        this.homeSwipe = false;
+        this.swipeUp = 0f;
+        this.pending = -1;
+        this.pendingAction = null;
+        if (f) {
+            this.focused = true;
+            if (mc.field_1755 != this) mc.method_1507(this);
+        } else {
+            this.focused = false;
+            this.focus = null;
+            if (mc.field_1755 == this) mc.method_1507(null);
+        }
+    }
+
+    boolean onHome() {
+        return this.app == null && !this.appClosing && this.closingAt < 0;
+    }
+
+    /** Draws the phone at the side while you play (called from the HUD). */
+    static void renderSide(class_332 ctx) {
+        PhoneScreen s = current;
+        class_310 mc = class_310.method_1551();
+        if (s == null || s.focused || mc.field_1755 == s || mc.field_1690.field_1842) return;
+        if (s.app instanceof PhoneApps.Camera && s.closingAt < 0) {
+            // what an unfocused photo will keep: corner marks around the crosshair
+            float sc = Math.max(1f, (float) mc.method_22683().method_4495());
+            int[] r = PhoneApps.Camera.centreRect();
+            ctx.method_51448().pushMatrix();
+            ctx.method_51448().scale(1f / sc, 1f / sc);
+            int len = Math.round(Math.min(r[2] - r[0], r[3] - r[1]) * 0.08f), t = Math.max(2, Math.round(sc));
+            int c = 0xCCFFFFFF;
+            for (int i = 0; i < 4; i++) {
+                int x = i % 2 == 0 ? r[0] : r[2], y = i < 2 ? r[1] : r[3], dx = i % 2 == 0 ? 1 : -1, dy = i < 2 ? 1 : -1;
+                ctx.method_25294(Math.min(x, x + dx * len), Math.min(y, y + dy * t), Math.max(x, x + dx * len), Math.max(y, y + dy * t), c);
+                ctx.method_25294(Math.min(x, x + dx * t), Math.min(y, y + dy * len), Math.max(x, x + dx * t), Math.max(y, y + dy * len), c);
+            }
+            ctx.method_51448().popMatrix();
+        }
+        s.method_25394(ctx, -100000, -100000, 0f);
+    }
+
+    private void shown() {
+        if (current == this) return;
+        if (current != null) current.finish();
+        current = this;
+        PhoneNet.phoneOpen = true;
+        PhoneNet.wake();
+        PhoneSounds.tap();
+    }
+
+    /** The phone is put away for real (end of the closing animation). */
+    private void finish() {
+        if (current == this) current = null;
+        PhoneNet.phoneOpen = false;
+        if (this.app != null) this.app.closed();
+        this.app = null;
+        PhoneNet.wake();
     }
     static final float BEZ_X = 12f, BEZ_TOP = 22f, BEZ_BOT = 22f;
     static final float BODY_W = PhoneGfx.W + BEZ_X * 2, BODY_H = PhoneGfx.H + BEZ_TOP + BEZ_BOT;
@@ -59,10 +144,7 @@ public final class PhoneScreen extends class_437 {
     }
 
     public static void open(String appId) {
-        class_310 mc = class_310.method_1551();
-        PhoneModule.ensureOn();
-        PhoneScreen s = mc.field_1755 instanceof PhoneScreen ps ? ps : new PhoneScreen();
-        if (mc.field_1755 != s) mc.method_1507(s);
+        PhoneScreen s = takeOut(true);
         if (appId != null) s.launch(PhoneApps.create(appId), PhoneGfx.W / 2, PhoneGfx.H / 2);
     }
 
@@ -73,18 +155,16 @@ public final class PhoneScreen extends class_437 {
 
     @Override
     protected void method_25426() {
-        current = this;
-        PhoneNet.phoneOpen = true;
-        PhoneNet.wake();
-        PhoneSounds.tap();
+        this.focused = true;
+        if (this.focusT < 0) this.focusT = 1f;
+        shown();
     }
 
     @Override
     public void method_25432() {
-        if (current == this) current = null;
-        PhoneNet.phoneOpen = false;
-        if (this.app != null) this.app.closed();
-        PhoneNet.wake();
+        // another screen took over (or focus was given up): the phone stays out at the side
+        if (this.putAway) finish();
+        else this.focused = false;
     }
 
     // ------------------------------------------------------------------ theme
@@ -130,10 +210,21 @@ public final class PhoneScreen extends class_437 {
         p = Math.min(p, sw * 0.36f / BODY_W);
         // whole pixels per quarter point keep the bezel blocks even
         p = Math.max(1.0f, Math.round(p * 4f) / 4f);
-        float bw = BODY_W * p, bh = BODY_H * p;
         float x = Math.max(sw * 0.05f, 24f);
-        float y = sh - bh - sh * 0.17f; // held up a bit, the arm shows below
-        return new float[]{x, y, p, bw, bh, sw, sh};
+        float y = sh - BODY_H * p - sh * 0.17f; // held up a bit, the arm shows below
+        // focused: bigger, in the middle of the screen
+        float fp = Math.min(p * PhoneModule.focusScale(), sh * 0.9f / BODY_H);
+        fp = Math.max(p, Math.round(fp * 4f) / 4f);
+        float fx = sw / 2f - BODY_W * fp / 2f, fy = (sh - BODY_H * fp) / 2f;
+        float target = this.focused ? 1f : 0f;
+        if (this.focusT < 0) this.focusT = target;
+        this.focusT += (target - this.focusT) * Math.min(1f, this.dt * 12f);
+        if (Math.abs(target - this.focusT) < 0.002f) this.focusT = target;
+        float e = ease(this.focusT);
+        float P = p + (fp - p) * e;
+        if (this.focusT == 0f || this.focusT == 1f) P = Math.round(P * 4f) / 4f;
+        float X = x + (fx - x) * e, Y = y + (fy - y) * e;
+        return new float[]{X, Y, P, BODY_W * P, BODY_H * P, sw, sh};
     }
 
     private float openAmount() {
@@ -219,7 +310,9 @@ public final class PhoneScreen extends class_437 {
         PhoneCall.renderTick();
         float open = openAmount();
         if (this.closingAt >= 0 && open <= 0.001f) {
-            class_310.method_1551().method_1507(null);
+            this.putAway = true;
+            if (class_310.method_1551().field_1755 == this) class_310.method_1551().method_1507(null);
+            else finish();
             return;
         }
         if (this.hideFrames > 0) {
@@ -243,6 +336,7 @@ public final class PhoneScreen extends class_437 {
             this.g.ts = new float[]{0.85f, 1f, 1.2f}[Math.max(0, Math.min(2, this.data.settings.textSize))];
             this.mx = (mouseX * s - this.sx0) / p;
             this.my = (mouseY * s - this.sy0) / p;
+            if (this.focusT > 0.01f) ctx.method_25294(0, 0, (int) L[5], (int) L[6], PhoneGfx.alpha(0xFF000000, 0.35f * ease(this.focusT) * open));
             drawArm(ctx, bx, by, p);
             drawBody(ctx, bx, by, p);
             drawScreen(ctx);
@@ -304,6 +398,7 @@ public final class PhoneScreen extends class_437 {
         else if (PhoneCall.busy()) PhoneApps.CallUi.pill(this, g);
         statusBar(g, cameraView || PhoneCall.state != PhoneCall.State.IDLE && !PhoneApps.CallUi.minimized);
         drawBanner(g);
+        drawVolume(g);
         // home indicator: swipe it up to leave an app (or put the phone away on the home screen)
         float lift = this.homeSwipe ? Math.min(14f, this.swipeUp * 0.15f) : 0f;
         float hw = this.homeSwipe ? 62 : 56;
@@ -402,10 +497,14 @@ public final class PhoneScreen extends class_437 {
         int x1 = Math.round(bx), y1 = Math.round(by), x2 = Math.round(bx + BODY_W * p), y2 = Math.round(by + BODY_H * p);
         int blk = Math.max(2, Math.round(p * 2.5f));
         PhoneGfx g = new PhoneGfx(ctx, bx, by, p);
-        // side buttons (behind the body)
-        ctx.method_25294(x1 - blk, Math.round(by + 70 * p), x1 + blk, Math.round(by + 88 * p), 0xFF2A2D35);
-        ctx.method_25294(x1 - blk, Math.round(by + 94 * p), x1 + blk, Math.round(by + 112 * p), 0xFF2A2D35);
-        ctx.method_25294(Math.round(bx + 150 * p), y1 - blk, Math.round(bx + 176 * p), y1 + blk, 0xFF2A2D35);
+        // side buttons (behind the body): volume up / down on the left, power on the right, like a real phone
+        long nowMs = System.currentTimeMillis();
+        sideButton(ctx, x1, by + 64 * p, by + 84 * p, blk, true, nowMs - this.volUpAt < 140, () -> volume(0.1f));
+        sideButton(ctx, x1, by + 90 * p, by + 110 * p, blk, true, nowMs - this.volDownAt < 140, () -> volume(-0.1f));
+        sideButton(ctx, x2, by + 76 * p, by + 112 * p, blk, false, nowMs - this.powerAt < 140, () -> {
+            this.powerAt = System.currentTimeMillis();
+            close();
+        });
         Runnable shell = () -> {
             // shadow
             g.blocky(x1 + blk, y1 + blk, x2 + blk, y2 + blk, 3, blk, 0x55000000);
@@ -452,6 +551,45 @@ public final class PhoneScreen extends class_437 {
         ctx.method_25294(s1x, s2y - e, s2x, s2y, 0xFF050506);
         ctx.method_25294(s1x, s1y, s1x + e, s2y, 0xFF050506);
         ctx.method_25294(s2x - e, s1y, s2x, s2y, 0xFF050506);
+    }
+
+    private void sideButton(class_332 ctx, int edge, float top, float bottom, int blk, boolean left, boolean pressed, Runnable action) {
+        int out = pressed ? Math.max(1, blk / 2) : blk;
+        int x0 = left ? edge - out : edge - blk, x1 = left ? edge + blk : edge + out;
+        int t = Math.round(top), b = Math.round(bottom);
+        ctx.method_25294(x0, t, x1, b, 0xFF2A2D35);
+        ctx.method_25294(left ? x0 : x1 - Math.max(1, blk / 2), t, left ? x0 + Math.max(1, blk / 2) : x1, b, 0xFF4A4F5B);
+        int pad = blk * 3;
+        this.hits.add(new float[]{left ? edge - pad : edge - blk, t - blk, left ? edge + blk : edge + pad, b + blk});
+        this.hitActions.add(action);
+    }
+
+    void volume(float d) {
+        if (d > 0) this.volUpAt = System.currentTimeMillis();
+        else this.volDownAt = System.currentTimeMillis();
+        float v = Math.round(Math.max(0f, Math.min(1f, this.data.settings.volume + d)) * 10f) / 10f;
+        this.data.settings.volume = v;
+        this.data.changed();
+        this.volumeAt = System.currentTimeMillis();
+        PhoneTikTok.volume(v);
+        PhoneSounds.tap();
+    }
+
+    private void drawVolume(PhoneGfx g) {
+        long age = System.currentTimeMillis() - this.volumeAt;
+        if (age > 1600L) return;
+        float a = age < 1300L ? 1f : 1f - (age - 1300L) / 300f;
+        int sa = g.alpha;
+        g.alpha = Math.round(255 * a);
+        float x = 7, y = 52, w = 11, h = 74;
+        float v = this.data.settings.volume;
+        g.round(x, y, w, h, 5.5f, 0xCC2A2B33);
+        g.clip(x, y, w, h);
+        g.round(x, y + h * (1f - v), w, h * v + 6, 5.5f, 0xFFFFFFFF);
+        g.unclip();
+        g.clip(0, 0, PhoneGfx.W, PhoneGfx.H);
+        PhoneUi.glyph(g, v <= 0f ? "micoff" : "bell", x + 1.5f, y + h + 4, 8, 0xFFFFFFFF);
+        g.alpha = sa;
     }
 
     private net.minecraft.class_2960 skin() {
@@ -585,10 +723,6 @@ public final class PhoneScreen extends class_437 {
     public boolean method_25404(class_11908 key) {
         int code = key.comp_4795();
         if (code == 256) { // Esc
-            if (PhoneCall.state == PhoneCall.State.INCOMING) {
-                close();
-                return true;
-            }
             if (this.focus != null) {
                 this.focus = null;
                 return true;
@@ -601,12 +735,13 @@ public final class PhoneScreen extends class_437 {
             return true;
         }
         if (this.focus != null && this.focus.key(this, code, key.comp_4797())) return true;
-        if (this.app != null && this.app.key(this, code)) return true;
-        // the phone key puts the phone away again (when nothing is being typed)
-        if (this.focus == null && PhoneModule.isOpenKey(code)) {
-            close();
+        // focus key (or the phone key): back to the side, keep playing
+        PhoneModule m = PhoneModule.instance;
+        if (this.focus == null && m != null && (PhoneModule.isKey(m.focusKey, code) || PhoneModule.isKey(m.openKey, code))) {
+            setFocused(false);
             return true;
         }
+        if (this.app != null && this.app.key(this, code)) return true;
         return true;
     }
 
@@ -623,7 +758,7 @@ public final class PhoneScreen extends class_437 {
 
     @Override
     public void method_25419() {
-        close();
+        setFocused(false);
     }
 
     @Override
