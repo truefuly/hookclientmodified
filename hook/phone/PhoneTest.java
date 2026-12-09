@@ -111,12 +111,32 @@ public final class PhoneTest {
         if (clock == 1400) PhoneTikTok.touch("touchStart", 101, 561);
         if (clock == 1401) PhoneTikTok.touch("touchEnd", 101, 561);
         if (clock == 1420) PhoneTikTok.evalForTest("(()=>{const b=[...document.querySelectorAll('[aria-label],button,div[role=button]')].find(e=>/close|schlie/i.test(e.getAttribute('aria-label')||''));if(b)b.click();return !!b})()");
-        if (clock == 1462 || clock == 1528) PhoneTikTok.evalForTest("(()=>{const v=[...document.querySelectorAll('video')].find(v=>{const r=v.getBoundingClientRect();return r.top>-50&&r.top<200&&r.height>100});return (v?v.currentSrc.slice(-40):'none')+' y='+Math.round(scrollY)})()");
+        if (clock == 1462) PhoneTikTok.evalForTest("(()=>{const v=[...document.querySelectorAll('video')].find(v=>{const r=v.getBoundingClientRect();return r.top>-50&&r.top<200&&r.height>100});return (v?v.currentSrc.slice(-40):'none')+' y='+Math.round(scrollY)})()");
+        if (System.getProperty("hook.tiktokLoginTest") != null) {
+            // the real sign-in window: open it from the running phone picture, check it stays open, close it again
+            if (clock == 1300) PhoneTikTok.openLogin();
+            if (clock == 1302 || clock == 1320 || clock == 1380) System.out.println("CARTTEST PHONE login t=" + clock + " loggingIn=" + PhoneTikTok.loggingIn() + " ready=" + PhoneTikTok.ready + " problem=" + PhoneTikTok.problem);
+            if (clock == 1382) PhoneTikTok.cancelLogin();
+            if (clock == 1440) System.out.println("CARTTEST PHONE login after cancel loggingIn=" + PhoneTikTok.loggingIn() + " ready=" + PhoneTikTok.ready);
+        }
         if (clock == 1460) System.out.println("CARTTEST PHONE tiktok ready=" + PhoneTikTok.ready + " problem=" + PhoneTikTok.problem + " status=" + PhoneTikTok.status);
         if (clock == 1480 && s != null && s.app != null) { s.app.scroll(s, -1f); s.app.scroll(s, -1f); s.app.scroll(s, -1f); } // three notches at once = one video
-        if (clock == 1505 && s != null && s.app != null) s.app.press(s, 54, PhoneApps.TikTok.TOP + PhoneApps.TikTok.VIEW_H - 6); // TikTok's own bottom bar
-        if (clock == 1507 && s != null && s.app != null) s.app.release(s);
-        if (clock == 1535) PhoneTikTok.evalForTest("location.pathname+' dpr='+devicePixelRatio+' style='+!!document.getElementById('hk-app')");
+        // search: magnifier, type, Enter
+        if (clock == 1496) PhoneTikTok.touch("touchStart", 332, 21);
+        if (clock == 1497) PhoneTikTok.touch("touchEnd", 332, 21);
+        if (clock == 1507) for (char ch : "minecraft".toCharArray()) PhoneTikTok.type(ch);
+        if (clock == 1511) PhoneTikTok.key(257);
+        if (clock == 1495 || clock == 1515 || clock == 1527) System.out.println("CARTTEST PHONE tt t=" + clock + " ready=" + PhoneTikTok.ready + " streaming? problem=" + PhoneTikTok.problem + " login=" + PhoneTikTok.loggingIn());
+        if (clock == 1493) PhoneTikTok.evalForTest("[...document.querySelectorAll('[aria-label],a[href*=search],button')].filter(e=>/such|search/i.test((e.getAttribute('aria-label')||'')+(e.getAttribute('href')||''))).slice(0,3).map(e=>{const r=e.getBoundingClientRect();return e.tagName+' '+Math.round(r.x+r.width/2)+','+Math.round(r.y+r.height/2)}).join(' | ')");
+        if (clock == 1494 || clock == 1504 || clock == 1510 || clock == 1520) PhoneTikTok.evalForTest("location.href.slice(0,90)+' focus='+(document.activeElement&&document.activeElement.tagName)+' val='+(document.activeElement&&document.activeElement.value)");
+        if (clock == 1509) System.out.println("CARTTEST PHONE signin google=" + PhoneTikTok.isSignInSite("https://accounts.google.com/o/oauth2/v2/auth?x") + " apple=" + PhoneTikTok.isSignInSite("https://appleid.apple.com/auth/authorize") + " feed=" + PhoneTikTok.isSignInSite("https://www.tiktok.com/foryou"));
+        if (clock == 1547) PhoneTikTok.searchLayout(true, "https://www.tiktok.com/@minecraft"); // the full page at phone width
+        if (clock == 1545) PhoneTikTok.evalForTest("'A '+location.href.slice(0,80)+' vids='+document.querySelectorAll('a[href*=\"/video/\"]').length+' | '+(document.querySelector('main')||document.body).innerText.replace(/\s+/g,' ').slice(0,250)");
+        if (clock == 1600) PhoneTikTok.evalForTest("'B '+location.href.slice(0,80)+' vids='+document.querySelectorAll('a[href*=\"/video/\"]').length+' w='+innerWidth+' sw='+document.documentElement.scrollWidth+' | '+document.body.innerText.replace(/\s+/g,' ').slice(0,300)");
+        if (clock == 1700) PhoneTikTok.evalForTest("'C '+location.href.slice(0,80)+' users='+document.querySelectorAll('a[href*=\"/@\"]').length+' | '+(document.querySelector('main')||document.body).innerText.replace(/\s+/g,' ').slice(0,250)");
+        if (clock == 1550) PhoneTikTok.evalForTest("location.href.slice(0,120)+' w='+innerWidth+' sw='+document.documentElement.scrollWidth+' | '+(document.querySelector('main')||document.body).innerText.replace(/\s+/g,' ').slice(0,400)");
+        if (clock == 1601 && false) PhoneTikTok.evalForTest("performance.getEntriesByType('resource').filter(e=>/search/i.test(e.name)).slice(-6).map(e=>e.name.slice(0,110)+' '+e.responseStatus+' '+Math.round(e.duration)).join(' || ')");
+        if (clock == 1527) PhoneTikTok.evalForTest("location.href.slice(0,90)+' | '+document.body.innerText.replace(/\s+/g,' ').slice(0,300)");
         if (clock == 1540 && s != null) s.setFocused(false);
         if (clock == 1570) PhoneTikTok.flick(true);
         if (clock == 1615 && s != null) s.closeApp();
@@ -126,6 +146,8 @@ public final class PhoneTest {
         if (clock == 1666 && s != null && s.app instanceof PhoneApps.Camera c) c.shoot(s);
         if (clock == 1662 && s != null && s.app instanceof PhoneApps.Camera c) System.out.println("CARTTEST PHONE preview " + c.previewInfo());
         if (clock == 1670 && s != null && s.app instanceof PhoneApps.Camera c) c.flip();
+        if (clock == 1672 && s != null && s.app instanceof PhoneApps.Camera c) for (int i = 0; i < 5; i++) c.scroll(s, -1f); // wide selfie
+        if (clock == 1680 && s != null && s.app instanceof PhoneApps.Camera c) System.out.println("CARTTEST PHONE zoom=" + c.zoom + " shown=" + c.zoomShown + " selfieDist=" + PhoneScreen.selfieDistance() + " camZoom=" + PhoneScreen.cameraZoom());
         if (clock == 1686 && s != null && s.app instanceof PhoneApps.Camera c) c.flip();
         if (clock == 1690) System.out.println("CARTTEST PHONE photos after=" + PhoneMedia.photos().size());
         if (clock == 1692 && s != null) s.setFocused(true);
@@ -160,7 +182,10 @@ public final class PhoneTest {
             s.closeApp();
             s.setFocused(true);
         }
+        if (clock == 2356 && s != null) { s.setFocused(false); s.setFocused(true, true); System.out.println("CARTTEST PHONE held on focused=" + s.focused + " held=" + s.held + " screen=" + (mc.field_1755 == s)); }
+        if (clock == 2360 && s != null) System.out.println("CARTTEST PHONE held after release focused=" + s.focused + " held=" + s.held + " screen=" + mc.field_1755);
         if (clock == 2370 && s != null) s.close();
+        if (clock == 2372 || clock == 2390) System.out.println("CARTTEST PHONE close t=" + clock + " cur=" + PhoneScreen.current + " s=" + s + " screen=" + mc.field_1755 + (s == null ? "" : " focused=" + s.focused + " home=" + s.onHome()));
         if (clock == 2400) System.out.println("CARTTEST PHONE FUZZ done errors=" + fuzzErrors + " phoneOut=" + (PhoneScreen.current != null) + " screen=" + mc.field_1755 + " hud=" + mc.field_1690.field_1842 + " perspective=" + mc.field_1690.method_31044());
     }
 }

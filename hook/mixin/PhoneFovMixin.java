@@ -17,6 +17,6 @@ public abstract class PhoneFovMixin {
     @Inject(method = {"method_3196(Lnet/minecraft/class_4184;FZ)F"}, at = {@At(value = "RETURN")}, cancellable = true, remap = false)
     private void hook$phoneZoom(class_4184 camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
         float z = PhoneScreen.cameraZoom();
-        if (z > 1.001f) cir.setReturnValue(cir.getReturnValueF() / z);
+        if (Math.abs(z - 1f) > 0.001f) cir.setReturnValue(Math.min(150f, cir.getReturnValueF() / z));
     }
 }

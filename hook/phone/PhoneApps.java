@@ -891,6 +891,7 @@ final class PhoneApps {
         boolean selfie, grid = true;
         /** Zoom the user asked for and the zoom shown right now (eased). */
         float zoom = 1f, zoomShown = 1f;
+        static final float MIN_ZOOM = 0.5f;
         static final float VF_TOP = 40, VF_BOTTOM = 80;
         private net.minecraft.class_5498 before;
         private boolean hudBefore;
@@ -905,6 +906,8 @@ final class PhoneApps {
 
         @Override
         void opened(PhoneScreen s) {
+            this.active = true;
+            this.selfie = false;
             this.before = class_310.method_1551().field_1690.method_31044();
             List<Path> p = PhoneMedia.photos();
             this.last = p.isEmpty() ? null : p.get(0);
@@ -917,6 +920,8 @@ final class PhoneApps {
                 class_310.method_1551().field_1690.field_1842 = this.hudBefore;
             }
             this.worldShot = false;
+            this.active = false;
+            this.selfie = false;
             dropPreview();
             if (this.before != null) class_310.method_1551().field_1690.method_31043(this.before);
             this.zoom = this.zoomShown = 1f;
@@ -924,11 +929,16 @@ final class PhoneApps {
 
         @Override
         void scroll(PhoneScreen s, float v) {
-            this.zoom = Math.max(1f, Math.min(10f, this.zoom * (v > 0 ? 1.2f : 1f / 1.2f)));
-            if (this.zoom < 1.04f) this.zoom = 1f;
+            // 0.5x is the wide lens (zoomed out), up to 10x in
+            float z = Math.max(MIN_ZOOM, Math.min(10f, this.zoom * (v > 0 ? 1.2f : 1f / 1.2f)));
+            if (Math.abs(z - 1f) < 0.04f) z = 1f;
+            this.zoom = z;
         }
 
+        private boolean active;
+
         void flip() {
+            if (!this.active) return; // a camera that is closing (or closed) no longer switches the view
             this.selfie = !this.selfie;
             class_310.method_1551().field_1690.method_31043(this.selfie ? net.minecraft.class_5498.field_26666 : (this.before == null ? net.minecraft.class_5498.field_26664 : this.before));
         }
@@ -1113,21 +1123,21 @@ final class PhoneApps {
             g.rect(0, 0, PhoneGfx.W, 40, 0xCC000000);
             g.rect(0, PhoneGfx.H - 80, PhoneGfx.W, 80, 0xCC000000);
             g.textC("PHOTO", PhoneGfx.W / 2, PhoneGfx.H - 76, 0xFFFFCC00, 0.62f);
-            String hint = !s.focused ? "Click or " + PhoneHud.keyName(PhoneModule.instance.photoKey.getValue(), "Enter") + ": photo   " + PhoneHud.keyName(PhoneModule.instance.flipKey.getValue(), "R") + ": switch"
+            String hint = !s.focused ? "Click or " + PhoneHud.keyName(PhoneModule.instance.photoKey.getValue(), "Enter") + ": photo   " + PhoneHud.keyName(PhoneModule.instance.flipKey.getValue(), "R") + ": switch   Wheel: zoom"
                 : this.selfie ? "Selfie - drag to turn" : "Drag to look, scroll to zoom";
             g.textC(g.fit(hint, PhoneGfx.W - 30, 0.55f), PhoneGfx.W / 2, 26, 0xAAFFFFFF, 0.55f);
             // zoom: eased towards the wanted value; buttons like on a phone
             this.zoomShown += (this.zoom - this.zoomShown) * Math.min(1f, s.dt * 10f);
             if (Math.abs(this.zoom - this.zoomShown) < 0.005f) this.zoomShown = this.zoom;
-            float[] presets = {1f, 2f, 5f};
+            float[] presets = {0.5f, 1f, 2f, 5f};
             float py = PhoneGfx.H - VF_BOTTOM - 20;
-            g.round(PhoneGfx.W / 2 - 40, py - 2, 80, 18, 9, 0x55000000);
+            g.round(PhoneGfx.W / 2 - 53, py - 2, 106, 18, 9, 0x55000000);
             for (int i = 0; i < presets.length; i++) {
-                float z = presets[i], px = PhoneGfx.W / 2 - 26 + i * 26;
+                float z = presets[i], px = PhoneGfx.W / 2 - 39 + i * 26;
                 boolean near = Math.abs(this.zoom - z) < 0.05f || (i == presets.length - 1 ? this.zoom > z : this.zoom > z - 0.05f && this.zoom < presets[i + 1] - 0.05f);
                 s.hit(px - 9, py - 2, 18, 18, () -> this.zoom = z);
                 g.circle(px, py + 7, near ? 8 : 6.5f, near ? 0xCC000000 : 0x66000000);
-                String label = near && Math.abs(this.zoom - z) >= 0.05f ? String.format(Locale.ROOT, "%.1f", this.zoom) : (int) z + "x";
+                String label = near && Math.abs(this.zoom - z) >= 0.05f ? String.format(Locale.ROOT, "%.1f", this.zoom) : z < 1f ? ".5x" : (int) z + "x";
                 g.textC(label, px, py + 7 - g.th(near ? 0.55f : 0.5f) / 2, near ? 0xFFFFCC00 : 0xFFFFFFFF, near ? 0.55f : 0.5f);
             }
             PhoneUi.iconButton(s, g, "grid", 10, 24, 8, this.grid ? 0xFFFFCC00 : 0xFFFFFFFF, () -> this.grid = !this.grid);

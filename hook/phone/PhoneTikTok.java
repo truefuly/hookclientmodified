@@ -52,12 +52,61 @@ final class PhoneTikTok {
         }
     }
 
+    private static volatile String chromeMajor = "131";
+    /**
+     * TikTok's phone web page has no search results (it sends you to the app for them). Search results are shown with
+     * TikTok's full page squeezed to the phone's width instead; leaving the search goes back to the phone page.
+     */
+    private static volatile boolean desktopSearch;
+
+    private static void userAgent(boolean desktop) {
+        String major = chromeMajor;
+        JsonObject ua = new JsonObject();
+        ua.addProperty("userAgent", desktop
+            ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + major + ".0.0.0 Safari/537.36"
+            : "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + major + ".0.0.0 Mobile Safari/537.36");
+        ua.addProperty("platform", desktop ? "Win32" : "Linux armv8l");
+        JsonObject meta = new JsonObject();
+        JsonArray brands = new JsonArray();
+        for (String[] b : new String[][]{{"Chromium", major}, {"Google Chrome", major}, {"Not_A Brand", "24"}}) {
+            JsonObject o = new JsonObject();
+            o.addProperty("brand", b[0]);
+            o.addProperty("version", b[1]);
+            brands.add(o);
+        }
+        meta.add("brands", brands);
+        meta.addProperty("fullVersion", major + ".0.0.0");
+        meta.addProperty("platform", desktop ? "Windows" : "Android");
+        meta.addProperty("platformVersion", desktop ? "15.0.0" : "14.0.0");
+        meta.addProperty("architecture", desktop ? "x86" : "");
+        meta.addProperty("model", desktop ? "" : "Pixel 8");
+        meta.addProperty("mobile", !desktop);
+        ua.add("userAgentMetadata", meta);
+        send("Emulation.setUserAgentOverride", ua);
+    }
+
+    /** Switches between the phone page and the search-results page layout and loads the address in it. */
+    static void searchLayout(boolean desktop, String url) {
+        OUT.execute(() -> {
+            desktopSearch = desktop;
+            userAgent(desktop);
+            metrics(dpr);
+            if (streaming) {
+                send("Page.stopScreencast", new JsonObject());
+                screencast();
+            }
+            JsonObject nav = new JsonObject();
+            nav.addProperty("url", url);
+            send("Page.navigate", nav);
+        });
+    }
+
     private static void metrics(float scale) {
         JsonObject metrics = new JsonObject();
         metrics.addProperty("width", CSS_W);
         metrics.addProperty("height", CSS_H);
         metrics.addProperty("deviceScaleFactor", scale);
-        metrics.addProperty("mobile", true);
+        metrics.addProperty("mobile", !desktopSearch);
         send("Emulation.setDeviceMetricsOverride", metrics);
     }
 
@@ -80,7 +129,11 @@ final class PhoneTikTok {
         + "add();document.addEventListener('DOMContentLoaded',add);"
         + "window.open=(u)=>{if(u)location.href=u;return null};"
         + "document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[target]');if(a)a.removeAttribute('target')},true);"
-        + "document.addEventListener('contextmenu',e=>e.preventDefault(),true);})()";
+        + "document.addEventListener('contextmenu',e=>e.preventDefault(),true);"
+        // the search page: the box is ready to type into at once, like in the app
+        + "if(!window.__hkSearchWatch){window.__hkSearchWatch=setInterval(()=>{if(!location.pathname.startsWith('/search')){window.__hkSearch=null;return}if(/[?&]q=/.test(location.search)||window.__hkSearch===location.href)return;"
+        + "const i=document.querySelector('input[type=search],input[name=q],input[placeholder]');if(i){window.__hkSearch=location.href;if(document.activeElement!==i){i.focus();i.click();}}},120)}"
+        + "})()";
 
     static volatile String status = "";
     static volatile String problem;
@@ -114,9 +167,12 @@ final class PhoneTikTok {
     private static volatile Process loginWindow;
     private static volatile boolean canBack;
 
+    /** Set from the moment "Log in" is pressed until the sign-in window is closed: the phone picture stays off. */
+    private static volatile boolean loginBusy;
+
     static boolean loggingIn() {
         Process p = loginWindow;
-        return p != null && p.isAlive();
+        return loginBusy || p != null && p.isAlive();
     }
 
     static boolean canGoBack() {
@@ -134,34 +190,62 @@ final class PhoneTikTok {
      */
     static void openLogin() {
         if (loggingIn()) return;
-        if (System.getProperty("hook.carttest") != null) { // the self-test never opens windows on the desktop
+        if (System.getProperty("hook.carttest") != null && System.getProperty("hook.tiktokLoginTest") == null) { // the self-test never opens windows on the desktop
             System.out.println("CARTTEST PHONE (would open the TikTok sign-in window)");
             return;
         }
+        loginBusy = true; // from now on nothing restarts the hidden TikTok (it would take the window over)
+        frame = null;
         Thread t = new Thread(() -> {
             try {
                 stop();
-                Thread.sleep(700L);
+                Thread w = worker;
+                if (w != null) w.join(4000L);
+                // the profile can be open only once: wait until the hidden browser has really let go of it
+                Path lock = profile().resolve("lockfile");
+                for (int i = 0; i < 40; i++) {
+                    try {
+                        if (!Files.exists(lock) || Files.deleteIfExists(lock)) break;
+                    } catch (Exception busy) {
+                        // still in use
+                    }
+                    Thread.sleep(150L);
+                }
                 String browser = hook.utils.BrowserWindow.browserPath();
                 if (browser == null) {
                     fail("TikTok needs Microsoft Edge, Chrome or Brave installed on this PC.");
                     return;
                 }
                 Files.createDirectories(profile());
+                long started = System.currentTimeMillis();
                 Process p = new ProcessBuilder(browser, "--user-data-dir=" + profile().toAbsolutePath(), "--app=https://www.tiktok.com/login",
-                    "--window-size=500,860", "--no-first-run", "--no-default-browser-check", "--disable-sync")
+                    "--window-size=500,860", "--window-position=120,60", "--new-window", "--no-first-run", "--no-default-browser-check", "--disable-sync")
                     .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
                 loginWindow = p;
                 p.waitFor();
+                // a browser that ends at once handed the window to another copy that still had the profile open
+                if (System.currentTimeMillis() - started < 2500L) {
+                    fail("The sign-in window could not open. Close TikTok on the phone, wait a moment and press Log in again.");
+                }
             } catch (Exception e) {
                 fail("Could not open the TikTok sign-in window.");
             } finally {
                 loginWindow = null;
+                loginBusy = false;
                 frame = null;
             }
         }, "Hook Phone TikTok sign-in");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Sign-in pages of the accounts TikTok lets you log in with; they all open in the real sign-in window. */
+    static boolean isSignInSite(String url) {
+        String u = url.toLowerCase(java.util.Locale.ROOT);
+        return u.startsWith("https://accounts.google.") || u.startsWith("https://appleid.apple.com") || u.contains("facebook.com/login")
+            || u.contains("facebook.com/v") && u.contains("/dialog/oauth") || u.startsWith("https://api.twitter.com/oauth") || u.startsWith("https://twitter.com/i/oauth")
+            || u.startsWith("https://x.com/i/oauth") || u.startsWith("https://access.line.me") || u.startsWith("https://kauth.kakao.com")
+            || u.startsWith("https://www.instagram.com/oauth") || u.startsWith("https://login.live.com");
     }
 
     static void cancelLogin() {
@@ -294,32 +378,15 @@ final class PhoneTikTok {
                 int slash = prod.indexOf('/');
                 if (slash > 0) major = prod.substring(slash + 1).split("\\.")[0];
             }
-            JsonObject ua = new JsonObject();
-            ua.addProperty("userAgent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + major + ".0.0.0 Mobile Safari/537.36");
-            ua.addProperty("platform", "Linux armv8l");
-            JsonObject meta = new JsonObject();
-            JsonArray brands = new JsonArray();
-            for (String[] b : new String[][]{{"Chromium", major}, {"Google Chrome", major}, {"Not_A Brand", "24"}}) {
-                JsonObject o = new JsonObject();
-                o.addProperty("brand", b[0]);
-                o.addProperty("version", b[1]);
-                brands.add(o);
-            }
-            meta.add("brands", brands);
-            meta.addProperty("fullVersion", major + ".0.0.0");
-            meta.addProperty("platform", "Android");
-            meta.addProperty("platformVersion", "14.0.0");
-            meta.addProperty("architecture", "");
-            meta.addProperty("model", "Pixel 8");
-            meta.addProperty("mobile", true);
-            ua.add("userAgentMetadata", meta);
-            send("Emulation.setUserAgentOverride", ua);
+            chromeMajor = major;
+            desktopSearch = false;
+            userAgent(false);
             JsonObject nav = new JsonObject();
             nav.addProperty("url", HOME);
             send("Page.navigate", nav);
-            JsonObject focus = new JsonObject();
-            focus.addProperty("enabled", true);
-            send("Emulation.setFocusEmulationEnabled", focus);
+            JsonObject focusEm = new JsonObject();
+            focusEm.addProperty("enabled", true);
+            send("Emulation.setFocusEmulationEnabled", focusEm);
             ready = true;
             resume();
             // TikTok only lives while its app is on screen: leaving the app (or the phone) closes it completely
@@ -384,6 +451,7 @@ final class PhoneTikTok {
             try {
                 p.descendants().forEach(ProcessHandle::destroy);
                 p.destroy();
+                p.waitFor(3, TimeUnit.SECONDS);
             } catch (Throwable ignored) {
             }
         }
@@ -496,8 +564,19 @@ final class PhoneTikTok {
             if (fr != null && fr.has("parentId")) return;
             String url = fr != null ? fr.get("url").getAsString() : p.has("url") ? p.get("url").getAsString() : "";
             // TikTok's own "Log in" opens the separate sign-in window instead of logging in on the phone picture
-            if (url.contains("tiktok.com/login") || url.contains("/login?")) {
+            if (url.contains("tiktok.com/login") || url.contains("/login?") || isSignInSite(url)) {
+                if (isSignInSite(url)) back(); // Google / Apple / Facebook ... never run in the hidden picture
                 openLogin();
+                return;
+            }
+            String path = url.replaceFirst("^https?://[^/]+", "");
+            boolean searchPage = path.startsWith("/search");
+            if (!desktopSearch && searchPage && path.matches(".*[?&]q=[^&]+.*")) {
+                searchLayout(true, url); // a search was sent: show its results
+                return;
+            }
+            if (desktopSearch && url.contains("tiktok.com") && !searchPage && !path.startsWith("/@") && !path.contains("/video/") && !path.contains("/photo/")) {
+                searchLayout(false, path.isEmpty() || path.equals("/") ? HOME : url); // left the search: back to the phone page
                 return;
             }
             OUT.execute(() -> {
@@ -762,9 +841,23 @@ final class PhoneTikTok {
         OUT.execute(() -> {
             send("Input.dispatchKeyEvent", down);
             send("Input.dispatchKeyEvent", up);
+            if (vk == 13) {
+                // Enter in TikTok's search box searches (its phone page only reacts to its own "Search" button)
+                JsonObject p = new JsonObject();
+                p.addProperty("expression", SUBMIT_SEARCH);
+                send("Runtime.evaluate", p);
+            }
         });
         return true;
     }
+
+    private static final String SUBMIT_SEARCH = "setTimeout(()=>{if(!location.pathname.startsWith('/search')||/[?&]q=/.test(location.search))return;"
+        + "const i=document.activeElement&&document.activeElement.tagName==='INPUT'?document.activeElement:document.querySelector('input[type=search],input[name=q],input[placeholder]');"
+        + "const q=i&&i.value.trim();if(!q)return;"
+        + "const ir=i.getBoundingClientRect(),cy=ir.top+ir.height/2;"
+        + "const b=[...document.querySelectorAll('button,div[role=button],span,p,div')].find(e=>{if(e.children.length||!/^(suchen|search)$/i.test((e.textContent||'').trim()))return false;"
+        + "const r=e.getBoundingClientRect();return r.width>0&&r.left>=ir.right-4&&Math.abs(r.top+r.height/2-cy)<24});"
+        + "if(b){b.click();setTimeout(()=>{if(!/[?&]q=/.test(location.search))location.href='/search?q='+encodeURIComponent(q)},900)}else location.href='/search?q='+encodeURIComponent(q);},300)";
 
     /** Goes one page back inside TikTok (in the background). */
     static void back() {

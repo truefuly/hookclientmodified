@@ -40,7 +40,7 @@ public final class PhoneModule extends Module {
     public PhoneModule() {
         super(EncryptedString.of("Phone"), EncryptedString.of("A real phone in your hand: messages, FaceTime and friends with other HookVisuals players (end-to-end encrypted), camera, gallery, App Store and more. Press the key to take it out."), -1, Category.MISC);
         this.openKey.setDescription(EncryptedString.of("Takes the phone out. While it is out: switches between focused and side mode"));
-        this.focusKey.setDescription(EncryptedString.of("Focused: phone big in the middle, the mouse uses the phone. Side: you keep playing"));
+        this.focusKey.setDescription(EncryptedString.of("Hold it: the mouse uses the phone where it is. Let go: back to the game. (Open key while it is out: big in the middle)"));
         this.openFocused.setDescription(EncryptedString.of("Take the phone out straight into focused mode (off: it starts at the side)"));
         this.focusSize.setDescription(EncryptedString.of("How much bigger the phone gets in focused mode"));
         this.photoKey.setDescription(EncryptedString.of("Takes a photo with the camera app open"));
@@ -100,6 +100,24 @@ public final class PhoneModule extends Module {
         PhoneSounds.tick();
         // left the world: the phone goes back in the pocket
         if (class_310.method_1551().field_1687 == null && PhoneScreen.current != null) PhoneScreen.forceAway();
+        releaseHeld();
+        PhoneScreen.tickClose();
+    }
+
+    /** The focus key was let go: the mouse goes back to the game (checked every tick). */
+    static void releaseHeld() {
+        PhoneScreen s = PhoneScreen.current;
+        PhoneModule m = instance;
+        if (s == null || m == null || !s.held || !s.focused) return;
+        int key = m.focusKey.getValue();
+        boolean down;
+        try {
+            long w = class_310.method_1551().method_22683().method_4490();
+            down = key >= 0 && (key < 8 ? org.lwjgl.glfw.GLFW.glfwGetMouseButton(w, key) == 1 : org.lwjgl.glfw.GLFW.glfwGetKey(w, key) == 1);
+        } catch (Throwable t) {
+            down = false;
+        }
+        if (!down) s.setFocused(false);
     }
 
     /** Keys while playing (no screen open). In focused mode the phone screen gets the keys itself. */
@@ -120,7 +138,7 @@ public final class PhoneModule extends Module {
             return;
         }
         if (s != null && isKey(this.focusKey, code)) {
-            s.setFocused(true);
+            s.setFocused(true, true); // only while it is held: the phone stays where it is, the mouse uses it
             e.cancel();
             return;
         }
@@ -164,6 +182,9 @@ public final class PhoneModule extends Module {
         if (s == null || s.focused || mc.field_1755 != null || mc.field_1724 == null) return;
         if (this.wheelTikTok.getValue() && s.app instanceof PhoneApps.TikTok && e.amount != 0) {
             PhoneTikTok.flick(e.amount < 0);
+            e.cancel();
+        } else if (s.app instanceof PhoneApps.Camera cam && e.amount != 0) {
+            cam.scroll(s, (float) e.amount); // the wheel zooms the camera in and out (0.5x - 10x)
             e.cancel();
         }
     }

@@ -29,7 +29,9 @@ public final class PhoneScreen extends class_437 {
     /** Selfie camera distance (arm's length) while the phone's front camera is on, else 0. */
     public static float selfieDistance() {
         PhoneScreen s = current;
-        return s != null && s.app instanceof PhoneApps.Camera c && c.selfie ? 1.15f : 0f;
+        if (!(s != null && s.app instanceof PhoneApps.Camera c && c.selfie)) return 0f;
+        // zoomed out (wide lens) the arm reaches further: more of you and around you is in the picture
+        return c.zoomShown < 1f ? 1.15f + (1f - c.zoomShown) * 1.0f : 1.15f;
     }
 
     /** Focused: big in the middle and taking the mouse. Unfocused: at the side while you play. */
@@ -53,9 +55,17 @@ public final class PhoneScreen extends class_437 {
         return s;
     }
 
+    /** Held mode: the phone keeps its place and size, the mouse uses it only while the focus key is held down. */
+    boolean held;
+
     void setFocused(boolean f) {
+        setFocused(f, false);
+    }
+
+    void setFocused(boolean f, boolean inPlace) {
         class_310 mc = class_310.method_1551();
         if (this.closingAt >= 0) return;
+        this.held = f && inPlace;
         this.mouseDown = false;
         this.homeSwipe = false;
         this.swipeUp = 0f;
@@ -125,7 +135,7 @@ public final class PhoneScreen extends class_437 {
         PhoneModule m = PhoneModule.instance;
         if (age < 5000L && s.closingAt < 0 && s.g != null && m != null) {
             float a = age < 4500L ? 1f : 1f - (age - 4500L) / 500f;
-            String label = PhoneHud.keyName(m.focusKey.getValue(), "Focus key") + " - use phone";
+            String label = "Hold " + PhoneHud.keyName(m.focusKey.getValue(), "Focus key") + " - use phone";
             PhoneGfx g = s.g;
             float sc = Math.max(1f, (float) mc.method_22683().method_4495());
             ctx.method_51448().pushMatrix();
@@ -264,7 +274,7 @@ public final class PhoneScreen extends class_437 {
         float fp = Math.min(p * PhoneModule.focusScale(), sh * 0.9f / BODY_H);
         fp = Math.max(p, Math.round(fp * 4f) / 4f);
         float fx = sw / 2f - BODY_W * fp / 2f, fy = (sh - BODY_H * fp) / 2f;
-        float target = this.focused ? 1f : 0f;
+        float target = this.focused && !this.held ? 1f : 0f;
         if (this.focusT < 0) this.focusT = target;
         this.focusT += (target - this.focusT) * Math.min(1f, this.dt * 12f);
         if (Math.abs(target - this.focusT) < 0.002f) this.focusT = target;
@@ -283,6 +293,16 @@ public final class PhoneScreen extends class_437 {
         }
         float t = Math.min(1f, (now - this.openedAt) / 1e6f / 260f);
         return 1f - (float) Math.pow(1f - t, 3);
+    }
+
+    /** Every tick: a phone being put away always ends up away, even when it is not drawn (HUD hidden). */
+    static void tickClose() {
+        PhoneScreen s = current;
+        if (s == null || s.closingAt < 0 || System.nanoTime() - s.closingAt < 600_000_000L) return;
+        s.putAway = true;
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1755 == s) mc.method_1507(null);
+        if (current == s) s.finish();
     }
 
     void close() {
@@ -434,8 +454,16 @@ public final class PhoneScreen extends class_437 {
                 g.alpha = Math.round(255 * Math.min(1f, e * 1.6f));
                 if (!(shown instanceof PhoneApps.Camera)) g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, bg());
                 if (e > 0.98f || !this.appClosing) {
+                    int hitsBefore = this.hits.size();
                     shown.render(this, g);
                     shown.sc.paint(this, g);
+                    // an app on its way out is only a picture: its buttons no longer react
+                    if (this.appClosing) {
+                        while (this.hits.size() > hitsBefore) {
+                            this.hits.remove(this.hits.size() - 1);
+                            this.hitActions.remove(this.hitActions.size() - 1);
+                        }
+                    }
                 }
                 g.alpha = savedA;
                 ctx.method_51448().popMatrix();
@@ -784,6 +812,7 @@ public final class PhoneScreen extends class_437 {
         if (this.focus != null && this.focus.key(this, code, key.comp_4797())) return true;
         // focus key (or the phone key): back to the side, keep playing
         PhoneModule m = PhoneModule.instance;
+        if (m != null && this.held && PhoneModule.isKey(m.focusKey, code)) return true; // still held (key repeat)
         if (this.focus == null && m != null && (PhoneModule.isKey(m.focusKey, code) || PhoneModule.isKey(m.openKey, code))) {
             setFocused(false);
             return true;
