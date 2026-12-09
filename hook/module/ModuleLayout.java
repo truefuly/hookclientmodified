@@ -39,7 +39,7 @@ public final class ModuleLayout {
         tab(Category.MISC, "Mining", "Auto Miner", "Auto Tool", "Anti Break", "Fast Use");
         tab(Category.MISC, "Survival", "Auto Eat", "Auto Respawn");
         tab(Category.MISC, "Privacy", "Name Protect", "Skin Protect", "Anti Screenshare", "Resource Blocker");
-        tab(Category.MISC, "Tools", "Quick Utilities");
+        tab(Category.MISC, "Tools", "Quick Utilities", "Phone");
 
         tab(Category.AUTOMATION, "Building", "Schematic Builder");
         tab(Category.AUTOMATION, "Farming", "Auto Breed");

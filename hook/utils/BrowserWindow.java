@@ -42,6 +42,11 @@ public final class BrowserWindow {
         return false;
     }
 
+    /** The installed Chromium browser (Edge, Chrome, Brave...), or null. */
+    public static String browserPath() {
+        return BrowserWindow.isWindows() ? BrowserWindow.findWindowsBrowser() : BrowserWindow.findLinuxBrowser();
+    }
+
     public static synchronized void close() {
         if (process == null) {
             return;

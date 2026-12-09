@@ -1,0 +1,75 @@
+package hook.phone;
+
+import net.minecraft.class_310;
+
+/** Test scenario for -Dhook.carttest.only=phone (drives the phone, prints state, the test script takes screenshots). */
+public final class PhoneTest {
+    private PhoneTest() {
+    }
+
+    private static PhoneScreen screen() {
+        return class_310.method_1551().field_1755 instanceof PhoneScreen s ? s : null;
+    }
+
+    private static String buddy() {
+        for (PhoneNet.Friend f : PhoneNet.friends) if (f.name().equals("PhoneBuddy")) return f.uuid();
+        return null;
+    }
+
+    private static void state(String tag) {
+        String b = buddy();
+        System.out.println("CARTTEST PHONE " + tag + " status=" + PhoneNet.status + " friends=" + PhoneNet.friends.size() + " incoming=" + PhoneNet.incoming.size()
+            + " chat=" + (b == null ? -1 : PhoneData.get().chat(b).size()) + " call=" + PhoneCall.state + " frame=" + (PhoneCall.remoteFrame != null) + " peerLevel=" + PhoneCall.peerLevel
+            + " held=" + PhoneNet.heldBy.size() + " app=" + (screen() == null || screen().app == null ? "-" : screen().app.getClass().getSimpleName()));
+        if (b != null) for (PhoneData.Msg m : PhoneData.get().chat(b)) System.out.println("CARTTEST PHONE   msg mine=" + m.mine + " kind=" + m.kind + " state=" + m.state + " text=" + m.text);
+    }
+
+    public static void tick(class_310 mc, int clock) {
+        PhoneScreen s = screen();
+        if (clock == 60) {
+            PhoneModule.ensureOn();
+            PhoneData.get().settings.installed.clear();
+            mc.method_1507(new PhoneScreen());
+        }
+        if (clock == 100) state("home");
+        if (clock == 200) {
+            state("before-accept");
+            for (PhoneNet.Request r : PhoneNet.incoming) PhoneNet.respond(r.uuid(), true);
+        }
+        if (clock == 260 && s != null) s.launch(PhoneApps.create("contacts"), 90, 100);
+        if (clock == 300) state("contacts");
+        if (clock == 320 && s != null && buddy() != null) {
+            PhoneApps.Messages m = new PhoneApps.Messages();
+            m.chat = buddy();
+            s.launch(m, 90, 100);
+        }
+        if (clock == 340 && buddy() != null) PhoneNet.sendText(buddy(), "Hello from the Hook Phone test!");
+        if (clock == 420) state("chat");
+        if (clock == 440 && s != null) s.launch(PhoneApps.create("settings"), 90, 100);
+        if (clock == 500 && s != null) s.launch(PhoneApps.create("appstore"), 90, 100);
+        if (clock == 520) PhoneData.get().settings.installed.addAll(java.util.List.of("beeline", "tiktok", "calc", "notes", "world"));
+        if (clock == 560 && s != null) s.launch(PhoneApps.create("beeline"), 90, 100);
+        if (clock >= 562 && clock < 640 && clock % 9 == 0 && s != null && s.app != null) s.app.key(s, 32);
+        if (clock == 660 && s != null) s.launch(PhoneApps.create("camera"), 90, 100);
+        if (clock == 700 && s != null && s.app instanceof PhoneApps.Camera c) c.shoot(s);
+        if (clock == 740 && s != null) s.launch(PhoneApps.create("gallery"), 90, 100);
+        if (clock == 780 && s != null) s.launch(PhoneApps.create("world"), 90, 100);
+        if (clock == 820 && s != null) {
+            s.closeApp();
+            state("home2");
+        }
+        if (clock == 860 && buddy() != null) PhoneApps.startCall(s, buddy(), true);
+        if (clock == 980) state("call");
+        if (clock == 1000) PhoneCall.hangUp();
+        if (clock == 1040 && s != null) {
+            s.launch(PhoneApps.create("calc"), 90, 100);
+            mc.field_1690.method_31043(net.minecraft.class_5498.field_26666);
+        }
+        if (clock == 1100) {
+            mc.field_1690.method_31043(net.minecraft.class_5498.field_26664);
+            if (s != null) s.close();
+        }
+        if (clock == 1130 && buddy() != null) PhoneNet.sendText(buddy(), "Banner test");
+        if (clock == 1230) state("end");
+    }
+}

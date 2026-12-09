@@ -105,7 +105,13 @@ public final class ConfigShare {
         return json;
     }
 
-    private static synchronized HttpClient client() throws Exception {
+    /** The HookVisuals server address. */
+    public static String base() {
+        return BASE;
+    }
+
+    /** HTTP client that trusts only the HookVisuals CA (also used for the phone's live socket). */
+    public static synchronized HttpClient client() throws Exception {
         if (http == null) {
             KeyStore trust = KeyStore.getInstance(KeyStore.getDefaultType());
             trust.load(null, null);

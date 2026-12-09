@@ -67,6 +67,7 @@ final class CartTest {
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("lightspot".equals(ONLY)) { lightSpot(mc, p); return; }
+        if ("phone".equals(ONLY)) { phone(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("badge".equals(ONLY)) { badge(mc, p); return; }
@@ -837,6 +838,20 @@ final class CartTest {
             }
         }
         if (clock == 405) { System.out.println("CARTTEST DONE lightesp"); mc.method_1592(); phase = 99; }
+    }
+
+    /** -Dhook.carttest.only=phone: the Hook Phone against a local test relay with a bot friend (see phone/PhoneTest). */
+    private static void phone(class_310 mc, net.minecraft.class_746 p) {
+        if (clock == 20) {
+            cmd("gamemode creative");
+            cmd("time set 6000");
+            cmd("weather clear");
+        }
+        hook.phone.PhoneTest.tick(mc, clock);
+        int[] at = {100, 300, 420, 470, 530, 600, 690, 760, 800, 840, 900, 975, 1070, 1160};
+        String[] names = {"ph_home", "ph_contacts", "ph_chat", "ph_settings", "ph_store", "ph_game", "ph_camera", "ph_gallery", "ph_world", "ph_home2", "ph_ringing", "ph_call", "ph_third", "ph_banner"};
+        for (int i = 0; i < at.length; i++) if (clock == at[i]) shot(mc, names[i]);
+        if (clock == 1240) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
     }
 
     /** -Dhook.carttest.only=lightspot: Light ESP spawn spots + numbers in a dark room with one torch, and Spawner Finder. */

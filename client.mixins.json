@@ -60,6 +60,8 @@
     "CharacterLightingMixin",
     "CharacterLivingRendererMixin",
     "CharacterPlayerModelMixin",
+    "PhonePlayerModelMixin",
+    "PhonePlayerRendererMixin",
     "ExtTickMixin",
     "ExtWorldMixin",
     "ExtConnectionMixin",

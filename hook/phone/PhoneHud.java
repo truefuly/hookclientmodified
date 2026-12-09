@@ -1,0 +1,86 @@
+package hook.phone;
+
+import net.minecraft.class_310;
+import net.minecraft.class_332;
+
+/** What the phone shows while it is in your pocket: message banners, incoming calls, the running call. */
+final class PhoneHud {
+    private static PhoneNet.Banner banner;
+    private static long bannerAt;
+
+    private PhoneHud() {
+    }
+
+    static void render(class_332 ctx) {
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1690.field_1842) return;
+        float s = Math.max(1f, (float) mc.method_22683().method_4495());
+        int sw = mc.method_22683().method_4489();
+        float p = Math.max(1.5f, Math.round(s * 0.9f * 2f) / 2f);
+        PhoneData d = PhoneData.get();
+        ctx.method_51448().pushMatrix();
+        ctx.method_51448().scale(1f / s, 1f / s);
+        try {
+            float w = 190;
+            float ox = sw / 2f - w * p / 2f;
+            PhoneGfx g = new PhoneGfx(ctx, ox, 6 * p, p);
+            g.ts = new float[]{0.85f, 1f, 1.2f}[Math.max(0, Math.min(2, d.settings.textSize))];
+            boolean dark = d.settings.dark;
+            int bg = dark ? 0xF01C1D24 : 0xF5FFFFFF, fg = dark ? 0xFFF4F4F6 : 0xFF141418, sub = dark ? 0xFF9C9DA6 : 0xFF6E6E76;
+            PhoneCall.State st = PhoneCall.state;
+            String key = keyName();
+            if (st == PhoneCall.State.INCOMING) {
+                float pulse = (float) (Math.sin(System.currentTimeMillis() / 200.0) * 0.5 + 0.5);
+                g.round(0, 0, w, 44, 12, bg);
+                g.round(0, 0, w, 44, 12, PhoneGfx.alpha(0xFF34C759, 0.10f + pulse * 0.12f));
+                String name = d.name(PhoneCall.peer);
+                g.head(PhoneCall.peer, name, 8, 8, 28);
+                g.text(g.fit(name, w - 50, 0.85f), 44, 8, fg, 0.85f);
+                g.text((PhoneCall.video ? "FaceTime - " : "Calling - ") + "press " + key + " to answer", 44, 24, sub, 0.62f);
+                return;
+            }
+            if (PhoneCall.busy() || st == PhoneCall.State.ENDED) {
+                String name = PhoneCall.peer == null ? "" : d.name(PhoneCall.peer);
+                String t = st == PhoneCall.State.LIVE ? String.format("%02d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60)
+                    : st == PhoneCall.State.OUTGOING ? "calling..." : PhoneCall.endReason;
+                g.ox = 8 * p;
+                float pw = 30 + g.tw(name + "  " + t, 0.7f) + (PhoneCall.muted ? 14 : 0);
+                g.round(0, 0, pw, 18, 9, st == PhoneCall.State.ENDED ? 0xEE3A3B43 : 0xEE1F8F3F);
+                g.head(PhoneCall.peer, name, 4, 3, 12);
+                g.text(name + "  " + t, 20, 5, 0xFFFFFFFF, 0.7f);
+                if (PhoneCall.muted) PhoneUi.glyph(g, "micoff", pw - 13, 5, 8, 0xFFFFFFFF);
+                if (st == PhoneCall.State.LIVE && !PhoneCall.muted && PhoneCall.myLevel > 0.04f) {
+                    g.rect(4, 15.5f, 12 * Math.min(1f, PhoneCall.myLevel * 3), 1.2f, 0xFFFFFFFF);
+                }
+                g.ox = ox;
+            }
+            // message / request banners
+            if (banner == null || System.currentTimeMillis() - bannerAt > 4500L) {
+                banner = PhoneNet.banners.poll();
+                bannerAt = System.currentTimeMillis();
+                if (banner != null && (!d.settings.banners || d.settings.dnd)) banner = null;
+            }
+            if (banner == null) return;
+            float age = (System.currentTimeMillis() - bannerAt) / 1000f;
+            float in = PhoneScreen.ease(Math.min(1f, age / 0.3f)), out = age > 4.1f ? PhoneScreen.ease(Math.min(1f, (age - 4.1f) / 0.35f)) : 0f;
+            float y = -48 + 48 * in - 48 * out;
+            g.round(0, y, w, 40, 11, bg);
+            g.head(banner.uuid(), banner.title(), 8, y + 7, 26);
+            g.text(g.fit(banner.title(), w - 80, 0.8f), 42, y + 7, fg, 0.8f);
+            g.textR("Phone", w - 8, y + 7.5f, sub, 0.55f);
+            g.text(g.fit(banner.text(), w - 50, 0.66f), 42, y + 22, sub, 0.66f);
+        } finally {
+            ctx.method_51448().popMatrix();
+        }
+    }
+
+    static String keyName() {
+        try {
+            int k = PhoneModule.instance.openKey.getValue();
+            String n = org.lwjgl.glfw.GLFW.glfwGetKeyName(k, 0);
+            return n == null ? "the phone key" : n.toUpperCase();
+        } catch (Throwable t) {
+            return "the phone key";
+        }
+    }
+}
