@@ -826,13 +826,16 @@ final class PhoneWhatsApp {
         applyTheme();
         JsonObject p = new JsonObject();
         p.addProperty("expression", WA_FEEL + ";" + APP_FEEL + ";(()=>{const n=(window.__hkNotes||[]).splice(0,20);"
-            + "return JSON.stringify({n:n,chat:!!document.querySelector('#main'),linked:!!document.querySelector('#side,#pane-side')})})()");
+            + "const bk=!!window.__hkBackReq;window.__hkBackReq=0;"
+            + "return JSON.stringify({n:n,back:bk,chat:!!document.querySelector('#main'),linked:!!document.querySelector('#side,#pane-side')})})()");
         p.addProperty("returnByValue", true);
         send("Runtime.evaluate", p).thenAccept(r -> {
             try {
                 JsonObject o = JsonParser.parseString(r.getAsJsonObject("result").get("value").getAsString()).getAsJsonObject();
                 chatOpen = o.get("chat").getAsBoolean();
                 linked = o.get("linked").getAsBoolean();
+                // the back arrow in the chat header: a real Esc closes the chat, like the phone's back button
+                if (o.has("back") && o.get("back").getAsBoolean()) key(256);
                 // new WhatsApp messages: the same pop-up as Hook Phone messages
                 for (JsonElement e : o.getAsJsonArray("n")) {
                     JsonObject m = e.getAsJsonObject();
@@ -870,7 +873,64 @@ final class PhoneWhatsApp {
      * WhatsApp on a phone-sized screen: one column at a time (the chat list, or the open chat filling the screen),
      * and its message notifications are caught so they can pop up in game.
      */
-    static final String WA_FEEL = "(()=>{if(!window.__hkWa){window.__hkWa=1;window.__hkNotes=[];const N=function(t,o){try{window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')})}catch(e){}this.close=()=>{};this.addEventListener=()=>{};};N.permission='granted';N.requestPermission=(cb)=>{if(cb)cb('granted');return Promise.resolve('granted')};try{Object.defineProperty(window,'Notification',{value:N,configurable:true,writable:true})}catch(e){window.Notification=N}try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')});return Promise.resolve()}}catch(e){}}const root=document.head||document.documentElement;if(root&&!document.getElementById('hk-wa')){const st=document.createElement('style');st.id='hk-wa';st.textContent='html,body{overflow-x:hidden!important;min-width:0!important;max-width:100vw!important}'+'html.hk-chat [data-hk-side]{display:none!important}html.hk-list [data-hk-main]{display:none!important}[data-hk-rail]{display:none!important}'+'[data-hk-col]{flex:1 1 100%!important;max-width:100vw!important;width:100vw!important;min-width:0!important}'+'[data-hk-fit]{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}';root.appendChild(st)}const W=innerWidth;if(document.body){const q=[document.body];let n=0;while(q.length&&n<1500){const e=q.shift();n++;const lim=Math.min(W,e.clientWidth||W)+1;for(const c of e.children){const r=c.getBoundingClientRect();if(r.width>lim){if(!c.hasAttribute('data-hk-fit'))c.setAttribute('data-hk-fit','');q.push(c)}else if(r.width>=W*0.6||c.scrollWidth>c.clientWidth+1&&c.clientWidth>40)q.push(c)}}}const side=document.querySelector('#side');const main=document.querySelector('#main');if(side){let c=side;while(c.parentElement&&c.parentElement!==document.body){const pr=c.parentElement;const kids=[...pr.children].filter(k=>k.getBoundingClientRect().width>0||k.hasAttribute('data-hk-col')||k.hasAttribute('data-hk-rail'));if(kids.length>1)break;c=pr}const box=c.parentElement;if(box){c.setAttribute('data-hk-side','');c.setAttribute('data-hk-col','');for(const o of box.children){if(o===c)continue;if(o.hasAttribute('data-hk-col')||o.hasAttribute('data-hk-rail'))continue;const r=o.getBoundingClientRect();if(r.width<=0)continue;if(r.width<90&&r.left<c.getBoundingClientRect().left)o.setAttribute('data-hk-rail','');else{o.setAttribute('data-hk-main','');o.setAttribute('data-hk-col','')}}}}document.documentElement.classList.toggle('hk-chat',!!main);document.documentElement.classList.toggle('hk-list',!!side&&!main);return document.documentElement.scrollWidth})()";
+    static final String WA_FEEL = "(()=>{if(!window.__hkWa){window.__hkWa=1;window.__hkNotes=[];\n"
+        + "const N=function(t,o){try{window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')})}catch(e){}this.close=()=>{};this.addEventListener=()=>{};};\n"
+        + "N.permission='granted';N.requestPermission=(cb)=>{if(cb)cb('granted');return Promise.resolve('granted')};\n"
+        + "try{Object.defineProperty(window,'Notification',{value:N,configurable:true,writable:true})}catch(e){window.Notification=N}\n"
+        + "try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')});return Promise.resolve()}}catch(e){}\n"
+        + "window.__hkFit=function(){\n"
+        + "const root=document.head||document.documentElement;if(!root)return 0;\n"
+        + "if(!document.getElementById('hk-wa')){const st=document.createElement('style');st.id='hk-wa';st.textContent=\n"
+        + "'html,body{overflow-x:hidden!important;min-width:0!important;max-width:100vw!important}'+\n"
+        + "'#app,#app>div,#app>div>div{min-width:0!important;max-width:100vw!important}'+\n"
+        + "'[data-hk-off],[data-hk-rail]{display:none!important}'+\n"
+        + "'[data-hk-col]{flex:1 1 100%!important;max-width:100vw!important;width:100vw!important;min-width:0!important;left:0!important;right:auto!important;box-sizing:border-box!important}'+\n"
+        + "'html.hk-tabs.hk-list [data-hk-col]{padding-bottom:54px!important}'+\n"
+        + "'[data-hk-fit]{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}'+\n"
+        + "'#pane-side,[data-hk-col]{overflow-x:hidden!important}'+\n"
+        + "'#hk-wtabs{display:none;position:fixed;left:0;right:0;bottom:0;height:54px;z-index:9990;align-items:center;justify-content:space-around;border-top:1px solid rgba(128,128,128,.25);box-sizing:border-box}'+\n"
+        + "'html.hk-tabs.hk-list #hk-wtabs{display:flex}'+\n"
+        + "'#hk-wtabs>div{flex:1 1 0;height:100%;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.62}'+\n"
+        + "'#hk-wtabs>div.on{opacity:1}#hk-wtabs svg,#hk-wtabs img{max-width:28px;max-height:28px}#hk-wtabs img{border-radius:50%}'+\n"
+        + "'#hk-back{flex:none;width:34px;height:40px;display:flex;align-items:center;justify-content:center;cursor:pointer;font:600 26px/1 sans-serif;margin-left:-6px}';\n"
+        + "root.appendChild(st)}\n"
+        + "const W=innerWidth,de=document.documentElement,body=document.body;if(!body)return de.scrollWidth;\n"
+        + "let box=window.__hkBox;\n"
+        + "const side=document.querySelector('#side'),main=document.querySelector('#main');\n"
+        + "if((!box||!box.isConnected)&&side){let c=side;while(c.parentElement&&c.parentElement!==body){const pr=c.parentElement;\n"
+        + "const kids=[...pr.children].filter(k=>k.childElementCount>0&&k.getBoundingClientRect().width>0);if(kids.length>1)break;c=pr}\n"
+        + "box=c.parentElement;if(box&&box!==body){window.__hkBox=box;window.__hkLeft=c;let a=box;while(a&&a!==body&&a.parentElement){const p=a.parentElement,ax=a.getBoundingClientRect().left;for(const o of p.children){if(o===a||o.hasAttribute('data-hk-rail'))continue;const r=o.getBoundingClientRect();if(r.width>0&&r.width<90&&r.height>innerHeight*0.5&&r.left<ax)o.setAttribute('data-hk-rail','')}a=p}}else box=null}\n"
+        + "if(box&&box.isConnected){const left=window.__hkLeft&&window.__hkLeft.parentElement===box?window.__hkLeft:null;\n"
+        + "const lx=left?left.getBoundingClientRect().left:0;const cols=[];\n"
+        + "for(const o of box.children){if(o.id==='hk-wtabs')continue;\n"
+        + "if(!o.hasAttribute('data-hk-col')&&!o.hasAttribute('data-hk-rail')){const r=o.getBoundingClientRect();\n"
+        + "if(o!==left&&r.width>0&&r.width<90&&r.height>innerHeight*0.5&&r.left<=lx+1&&!(side&&o.contains(side))){o.setAttribute('data-hk-rail','');continue}o.setAttribute('data-hk-col','')}\n"
+        + "if(o.hasAttribute('data-hk-col'))cols.push(o)}\n"
+        + "const live=o=>!!o.querySelector('header,button,input,img,[role=button],[contenteditable],span[data-icon],svg');\n"
+        + "let act=left||cols[0];\n"
+        + "if(main){const mc=cols.find(o=>o.contains(main));if(mc){act=mc;for(let i=cols.indexOf(mc)+1;i<cols.length;i++)if(live(cols[i]))act=cols[i]}}\n"
+        + "for(const o of cols){if(o===act)o.removeAttribute('data-hk-off');else if(!o.hasAttribute('data-hk-off'))o.setAttribute('data-hk-off','')}\n"
+        + "const rail=document.querySelector('[data-hk-rail]');\n"
+        + "if(rail){let bar=document.getElementById('hk-wtabs');const btns=[...rail.querySelectorAll('button,[role=button],a')].filter(b=>b.querySelector('svg,img')&&!b.parentElement.closest('button,[role=button],a'));\n"
+        + "const sig=btns.length+':'+btns.map(b=>b.getAttribute('aria-label')||'').join('|');\n"
+        + "if(!bar||bar.__sig!==sig){if(bar)bar.remove();bar=document.createElement('div');bar.id='hk-wtabs';bar.__sig=sig;\n"
+        + "const cs=getComputedStyle(rail);let bg=cs.backgroundColor;if(!bg||bg==='rgba(0, 0, 0, 0)'||bg==='transparent')bg=getComputedStyle(body).backgroundColor||'#fff';bar.style.background=bg;bar.style.color=cs.color;\n"
+        + "for(const b of btns.slice(0,7)){const t=document.createElement('div');const ic=b.querySelector('svg,img');if(ic)t.appendChild(ic.cloneNode(true));t.title=b.getAttribute('aria-label')||'';\n"
+        + "t.__b=b;t.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();try{t.__b.click()}catch(x){}});bar.appendChild(t)}\n"
+        + "body.appendChild(bar)}\n"
+        + "for(const t of bar.children){const b=t.__b;const cur=b&&b.getAttribute('aria-current');const on=b&&(b.getAttribute('aria-pressed')==='true'||b.getAttribute('aria-selected')==='true'||cur&&cur!=='false'||b.getAttribute('data-state')==='active');t.classList.toggle('on',!!on)}\n"
+        + "de.classList.add('hk-tabs')}else de.classList.remove('hk-tabs')}\n"
+        + "if(main){const h=main.querySelector('header');if(h&&!h.querySelector('#hk-back')){const b=document.createElement('div');b.id='hk-back';b.textContent='‹';\n"
+        + "b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();window.__hkBackReq=1},true);h.insertBefore(b,h.firstChild)}}\n"
+        + "const q=[body];let n=0;while(q.length&&n<4000){const e=q.shift();n++;const lim=Math.min(W,e.clientWidth||W)+1;for(const c of e.children){if(c.hasAttribute('data-hk-off')||c.id==='hk-wtabs')continue;const r=c.getBoundingClientRect();if(r.width<=0&&r.height<=0&&!c.childElementCount)continue;\n"
+        + "if(r.width>lim||r.right>W+1&&r.width>W*0.5){if(!c.hasAttribute('data-hk-fit'))c.setAttribute('data-hk-fit','');q.push(c)}else if(r.width>=W*0.6||c.scrollWidth>c.clientWidth+1&&c.clientWidth>40)q.push(c)}}\n"
+        + "for(const s of [de,body,document.getElementById('app'),box])if(s&&s.scrollLeft)s.scrollLeft=0;\n"
+        + "de.classList.toggle('hk-chat',!!main);de.classList.toggle('hk-list',!main);\n"
+        + "return de.scrollWidth};\n"
+        + "const run=()=>{window.__hkL=performance.now();try{window.__hkFit()}catch(e){}};const go=()=>{if(performance.now()-(window.__hkL||0)>90)run();else if(!window.__hkT)window.__hkT=setTimeout(()=>{window.__hkT=0;run()},90)};\n"
+        + "let mo=null;const watch=()=>{go();if(mo||!document.documentElement)return;try{mo=new MutationObserver(go);mo.observe(document.documentElement,{childList:true,subtree:true})}catch(e){}};\n"
+        + "watch();document.addEventListener('readystatechange',watch);addEventListener('DOMContentLoaded',watch);addEventListener('load',watch);addEventListener('resize',go)}\n"
+        + "try{return window.__hkFit()}catch(e){return -1}})()";
 
     /** Nothing is blocked for WhatsApp. */
     private static final String[] BLOCKED = {};
