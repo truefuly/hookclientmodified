@@ -91,14 +91,15 @@ public final class PhoneModule extends Module {
 
     @Override
     public void onDisable() {
-        PhoneScreen s = PhoneScreen.current;
-        if (s != null) s.close();
+        PhoneScreen.forceAway();
     }
 
     @EventListener
     public void onTick(TickEvent event) {
         PhoneNet.start();
         PhoneSounds.tick();
+        // left the world: the phone goes back in the pocket
+        if (class_310.method_1551().field_1687 == null && PhoneScreen.current != null) PhoneScreen.forceAway();
     }
 
     /** Keys while playing (no screen open). In focused mode the phone screen gets the keys itself. */

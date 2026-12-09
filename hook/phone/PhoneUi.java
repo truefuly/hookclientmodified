@@ -95,7 +95,10 @@ final class PhoneUi {
         boolean hov = s.hit(x, y, w, h, action);
         int c = hov ? PhoneGfx.mix(color, s.mouseDown ? 0xFF000000 : 0xFFFFFFFF, 0.15f) : color;
         g.round(x, y, w, h, Math.min(h / 2, 8), c);
-        g.textC(label, x + w / 2, y + (h - g.th(0.8f)) / 2 + 0.5f, textColor, 0.8f);
+        // the label shrinks to fit narrow buttons (large text size, long words)
+        float sz = 0.8f;
+        while (sz > 0.45f && g.tw(label, sz) > w - 8) sz -= 0.05f;
+        g.textC(g.fit(label, w - 6, sz), x + w / 2, y + (h - g.th(sz)) / 2 + 0.5f, textColor, sz);
         return hov;
     }
 

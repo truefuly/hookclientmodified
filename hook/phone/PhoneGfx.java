@@ -219,16 +219,27 @@ final class PhoneGfx {
     }
 
     /** A photo file as a texture (downscaled, cached, loaded in the background). */
+    private static final java.util.Map<String, Long> PHOTO_FAILED = new java.util.concurrent.ConcurrentHashMap<>();
+
     static Tex photo(Path file, int max) {
         String key = file.toAbsolutePath() + "@" + max;
         synchronized (DYNAMIC) {
+            // a photo that could not be read yet (still being saved) is tried again a moment later
+            Long failed = PHOTO_FAILED.get(key);
+            if (failed != null && System.currentTimeMillis() - failed > 600L) {
+                PHOTO_FAILED.remove(key);
+                DYNAMIC.remove(key);
+            }
             if (DYNAMIC.containsKey(key)) return DYNAMIC.get(key);
             DYNAMIC.put(key, null);
         }
         PhoneNet.action(() -> {
             try {
-                BufferedImage src = ImageIO.read(file.toFile());
-                if (src == null) return;
+                BufferedImage src = java.nio.file.Files.exists(file) ? ImageIO.read(file.toFile()) : null;
+                if (src == null) {
+                    PHOTO_FAILED.put(key, System.currentTimeMillis());
+                    return;
+                }
                 BufferedImage img = PhoneMedia.scaled(src, max);
                 class_310.method_1551().execute(() -> {
                     Tex t = upload("phone_dyn/" + (dynId++), img);
@@ -242,6 +253,7 @@ final class PhoneGfx {
                     }
                 });
             } catch (Throwable ignored) {
+                PHOTO_FAILED.put(key, System.currentTimeMillis());
             }
         });
         return null;

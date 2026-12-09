@@ -61,8 +61,32 @@ public final class PhoneScreen extends class_437 {
         } else {
             this.focused = false;
             this.focus = null;
+            this.sideHintAt = System.currentTimeMillis();
+            if (this.app instanceof PhoneApps.Camera c) c.cancelShot(this);
             if (mc.field_1755 == this) mc.method_1507(null);
         }
+    }
+
+    private long sideHintAt = System.currentTimeMillis();
+
+    /** Puts the phone away at once (world left, module turned off): no animation. */
+    static void forceAway() {
+        PhoneScreen s = current;
+        if (s == null) return;
+        s.putAway = true;
+        if (s.app instanceof PhoneApps.Camera c) c.cancelShot(s);
+        if (class_310.method_1551().field_1755 == s) class_310.method_1551().method_1507(null);
+        s.finish();
+    }
+
+    /** Self-test: runs the action of a random button on screen right now (like a click on it). */
+    void tapRandomForTest(java.util.Random r) {
+        if (this.hitActions.isEmpty() || this.closingAt >= 0) return;
+        int i = r.nextInt(this.hitActions.size());
+        float[] b = this.hits.get(i);
+        // the power button would end the test run early: leave it out
+        if (b[0] >= this.sx0 + PhoneGfx.W * this.g.p) return;
+        this.hitActions.get(i).run();
     }
 
     boolean onHome() {
@@ -90,6 +114,24 @@ public final class PhoneScreen extends class_437 {
             ctx.method_51448().popMatrix();
         }
         s.method_25394(ctx, -100000, -100000, 0f);
+        // for a few seconds after it lands at the side: which key gives the phone the mouse
+        long age = System.currentTimeMillis() - s.sideHintAt;
+        PhoneModule m = PhoneModule.instance;
+        if (age < 5000L && s.closingAt < 0 && s.g != null && m != null) {
+            float a = age < 4500L ? 1f : 1f - (age - 4500L) / 500f;
+            String label = PhoneHud.keyName(m.focusKey.getValue(), "Focus key") + " - use phone";
+            PhoneGfx g = s.g;
+            float sc = Math.max(1f, (float) mc.method_22683().method_4495());
+            ctx.method_51448().pushMatrix();
+            ctx.method_51448().scale(1f / sc, 1f / sc);
+            int sa = g.alpha;
+            g.alpha = Math.round(255 * a);
+            float w = g.tw(label, 0.6f) + 12;
+            g.round(PhoneGfx.W / 2 - w / 2, -BEZ_TOP - 18, w, 12, 6, 0xE0141519);
+            g.textC(label, PhoneGfx.W / 2, -BEZ_TOP - 12 - g.th(0.6f) / 2, 0xFFFFFFFF, 0.6f);
+            g.alpha = sa;
+            ctx.method_51448().popMatrix();
+        }
     }
 
     private void shown() {
@@ -587,7 +629,6 @@ public final class PhoneScreen extends class_437 {
         g.clip(x, y, w, h);
         g.round(x, y + h * (1f - v), w, h * v + 6, 5.5f, 0xFFFFFFFF);
         g.unclip();
-        g.clip(0, 0, PhoneGfx.W, PhoneGfx.H);
         PhoneUi.glyph(g, v <= 0f ? "micoff" : "bell", x + 1.5f, y + h + 4, 8, 0xFFFFFFFF);
         g.alpha = sa;
     }

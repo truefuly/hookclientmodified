@@ -93,6 +93,10 @@ final class PhoneTikTok {
      */
     static void openLogin() {
         if (loggingIn()) return;
+        if (System.getProperty("hook.carttest") != null) { // the self-test never opens windows on the desktop
+            System.out.println("CARTTEST PHONE (would open the TikTok sign-in window)");
+            return;
+        }
         Thread t = new Thread(() -> {
             try {
                 stop();

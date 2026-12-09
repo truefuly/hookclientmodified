@@ -24,6 +24,30 @@ public final class PhoneTest {
         if (b != null) for (PhoneData.Msg m : PhoneData.get().chat(b)) System.out.println("CARTTEST PHONE   msg mine=" + m.mine + " kind=" + m.kind + " state=" + m.state + " text=" + m.text);
     }
 
+    private static java.util.Random fuzz;
+    private static int fuzzErrors;
+    private static final String[] APPS = {"messages", "contacts", "settings", "appstore", "beeline", "calc", "notes", "world", "camera", "gallery", "facetime", "tiktok"};
+
+    private static void fuzzStep(PhoneScreen s, java.util.Random r, int clock) {
+        PhoneApps.App a = s.app;
+        float x = r.nextFloat() * PhoneGfx.W, y = r.nextFloat() * PhoneGfx.H;
+        switch (r.nextInt(16)) {
+            case 0 -> { if (r.nextInt(4) == 0) s.setFocused(!s.focused); }
+            case 1 -> { if (r.nextInt(3) == 0) s.launch(PhoneApps.create(APPS[r.nextInt(APPS.length)]), x, y); }
+            case 2 -> { if (r.nextInt(3) == 0) s.closeApp(); }
+            case 3 -> { if (a != null) a.press(s, x, y); }
+            case 4 -> { if (a != null) a.drag(s, r.nextFloat() * 40 - 20, r.nextFloat() * 40 - 20); }
+            case 5 -> { if (a != null) a.release(s); }
+            case 6 -> { if (a != null) a.scroll(s, r.nextBoolean() ? 1f : -1f); }
+            case 7 -> { if (a != null) a.key(s, new int[]{32, 257, 259, 262, 263, 264, 265, 82, 65}[r.nextInt(9)]); }
+            case 8 -> { if (a != null) a.chr(s, "ab1+=-*/ .9".charAt(r.nextInt(11))); }
+            case 9 -> s.volume(r.nextBoolean() ? 0.1f : -0.1f);
+            case 10 -> { if (a instanceof PhoneApps.Camera c && r.nextInt(3) == 0) c.shoot(s); }
+            case 11 -> { if (a != null && r.nextInt(3) == 0) s.homeButton(); }
+            default -> s.tapRandomForTest(r);
+        }
+    }
+
     public static void tick(class_310 mc, int clock) {
         PhoneScreen s = screen();
         if (clock == 60) {
@@ -99,5 +123,38 @@ public final class PhoneTest {
         if (clock == 1666 && s != null && s.app instanceof PhoneApps.Camera c) c.shoot(s);
         if (clock == 1690) System.out.println("CARTTEST PHONE photos after=" + PhoneMedia.photos().size());
         if (clock == 1692 && s != null) s.setFocused(true);
+        // ---- hard test: hundreds of random actions (taps, keys, apps, modes), any error is printed
+        if (clock == 1720) {
+            fuzz = new java.util.Random(System.nanoTime());
+            PhoneData.get().settings.installed.addAll(java.util.List.of("beeline", "calc", "notes", "world"));
+        }
+        if (clock >= 1720 && clock < 2320 && fuzz != null) {
+            try {
+                if (s == null) s = PhoneScreen.takeOut(fuzz.nextBoolean());
+                fuzzStep(s, fuzz, clock);
+                if (clock % 40 == 0 || clock == 1899 || clock == 2099) System.out.println("CARTTEST PHONE FUZZ " + clock + " focused=" + s.focused + " screen=" + (mc.field_1755 == null ? "-" : mc.field_1755.getClass().getSimpleName()) + " hud=" + mc.field_1690.field_1842 + " app=" + (s.app == null ? "-" : s.app.getClass().getSimpleName()) + " cur=" + (PhoneScreen.current == s));
+            } catch (Throwable t) {
+                fuzzErrors++;
+                System.out.println("CARTTEST PHONE FUZZ ERROR at " + clock + ": " + t);
+                t.printStackTrace(System.out);
+            }
+        }
+        if (clock == 2330) {
+            // a focused photo, then straight to the side: the HUD must come back
+            if (s == null) s = PhoneScreen.takeOut(true);
+            s.setFocused(true);
+            s.launch(PhoneApps.create("camera"), 90, 100);
+        }
+        if (clock == 2345 && s != null && s.app instanceof PhoneApps.Camera c) {
+            c.shoot(s);
+            s.setFocused(false);
+        }
+        if (clock == 2350) System.out.println("CARTTEST PHONE hud hidden after cancelled photo=" + mc.field_1690.field_1842);
+        if (clock == 2355 && s != null) {
+            s.closeApp();
+            s.setFocused(true);
+        }
+        if (clock == 2370 && s != null) s.close();
+        if (clock == 2400) System.out.println("CARTTEST PHONE FUZZ done errors=" + fuzzErrors + " phoneOut=" + (PhoneScreen.current != null) + " screen=" + mc.field_1755 + " hud=" + mc.field_1690.field_1842 + " perspective=" + mc.field_1690.method_31044());
     }
 }

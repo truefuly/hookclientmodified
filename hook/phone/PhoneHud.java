@@ -105,7 +105,20 @@ final class PhoneHud {
     static String keyName(int k, String fallback) {
         try {
             String n = org.lwjgl.glfw.GLFW.glfwGetKeyName(k, 0);
-            return n == null || n.isBlank() ? fallback : n.toUpperCase();
+            if (n != null && !n.isBlank()) return n.toUpperCase();
+            return switch (k) {
+                case 32 -> "Space";
+                case 257 -> "Enter";
+                case 258 -> "Tab";
+                case 280 -> "Caps Lock";
+                case 340 -> "Left Shift";
+                case 341 -> "Left Ctrl";
+                case 342 -> "Left Alt";
+                case 344 -> "Right Shift";
+                case 345 -> "Right Ctrl";
+                case 346 -> "Right Alt";
+                default -> k >= 290 && k <= 314 ? "F" + (k - 289) : fallback;
+            };
         } catch (Throwable t) {
             return fallback;
         }

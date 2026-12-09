@@ -912,6 +912,11 @@ final class PhoneApps {
 
         @Override
         void closed() {
+            if (this.hiding) {
+                this.hiding = false;
+                class_310.method_1551().field_1690.field_1842 = this.hudBefore;
+            }
+            this.worldShot = false;
             if (this.before != null) class_310.method_1551().field_1690.method_31043(this.before);
             this.zoom = this.zoomShown = 1f;
         }
@@ -951,12 +956,24 @@ final class PhoneApps {
             PhoneSounds.shutter();
         }
 
+        private boolean hiding;
+
+        /** A focused photo hides the HUD for a frame; undo that if the photo never gets taken. */
+        void cancelShot(PhoneScreen s) {
+            if (!this.hiding) return;
+            this.hiding = false;
+            s.hideFrames = 0;
+            class_310.method_1551().field_1690.field_1842 = this.hudBefore;
+        }
+
         void shoot(PhoneScreen s) {
             class_310 mc = class_310.method_1551();
             if (!s.focused) {
                 this.worldShot = true;
                 return;
             }
+            if (this.hiding) return;
+            this.hiding = true;
             this.hudBefore = mc.field_1690.field_1842;
             mc.field_1690.field_1842 = true;
             s.hideFrames = 2;
@@ -966,6 +983,7 @@ final class PhoneApps {
         void captureNow(PhoneScreen s) {
             if (s.hideFrames > 0) return;
             class_310 mc = class_310.method_1551();
+            this.hiding = false;
             // only what the viewfinder shows, not the whole game screen
             save(s.g.X(0), s.g.Y(VF_TOP), s.g.X(PhoneGfx.W), s.g.Y(PhoneGfx.H - VF_BOTTOM));
             mc.field_1690.field_1842 = this.hudBefore;
@@ -1151,6 +1169,10 @@ final class PhoneApps {
         }
 
         private void actions(PhoneScreen s, PhoneGfx g, List<Path> photos) {
+            if (this.open != null && !Files.exists(this.open)) { // deleted meanwhile: back to the grid
+                this.open = null;
+                return;
+            }
             float y = PhoneGfx.H - 46;
             int idx = photos.indexOf(this.open);
             if (idx > 0) PhoneUi.iconButton(s, g, "back", 6, PhoneGfx.H / 2 - 5, 10, 0xCCFFFFFF, () -> this.open = photos.get(idx - 1));
