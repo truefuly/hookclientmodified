@@ -24,7 +24,7 @@ public final class PhoneScreen extends class_437 {
         if (s == null || class_310.method_1551().field_1755 != s || !(s.app instanceof PhoneApps.Camera c)) return 1f;
         return c.zoomShown;
     }
-    static final float BEZ_X = 12f, BEZ_TOP = 40f, BEZ_BOT = 48f;
+    static final float BEZ_X = 12f, BEZ_TOP = 22f, BEZ_BOT = 22f;
     static final float BODY_W = PhoneGfx.W + BEZ_X * 2, BODY_H = PhoneGfx.H + BEZ_TOP + BEZ_BOT;
 
     final PhoneData data = PhoneData.get();
@@ -44,7 +44,8 @@ public final class PhoneScreen extends class_437 {
     private PhoneNet.Banner banner;
     private long bannerAt;
     private float dragStartY, dragLastY, dragLastX;
-    private boolean dragging;
+    private boolean dragging, homeSwipe;
+    private float swipeUp;
     PhoneUi.Field focus;
     private float sx0, sy0;
     long frameNanos, lastNanos;
@@ -125,7 +126,7 @@ public final class PhoneScreen extends class_437 {
     private float[] layout() {
         int sw = class_310.method_1551().method_22683().method_4489(), sh = class_310.method_1551().method_22683().method_4506();
         float f = new float[]{0.53f, 0.61f, 0.70f}[Math.max(0, Math.min(2, this.data.settings.phoneSize))];
-        float p = f * sh / BODY_H;
+        float p = f * sh / 410f; // scale from the old full height, so slimmer bezels really make the phone shorter
         p = Math.min(p, sw * 0.36f / BODY_W);
         // whole pixels per quarter point keep the bezel blocks even
         p = Math.max(1.0f, Math.round(p * 4f) / 4f);
@@ -276,6 +277,12 @@ public final class PhoneScreen extends class_437 {
             } else {
                 float k = 0.18f + 0.82f * ease(e);
                 float cx = this.iconX + (PhoneGfx.W / 2 - this.iconX) * ease(e), cy = this.iconY + (PhoneGfx.H / 2 - this.iconY) * ease(e);
+                if (this.homeSwipe && !this.appClosing) {
+                    // the app follows the finger while swiping up from the bottom bar
+                    float sp = Math.min(1f, this.swipeUp / 170f);
+                    k *= 1f - 0.32f * sp;
+                    cy -= this.swipeUp * 0.55f;
+                }
                 ctx.method_51448().pushMatrix();
                 float px = g.X(cx), py = g.Y(cy);
                 ctx.method_51448().translate(px, py);
@@ -297,6 +304,11 @@ public final class PhoneScreen extends class_437 {
         else if (PhoneCall.busy()) PhoneApps.CallUi.pill(this, g);
         statusBar(g, cameraView || PhoneCall.state != PhoneCall.State.IDLE && !PhoneApps.CallUi.minimized);
         drawBanner(g);
+        // home indicator: swipe it up to leave an app (or put the phone away on the home screen)
+        float lift = this.homeSwipe ? Math.min(14f, this.swipeUp * 0.15f) : 0f;
+        float hw = this.homeSwipe ? 62 : 56;
+        g.round(PhoneGfx.W / 2 - hw / 2 - 0.6f, PhoneGfx.H - 7.6f - lift, hw + 1.2f, 4.2f, 2.1f, 0x55000000);
+        g.round(PhoneGfx.W / 2 - hw / 2, PhoneGfx.H - 7f - lift, hw, 3f, 1.5f, 0xF2FFFFFF);
         // brightness
         float b = this.data.settings.brightness;
         if (b < 0.999f) g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, PhoneGfx.alpha(0xFF000000, (1f - b) * 0.65f));
@@ -428,9 +440,9 @@ public final class PhoneScreen extends class_437 {
         }
         // speaker + camera
         float cx = BODY_W / 2;
-        g.round(cx - 18, 18, 36, 4.5f, 2.2f, 0xFF0B0C0F);
-        g.circle(cx - 30, 20.2f, 3.2f, 0xFF0B0C0F);
-        g.circle(cx - 30, 20.2f, 1.4f, 0xFF27324A);
+        g.round(cx - 18, 9, 36, 4.5f, 2.2f, 0xFF0B0C0F);
+        g.circle(cx - 30, 11.2f, 3.2f, 0xFF0B0C0F);
+        g.circle(cx - 30, 11.2f, 1.4f, 0xFF27324A);
         // screen glass edge
         int s1x = Math.round(this.sx0) - Math.max(1, Math.round(p)), s1y = Math.round(this.sy0) - Math.max(1, Math.round(p));
         int s2x = Math.round(this.sx0 + PhoneGfx.W * p) + Math.max(1, Math.round(p)), s2y = Math.round(this.sy0 + PhoneGfx.H * p) + Math.max(1, Math.round(p));
@@ -440,20 +452,6 @@ public final class PhoneScreen extends class_437 {
         ctx.method_25294(s1x, s2y - e, s2x, s2y, 0xFF050506);
         ctx.method_25294(s1x, s1y, s1x + e, s2y, 0xFF050506);
         ctx.method_25294(s2x - e, s1y, s2x, s2y, 0xFF050506);
-        // home button
-        float hy = BEZ_TOP + PhoneGfx.H + BEZ_BOT / 2;
-        boolean hov = this.mx >= cx - BEZ_X - 16 && this.mx <= cx - BEZ_X + 16 && this.my >= hy - BEZ_TOP - 16 && this.my <= hy - BEZ_TOP + 16;
-        float press = Math.max(0f, 1f - (System.nanoTime() - this.homePressAt) / 1e6f / 160f);
-        float r = 13f - press * 1.2f;
-        g.circle(cx, hy, r + 1.4f, 0xFF0C0D10);
-        g.circle(cx, hy, r, hov ? 0xFF2E323B : 0xFF23262D);
-        g.circle(cx, hy, r - 1.6f, hov ? 0xFF262A32 : 0xFF1C1F25);
-        g.round(cx - 4.6f, hy - 4.6f, 9.2f, 9.2f, 2.4f, 0xFF8D93A0);
-        g.round(cx - 3.6f, hy - 3.6f, 7.2f, 7.2f, 1.6f, hov ? 0xFF262A32 : 0xFF1C1F25);
-        // the home button hit box (in screen points)
-        float hx = cx - BEZ_X, hyy = hy - BEZ_TOP;
-        this.hits.add(new float[]{this.g == null ? 0 : Math.round(bx + (cx - 15) * p), Math.round(by + (hy - 15) * p), Math.round(bx + (cx + 15) * p), Math.round(by + (hy + 15) * p)});
-        this.hitActions.add(this::homeButton);
     }
 
     private net.minecraft.class_2960 skin() {
@@ -512,6 +510,13 @@ public final class PhoneScreen extends class_437 {
             return true;
         }
         if (click.method_74245() != 0) return true;
+        this.swipeUp = 0f;
+        this.homeSwipe = this.dragLastY >= PhoneGfx.H - 16 && this.dragLastY <= PhoneGfx.H + 4 && this.dragLastX >= 0 && this.dragLastX <= PhoneGfx.W;
+        if (this.homeSwipe) {
+            this.pending = -1;
+            this.pendingAction = null;
+            return true;
+        }
         if (this.app != null) this.app.press(this, this.dragLastX, this.dragLastY);
         this.pending = -1;
         for (int i = this.hits.size() - 1; i >= 0; i--) {
@@ -534,6 +539,12 @@ public final class PhoneScreen extends class_437 {
         float s = scale();
         float y = (float) ((click.comp_4799() * s - this.sy0) / this.g.p), x = (float) ((click.comp_4798() * s - this.sx0) / this.g.p);
         if (Math.abs(y - this.dragStartY) > 4f) this.dragging = true;
+        if (this.homeSwipe) {
+            this.swipeUp = Math.max(0f, this.dragStartY - y);
+            this.dragLastY = y;
+            this.dragLastX = x;
+            return true;
+        }
         if (this.dragging && this.app != null) this.app.drag(this, x - this.dragLastX, y - this.dragLastY);
         else if (this.dragging && this.app == null) this.home.drag(this, y - this.dragLastY);
         this.dragLastY = y;
@@ -544,6 +555,14 @@ public final class PhoneScreen extends class_437 {
     @Override
     public boolean method_25406(class_11909 click) {
         this.mouseDown = false;
+        if (this.homeSwipe) {
+            boolean go = this.swipeUp > 26f;
+            this.homeSwipe = false;
+            this.swipeUp = 0f;
+            this.dragging = false;
+            if (go) homeButton();
+            return true;
+        }
         if (this.app != null) this.app.release(this);
         else this.home.release(this);
         Runnable a = this.pendingAction;
