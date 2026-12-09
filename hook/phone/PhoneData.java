@@ -67,6 +67,8 @@ public final class PhoneData {
         public Map<String, Integer> keys = new LinkedHashMap<>();
         /** Call devices by name ("" = the system default). */
         public String micDevice = "", speakerDevice = "";
+        /** WhatsApp is linked on this PC: it starts with the game (hidden) so its messages and calls pop up. */
+        public boolean waLinked;
     }
 
     public String priv, pub;

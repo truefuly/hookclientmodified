@@ -284,6 +284,37 @@ final class PhoneWhatsApp {
         closeRequested = true;
     }
 
+    /** An incoming WhatsApp call: who calls (null = none), since when, and whether the phone should open WhatsApp. */
+    static volatile String callFrom;
+    static volatile long callAt;
+    static volatile boolean callLaunch;
+    private static volatile long lastWarm;
+
+    /**
+     * Called every tick: a linked WhatsApp runs in the background from the start of the game (no picture, like a
+     * phone in the pocket), so its messages and calls pop up even if the app was never opened.
+     */
+    static void keepAlive() {
+        if (System.getProperty("hook.carttest") != null) return;
+        PhoneData d = PhoneData.get();
+        if (!d.settings.waLinked || !d.settings.installed.contains("whatsapp")) return;
+        if (net.minecraft.class_310.method_1551().field_1687 == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastWarm < 60000L) return;
+        synchronized (PhoneWhatsApp.class) {
+            if (worker != null && worker.isAlive() || loggingIn()) return;
+            if (problem != null && now - failedAt < 8000L) return;
+            lastWarm = now;
+            shownAt = now - 5000L; // starts hidden
+            problem = null;
+            closeRequested = false;
+            land = fullscreen = manualLand = landApplied = false;
+            worker = new Thread(PhoneWhatsApp::run, "Hook Phone WhatsApp");
+            worker.setDaemon(true);
+            worker.start();
+        }
+    }
+
     /** Called every frame the WhatsApp app is on screen. */
     static synchronized void shown() {
         shownAt = System.currentTimeMillis();
@@ -423,7 +454,7 @@ final class PhoneWhatsApp {
             while (proc.isAlive() && socket != null && !closeRequested) {
                 Thread.sleep(150L);
                 long away = System.currentTimeMillis() - shownAt;
-                if (away > KEEP_MS) break;
+                if (away > KEEP_MS && !PhoneData.get().settings.waLinked) break; // linked: runs like on a real phone
                 // not on screen: no picture, and WhatsApp sees the window as "away" so it sends its message notifications
                 if (away > 1200L && streaming) background();
                 if (n++ % 4 == 0) applyVolume(); // new videos start at full volume: keep them at the phone's volume
@@ -473,6 +504,7 @@ final class PhoneWhatsApp {
         g.addProperty("origin", "https://web.whatsapp.com");
         JsonArray perms = new JsonArray();
         perms.add("notifications");
+        perms.add("audioCapture"); // calls: the microphone is allowed at once, no question on the phone
         g.add("permissions", perms);
         send("Browser.grantPermissions", g);
     }
@@ -527,6 +559,9 @@ final class PhoneWhatsApp {
 
     /** Closes WhatsApp and deletes its private browser profile (login, cookies, cache) from this PC. */
     static boolean signOut() {
+        PhoneData.get().settings.waLinked = false;
+        PhoneData.get().changed();
+        callFrom = null;
         cancelLogin();
         stop();
         try {
@@ -825,15 +860,37 @@ final class PhoneWhatsApp {
         if (!ready) return;
         applyTheme();
         JsonObject p = new JsonObject();
-        p.addProperty("expression", WA_FEEL + ";" + APP_FEEL + ";(()=>{const n=(window.__hkNotes||[]).splice(0,20);"
+        PhoneData.Settings set = PhoneData.get().settings;
+        String devs = "window.__hkMic=" + new com.google.gson.JsonPrimitive(set.micDevice == null ? "" : set.micDevice)
+            + ";window.__hkSpk=" + new com.google.gson.JsonPrimitive(set.speakerDevice == null ? "" : set.speakerDevice)
+            + ";try{window.__hkDev&&window.__hkDev()}catch(e){};";
+        p.addProperty("expression", WA_FEEL + ";" + APP_FEEL + ";" + devs + "(()=>{const n=(window.__hkNotes||[]).splice(0,20);"
             + "const bk=!!window.__hkBackReq;window.__hkBackReq=0;"
-            + "return JSON.stringify({n:n,back:bk,chat:!!document.querySelector('#main'),linked:!!document.querySelector('#side,#pane-side')})})()");
+            + "const cl=(()=>{try{return window.__hkCall?window.__hkCall():''}catch(e){return ''}})();"
+            + "return JSON.stringify({n:n,back:bk,call:cl,qr:location.pathname.indexOf('login')>=0,chat:!!document.querySelector('#main'),linked:!!document.querySelector('#side,#pane-side')})})()");
         p.addProperty("returnByValue", true);
         send("Runtime.evaluate", p).thenAccept(r -> {
             try {
                 JsonObject o = JsonParser.parseString(r.getAsJsonObject("result").get("value").getAsString()).getAsJsonObject();
                 chatOpen = o.get("chat").getAsBoolean();
                 linked = o.get("linked").getAsBoolean();
+                PhoneData pd = PhoneData.get();
+                boolean qr = o.has("qr") && o.get("qr").getAsBoolean();
+                if (linked && !pd.settings.waLinked || qr && pd.settings.waLinked) {
+                    pd.settings.waLinked = linked;
+                    pd.changed();
+                }
+                boolean quiet = pd.settings.dnd || !pd.settings.banners;
+                // an incoming WhatsApp call: a call pop-up in game, and the phone opens WhatsApp to answer
+                String call = o.has("call") ? o.get("call").getAsString() : "";
+                if (!call.isEmpty() && callFrom == null) {
+                    callFrom = call;
+                    callAt = System.currentTimeMillis();
+                    callLaunch = true;
+                    if (!quiet && pd.settings.sounds) PhoneSounds.message();
+                } else if (call.isEmpty() && callFrom != null) {
+                    callFrom = null;
+                }
                 // the back arrow in the chat header: a real Esc closes the chat, like the phone's back button
                 if (o.has("back") && o.get("back").getAsBoolean()) key(256);
                 // new WhatsApp messages: the same pop-up as Hook Phone messages
@@ -841,7 +898,11 @@ final class PhoneWhatsApp {
                     JsonObject m = e.getAsJsonObject();
                     String title = m.get("t").getAsString(), body = m.get("b").getAsString();
                     if (title.isBlank() && body.isBlank()) continue;
+                    if (callFrom != null && (body.toLowerCase().contains("anruf") || body.toLowerCase().contains("call"))) continue; // the call pop-up shows it
+                    if (!pd.settings.previews) body = "New message";
                     PhoneNet.banners.add(new PhoneNet.Banner(null, title.isBlank() ? "WhatsApp" : title, body, "whatsapp", System.currentTimeMillis()));
+                    while (PhoneNet.banners.size() > 6) PhoneNet.banners.poll();
+                    if (!quiet && pd.settings.sounds) PhoneSounds.message();
                 }
             } catch (Throwable ignored) {
             }
@@ -878,12 +939,24 @@ final class PhoneWhatsApp {
         + "N.permission='granted';N.requestPermission=(cb)=>{if(cb)cb('granted');return Promise.resolve('granted')};\n"
         + "try{Object.defineProperty(window,'Notification',{value:N,configurable:true,writable:true})}catch(e){window.Notification=N}\n"
         + "try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){window.__hkNotes.push({t:String(t||''),b:String((o&&o.body)||'')});return Promise.resolve()}}catch(e){}\n"
+        + "try{const md=navigator.mediaDevices;if(md&&!md.__hk){md.__hk=1;const orig=md.getUserMedia.bind(md);\n"
+        + "const pick=async(kind,name)=>{if(!name)return null;const n=name.toLowerCase().trim();const ds=(await md.enumerateDevices()).filter(d=>d.kind===kind&&d.label);const L=d=>d.label.toLowerCase().trim();\n"
+        + "const f=ds.find(d=>L(d)===n)||ds.find(d=>L(d).startsWith(n)||n.startsWith(L(d)))||ds.find(d=>L(d).includes(n)||n.includes(L(d)));return f?f.deviceId:null};\n"
+        + "window.__hkPick=pick;\n"
+        + "md.getUserMedia=async c=>{try{if(c&&c.audio&&window.__hkMic){const id=await pick('audioinput',window.__hkMic);if(id){c=Object.assign({},c);c.audio=Object.assign({},typeof c.audio==='object'?c.audio:{},{deviceId:{exact:id}})}}}catch(e){}return orig(c)}}}catch(e){}\n"
+        + "window.__hkDev=()=>{if(!window.__hkPick||window.__hkSpkBusy)return;window.__hkSpkBusy=1;window.__hkPick('audiooutput',window.__hkSpk||'').then(id=>{id=id||'';for(const m of document.querySelectorAll('audio,video'))if(m.setSinkId&&m.sinkId!==id)m.setSinkId(id).catch(()=>{})}).catch(()=>{}).finally(()=>{window.__hkSpkBusy=0})};\n"
+        + "const lab=b=>((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.textContent||'')).trim().toLowerCase();\n"
+        + "window.__hkAcc=()=>{for(const b of document.querySelectorAll('button,[role=button]')){if(!/(annehmen|accept|abnehmen|answer)/.test(lab(b)))continue;let c=b.parentElement;for(let i=0;i<8&&c;i++,c=c.parentElement){if([...c.querySelectorAll('button,[role=button]')].some(x=>x!==b&&/(ablehnen|decline|reject|auflegen)/.test(lab(x))))return b}}return null};\n"
+        + "window.__hkCall=()=>{const b=window.__hkAcc();if(!b)return '';let c=b.parentElement;for(let i=0;i<8&&c;i++,c=c.parentElement)if([...c.querySelectorAll('button,[role=button]')].some(x=>x!==b&&/(ablehnen|decline|reject|auflegen)/.test(lab(x))))break;\n"
+        + "const t=((c&&c.innerText)||'').split('\\n').map(x=>x.trim()).filter(x=>x&&!/(annehmen|ablehnen|accept|decline|reject|stumm|mute|nachricht|message|whatsapp|anruf|call|video)/i.test(x));return (t[0]||'WhatsApp').slice(0,60)};\n"
         + "window.__hkFit=function(){\n"
         + "const root=document.head||document.documentElement;if(!root)return 0;\n"
         + "if(!document.getElementById('hk-wa')){const st=document.createElement('style');st.id='hk-wa';st.textContent=\n"
         + "'html,body{overflow-x:hidden!important;min-width:0!important;max-width:100vw!important}'+\n"
         + "'#app,#app>div,#app>div>div{min-width:0!important;max-width:100vw!important}'+\n"
         + "'[data-hk-off],[data-hk-rail]{display:none!important}'+\n"
+        + "'[data-hk-box]{display:flex!important;flex-direction:row!important;min-width:0!important;max-width:100vw!important}'+\n"
+        + "'[data-hk-box]>[data-hk-col]{grid-column:auto!important;grid-row:auto!important}'+\n"
         + "'[data-hk-col]{flex:1 1 100%!important;max-width:100vw!important;width:100vw!important;min-width:0!important;left:0!important;right:auto!important;box-sizing:border-box!important}'+\n"
         + "'html.hk-tabs.hk-list [data-hk-col]{padding-bottom:54px!important}'+\n"
         + "'[data-hk-fit]{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}'+\n"
@@ -897,18 +970,21 @@ final class PhoneWhatsApp {
         + "const W=innerWidth,de=document.documentElement,body=document.body;if(!body)return de.scrollWidth;\n"
         + "let box=window.__hkBox;\n"
         + "const side=document.querySelector('#side'),main=document.querySelector('#main');\n"
-        + "if((!box||!box.isConnected)&&side){let c=side;while(c.parentElement&&c.parentElement!==body){const pr=c.parentElement;\n"
-        + "const kids=[...pr.children].filter(k=>k.childElementCount>0&&k.getBoundingClientRect().width>0);if(kids.length>1)break;c=pr}\n"
-        + "box=c.parentElement;if(box&&box!==body){window.__hkBox=box;window.__hkLeft=c;let a=box;while(a&&a!==body&&a.parentElement){const p=a.parentElement,ax=a.getBoundingClientRect().left;for(const o of p.children){if(o===a||o.hasAttribute('data-hk-rail'))continue;const r=o.getBoundingClientRect();if(r.width>0&&r.width<90&&r.height>innerHeight*0.5&&r.left<ax)o.setAttribute('data-hk-rail','')}a=p}}else box=null}\n"
+        + "const setBox=(b,l)=>{if(b===box&&l===window.__hkLeft)return;for(const o of document.querySelectorAll('[data-hk-col],[data-hk-off],[data-hk-box]')){if(o.parentElement!==b&&o!==b){o.removeAttribute('data-hk-col');o.removeAttribute('data-hk-off');o.removeAttribute('data-hk-box')}}\n"
+        + "box=b;window.__hkBox=b;window.__hkLeft=l;b.setAttribute('data-hk-box','');let a=b;while(a&&a!==body&&a.parentElement){const p=a.parentElement,ax=a.getBoundingClientRect().left;for(const o of p.children){if(o===a||o.hasAttribute('data-hk-rail'))continue;const r=o.getBoundingClientRect();if(r.width>0&&r.width<90&&r.height>innerHeight*0.5&&r.left<ax)o.setAttribute('data-hk-rail','')}a=p}};\n"
+        + "if(side&&main){let a=side.parentElement;while(a&&!a.contains(main))a=a.parentElement;if(a&&a!==body&&a!==de){let l=side;while(l.parentElement!==a)l=l.parentElement;setBox(a,l)}}\n"
+        + "else if(side&&(!box||!box.isConnected||!box.contains(side))){let c=side;while(c.parentElement&&c.parentElement!==body){const pr=c.parentElement;if(pr.getBoundingClientRect().width>c.getBoundingClientRect().width+40||[...pr.children].some(k=>k!==c&&k.hasAttribute('data-hk-col')))break;c=pr}\n"
+        + "if(c.parentElement&&c.parentElement!==body)setBox(c.parentElement,c)}\n"
         + "if(box&&box.isConnected){const left=window.__hkLeft&&window.__hkLeft.parentElement===box?window.__hkLeft:null;\n"
         + "const lx=left?left.getBoundingClientRect().left:0;const cols=[];\n"
-        + "for(const o of box.children){if(o.id==='hk-wtabs')continue;\n"
+        + "for(const o of box.children){if(o.id==='hk-wtabs'||o.tagName==='STYLE'||o.tagName==='SCRIPT')continue;\n"
         + "if(!o.hasAttribute('data-hk-col')&&!o.hasAttribute('data-hk-rail')){const r=o.getBoundingClientRect();\n"
         + "if(o!==left&&r.width>0&&r.width<90&&r.height>innerHeight*0.5&&r.left<=lx+1&&!(side&&o.contains(side))){o.setAttribute('data-hk-rail','');continue}o.setAttribute('data-hk-col','')}\n"
         + "if(o.hasAttribute('data-hk-col'))cols.push(o)}\n"
         + "const live=o=>!!o.querySelector('header,button,input,img,[role=button],[contenteditable],span[data-icon],svg');\n"
         + "let act=left||cols[0];\n"
         + "if(main){const mc=cols.find(o=>o.contains(main));if(mc){act=mc;for(let i=cols.indexOf(mc)+1;i<cols.length;i++)if(live(cols[i]))act=cols[i]}}\n"
+        + "const ca=window.__hkAcc&&window.__hkAcc();if(ca){const cc=cols.find(o=>o.contains(ca));if(cc)act=cc}\n"
         + "for(const o of cols){if(o===act)o.removeAttribute('data-hk-off');else if(!o.hasAttribute('data-hk-off'))o.setAttribute('data-hk-off','')}\n"
         + "const rail=document.querySelector('[data-hk-rail]');\n"
         + "if(rail){let bar=document.getElementById('hk-wtabs');const btns=[...rail.querySelectorAll('button,[role=button],a')].filter(b=>b.querySelector('svg,img')&&!b.parentElement.closest('button,[role=button],a'));\n"

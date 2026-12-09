@@ -113,6 +113,13 @@ public final class PhoneModule extends Module {
     public void onTick(TickEvent event) {
         PhoneNet.start();
         PhoneSounds.tick();
+        PhoneWhatsApp.keepAlive();
+        // a WhatsApp call comes in while the phone is out: WhatsApp opens, its answer button is right there
+        PhoneScreen ps = PhoneScreen.current;
+        if (PhoneWhatsApp.callFrom != null && PhoneWhatsApp.callLaunch && ps != null) {
+            PhoneWhatsApp.callLaunch = false;
+            if (!(ps.app instanceof PhoneApps.WhatsApp)) ps.launch(PhoneApps.create("whatsapp"), PhoneGfx.W / 2f, 20);
+        }
         // left the world: the phone goes back in the pocket
         if (class_310.method_1551().field_1687 == null && PhoneScreen.current != null) PhoneScreen.forceAway();
         releaseHeld();

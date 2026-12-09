@@ -64,6 +64,29 @@ final class PhoneHud {
             // with the phone out, calls and banners show on the phone itself
             // (sideways the phone shows only the video: then the pop-ups come here too)
             if (PhoneScreen.current != null && !PhoneScreen.current.isLand()) return;
+            String wa = PhoneWhatsApp.callFrom;
+            if (wa != null) {
+                // a WhatsApp call: the green call pill with who calls; the phone key opens WhatsApp to answer
+                float q = crispScale(s);
+                float cw = 214;
+                PhoneGfx c = new PhoneGfx(ctx, Math.round(sw / 2f - cw * q / 2f), Math.round(6 * q), q);
+                c.ts = g.ts;
+                c.crisp = true;
+                float pulse = (float) (Math.sin(System.currentTimeMillis() / 220.0) * 0.5 + 0.5);
+                float age = Math.min(1f, (System.currentTimeMillis() - PhoneWhatsApp.callAt) / 300f);
+                float ph = 46, top = -ph - 10 + (ph + 10) * PhoneScreen.ease(age);
+                c.round(0, top, cw, ph, ph / 2, 0xF20E0F12);
+                c.round(0.5f, top + 0.5f, cw - 1, ph * 0.45f, ph / 2, 0x0DFFFFFF);
+                float hs = 32, hx = 7, hy = top + (ph - hs) / 2;
+                c.circle(hx + hs / 2, hy + hs / 2, hs / 2 + 2 + pulse * 1.5f, PhoneGfx.alpha(0xFF25D366, 0.35f + pulse * 0.4f));
+                c.circle(hx + hs / 2, hy + hs / 2, hs / 2 + 1, 0xFF0E0F12);
+                c.headRound(null, wa, hx, hy, hs);
+                c.text(c.fit(wa, cw - 100, 0.8f), 46, top + 12, 0xFFFFFFFF, 0.8f);
+                c.text("WhatsApp call · " + key + " to answer", 46, top + 25, 0xFF8E8E96, 0.6f);
+                c.circle(cw - 24, top + ph / 2, 14, 0xFF25D366);
+                PhoneUi.glyph(c, "phone", cw - 29, top + ph / 2 - 5, 10, 0xFFFFFFFF);
+                return;
+            }
             if (PhoneCall.busy() || st == PhoneCall.State.ENDED) {
                 String name = PhoneCall.peer == null ? "" : d.name(PhoneCall.peer);
                 String t = st == PhoneCall.State.LIVE ? String.format("%02d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60)
