@@ -107,7 +107,22 @@ public final class PhoneTest {
         if (clock == 1130 && buddy() != null) PhoneNet.sendText(buddy(), "Banner test");
         if (clock == 1230) state("end");
         if (clock == 1250) mc.method_1507(new PhoneScreen());
-        if (clock == 1270 && s != null) s.launch(PhoneApps.create("tiktok"), 90, 100);
+        boolean yt = System.getProperty("hook.ytTest") != null; // YouTube instead of TikTok in this run
+        if (clock == 1268 && yt) PhoneData.get().settings.installed.add("youtube");
+        if (clock == 1270 && s != null) s.launch(PhoneApps.create(yt ? "youtube" : "tiktok"), 90, 100);
+        if (clock == 1331 && yt) System.out.println("CARTTEST PHONE yt ready=" + PhoneYouTube.ready + " problem=" + PhoneYouTube.problem + " app=" + (s == null ? "no phone" : s.app));
+        if (yt) {
+            if (clock == 1330) PhoneYouTube.evalForTest("location.href+' dark='+matchMedia('(prefers-color-scheme: dark)').matches+' ads='+!!document.getElementById('hk-ads')+' loop='+!!window.__hkAdLoop");
+            if (clock == 1340) PhoneYouTube.evalForTest("location.href='https://m.youtube.com/watch?v=dQw4w9WgXcQ';1");
+            if (clock == 1380 || clock == 1420 || clock == 1460) PhoneYouTube.evalForTest("(()=>{const pl=document.querySelector('.html5-video-player');const v=document.querySelector('video');return 'ad='+(pl&&pl.classList.contains('ad-showing'))+' t='+(v&&v.currentTime.toFixed(1))+' paused='+(v&&v.paused)+' muted='+(v&&v.muted)+' adSlots='+document.querySelectorAll('ad-slot-renderer,ytm-promoted-sparkles-web-renderer').length+' title='+document.title.slice(0,40)})()");
+            if (clock == 1400) { PhoneYouTube.touch("touchStart", 180, 100); }
+            if (clock == 1401) { PhoneYouTube.touch("touchEnd", 180, 100); }
+            if (clock == 1440) PhoneYouTube.evalForTest("(()=>{const v=document.querySelector('video');const pl=document.querySelector('#movie_player');return 'play t='+(v&&v.currentTime.toFixed(1))+' paused='+(v&&v.paused)+' playerMuted='+(pl&&pl.isMuted&&pl.isMuted())+' vol='+(pl&&pl.getVolume&&pl.getVolume())+' dpr='+devicePixelRatio+' skipped='+(window.__hkSkipped||0)})()");
+            if (clock == 1441) PhoneData.get().settings.volume = 0.6f;
+            if (clock == 1475) { PhoneData.get().settings.dark = false; }
+            if (clock == 1520) PhoneYouTube.evalForTest("'light? dark='+matchMedia('(prefers-color-scheme: dark)').matches+' bg='+getComputedStyle(document.body).backgroundColor");
+            if (clock == 1535) PhoneData.get().settings.dark = true;
+        }
         if (clock == 1400) PhoneTikTok.touch("touchStart", 101, 561);
         if (clock == 1401) PhoneTikTok.touch("touchEnd", 101, 561);
         if (clock == 1420) PhoneTikTok.evalForTest("(()=>{const b=[...document.querySelectorAll('[aria-label],button,div[role=button]')].find(e=>/close|schlie/i.test(e.getAttribute('aria-label')||''));if(b)b.click();return !!b})()");

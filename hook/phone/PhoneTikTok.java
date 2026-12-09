@@ -45,9 +45,9 @@ final class PhoneTikTok {
 
     /** The app view is this many screen pixels wide right now. */
     static void viewPixels(int px) {
-        // 1.75x the pixels it covers on screen (cap 4x): text and video stay crisp after the smooth downscale
-        float d = Math.max(1f, Math.min(4f, Math.round(px * 1.75f / CSS_W * 10f) / 10f));
-        if (Math.abs(d - wantDpr) > 0.01f) {
+        // exactly the pixels it covers on screen: drawn 1:1, every page pixel is one screen pixel (as sharp as it gets)
+        float d = Math.max(0.5f, Math.min(4f, px / (float) CSS_W));
+        if (Math.abs(d * CSS_W - wantDpr * CSS_W) >= 0.5f) {
             wantDpr = d;
             wantAt = System.currentTimeMillis();
         }
@@ -114,7 +114,7 @@ final class PhoneTikTok {
     private static void screencast() {
         JsonObject sc = new JsonObject();
         sc.addProperty("format", "jpeg");
-        sc.addProperty("quality", 95);
+        sc.addProperty("quality", 100);
         sc.addProperty("maxWidth", Math.round(CSS_W * dpr));
         sc.addProperty("maxHeight", Math.round(CSS_H * dpr));
         sc.addProperty("everyNthFrame", 1);
@@ -401,7 +401,7 @@ final class PhoneTikTok {
                 if (System.currentTimeMillis() - shownAt > 1200L) break;
                 if (n++ % 4 == 0) applyVolume(); // new videos start at full volume: keep them at the phone's volume
                 // sharp at any phone size: once the size on screen settles, render the page at that resolution
-                if (Math.abs(wantDpr - dpr) > 0.04f && System.currentTimeMillis() - wantAt > 350L) {
+                if (Math.abs(wantDpr * CSS_W - dpr * CSS_W) >= 0.5f && System.currentTimeMillis() - wantAt > 350L) {
                     dpr = wantDpr;
                     metrics(dpr);
                     if (streaming) {
@@ -469,8 +469,7 @@ final class PhoneTikTok {
         stop();
         try {
             Thread.sleep(800L);
-            String base = System.getenv("LOCALAPPDATA");
-            Path profile = base == null ? Path.of(System.getProperty("user.home"), ".hookvisuals", "tiktok-window") : Path.of(base, "HookVisuals", "tiktok-window");
+            Path profile = profile(); // in self-tests: the test profile, never the real login
             if (!Files.exists(profile)) return true;
             try (var walk = Files.walk(profile)) {
                 walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {

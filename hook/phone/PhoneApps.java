@@ -24,6 +24,7 @@ final class PhoneApps {
         new Info("settings", "Settings", "icon_settings.png", false, ""),
         new Info("beeline", "Bee Line", "icon_game.png", true, "Fly the bee through the log gates. Tap or press Space. Send your score to friends."),
         new Info("tiktok", "TikTok", "icon_tiktok.png", true, "Your real For You feed right on the phone. You sign in on tiktok.com itself."),
+        new Info("youtube", "YouTube", "icon_youtube.png", true, "Real YouTube with your Google account, light or dark like your phone, and a built-in ad blocker."),
         new Info("calc", "Calculator", "icon_calc.png", true, "Quick maths without leaving the game."),
         new Info("notes", "Notes", "icon_notes.png", true, "Coordinates, shopping lists, plans. Saved encrypted on this PC."),
         new Info("world", "World", "icon_world.png", true, "Live compass, coordinates, Nether coords, biome, light level and moon phase.")
@@ -50,6 +51,7 @@ final class PhoneApps {
             case "settings" -> new Settings();
             case "beeline" -> new BeeLine();
             case "tiktok" -> new TikTok();
+            case "youtube" -> new YouTube();
             case "calc" -> new Calc();
             case "notes" -> new Notes();
             case "world" -> new World();
@@ -1302,6 +1304,8 @@ final class PhoneApps {
         String page;
         private boolean confirmTikTok;
         private String tiktokNote = "";
+        private boolean confirmYouTube;
+        private String youtubeNote = "";
 
         private static final int BLUE = 0xFF0A84FF, INDIGO = 0xFF5856D6, RED = 0xFFFF3B30, PINK = 0xFFFF2D55, GREEN = 0xFF34C759, GREY = 0xFF8E8E93, TEAL = 0xFF30B0C7;
 
@@ -1310,6 +1314,7 @@ final class PhoneApps {
             if (this.page != null) {
                 this.page = null;
                 this.confirmTikTok = false;
+                this.confirmYouTube = false;
                 this.sc.off = 0;
                 return true;
             }
@@ -1560,7 +1565,27 @@ final class PhoneApps {
                 }
             }
             y += 26;
-            return footer(s, g, y, this.tiktokNote.isEmpty() ? "Removes the TikTok login and browsing data that are kept on this PC." : this.tiktokNote, measure);
+            y = footer(s, g, y, this.tiktokNote.isEmpty() ? "Removes the TikTok login and browsing data that are kept on this PC." : this.tiktokNote, measure);
+            y += 8;
+            if (!measure) PhoneUi.sectionLabel(s, g, "YouTube", y);
+            y += 10;
+            if (!measure) {
+                float by = y;
+                PhoneUi.group(s, g, y, 24);
+                if (!this.confirmYouTube) {
+                    PhoneUi.button(s, g, 8, by, PhoneGfx.W - 16, 24, "Sign out of YouTube", s.card(), 0xFFFF453A, () -> this.confirmYouTube = true);
+                } else {
+                    float w = (PhoneGfx.W - 22) / 2;
+                    PhoneUi.button(s, g, 8, by, w, 24, "Sign out", 0xFFFF3B30, 0xFFFFFFFF, () -> {
+                        this.confirmYouTube = false;
+                        this.youtubeNote = "Signing out…";
+                        PhoneNet.action(() -> this.youtubeNote = PhoneYouTube.signOut() ? "Signed out of YouTube on this PC" : "Could not remove the YouTube login");
+                    });
+                    PhoneUi.button(s, g, 14 + w, by, w, 24, "Cancel", s.card(), s.fg(), () -> this.confirmYouTube = false);
+                }
+            }
+            y += 26;
+            return footer(s, g, y, this.youtubeNote.isEmpty() ? "Removes the Google login and browsing data that YouTube keeps on this PC." : this.youtubeNote, measure);
         }
 
         private float general(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
@@ -1944,7 +1969,7 @@ final class PhoneApps {
             PhoneGfx.Tex t = PhoneTikTok.loggingIn() ? null : PhoneTikTok.texture();
             if (t != null) {
                 PhoneTikTok.viewPixels(s.g.X(PhoneGfx.W) - s.g.X(0));
-                g.image(t, 0, TOP, PhoneGfx.W, VIEW_H);
+                g.pixelImage(t, 0, TOP, PhoneGfx.W, VIEW_H);
                 if (PhoneTikTok.wall) {
                     // TikTok stops the feed for guests after about two videos: say so and offer the login
                     g.rect(0, TOP, PhoneGfx.W, VIEW_H, 0xB0000000);
@@ -1985,6 +2010,139 @@ final class PhoneApps {
             }
             PhoneUi.button(s, g, 50, PhoneGfx.H - 44, PhoneGfx.W - 100, 20, "Log in", 0xFFFE2C55, 0xFFFFFFFF, PhoneTikTok::openLogin);
             g.textC("Opens a separate sign-in window", PhoneGfx.W / 2, PhoneGfx.H - 18, PhoneGfx.alpha(0xFFFFFFFF, 0.45f + pulse * 0.0f), 0.5f);
+        }
+    }
+
+    static final class YouTube extends App {
+        /** The page sits between the status bar and a thin strip for the home bar (so YouTube's own bottom bar can be tapped). */
+        static final float TOP = 18, SAFE = 10, VIEW_H = PhoneGfx.H - TOP - SAFE;
+        private boolean touching;
+        private float tx, ty;
+        private long moveAt;
+
+        @Override
+        boolean lightStatus() {
+            return PhoneData.get().settings.dark; // the status bar matches YouTube's light / dark look
+        }
+
+        private static boolean inView(float x, float y) {
+            return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= TOP + VIEW_H;
+        }
+
+        @Override
+        void closed() {
+            PhoneYouTube.close();
+        }
+
+        private static double cssX(float x) {
+            return Math.max(0, Math.min(PhoneYouTube.CSS_W - 1, x / PhoneGfx.W * PhoneYouTube.CSS_W));
+        }
+
+        private static double cssY(float y) {
+            return Math.max(0, Math.min(PhoneYouTube.CSS_H - 1, (y - TOP) / VIEW_H * PhoneYouTube.CSS_H));
+        }
+
+        @Override
+        boolean back(PhoneScreen s) {
+            // Esc / right click: one page back inside YouTube first, then out of the app
+            if (PhoneYouTube.ready && PhoneYouTube.canGoBack()) {
+                PhoneYouTube.back();
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        void press(PhoneScreen s, float x, float y) {
+            this.touching = inView(x, y) && PhoneYouTube.ready;
+            if (!this.touching) return;
+            this.tx = x;
+            this.ty = y;
+            PhoneYouTube.touch("touchStart", cssX(x), cssY(y));
+        }
+
+        @Override
+        void drag(PhoneScreen s, float dx, float dy) {
+            if (!this.touching) return;
+            this.tx += dx;
+            this.ty += dy;
+            long now = System.nanoTime();
+            if (now - this.moveAt < 12_000_000L) return;
+            this.moveAt = now;
+            PhoneYouTube.touch("touchMove", cssX(this.tx), cssY(this.ty));
+        }
+
+        @Override
+        void release(PhoneScreen s) {
+            if (!this.touching) return;
+            this.touching = false;
+            PhoneYouTube.touch("touchMove", cssX(this.tx), cssY(this.ty));
+            PhoneYouTube.touch("touchEnd", cssX(this.tx), cssY(this.ty));
+        }
+
+        @Override
+        void scroll(PhoneScreen s, float v) {
+            // the wheel scrolls the page (lists, comments)
+            if (v != 0) PhoneYouTube.wheel(PhoneYouTube.CSS_W / 2.0, PhoneYouTube.CSS_H / 2.0, -v * 140);
+        }
+
+        @Override
+        boolean key(PhoneScreen s, int code) {
+            boolean ctrl = net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 341) || net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 345);
+            if (ctrl && code == 86) {
+                try {
+                    PhoneYouTube.paste(org.lwjgl.glfw.GLFW.glfwGetClipboardString(class_310.method_1551().method_22683().method_4490()));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+            PhoneYouTube.key(code);
+            return true; // every key belongs to YouTube while it is open (Esc / home button leave)
+        }
+
+        @Override
+        void chr(PhoneScreen s, char c) {
+            PhoneYouTube.type(c);
+        }
+
+        @Override
+        void render(PhoneScreen s, PhoneGfx g) {
+            PhoneYouTube.shown();
+            boolean dark = PhoneData.get().settings.dark;
+            g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, dark ? 0xFF0F0F0F : 0xFFFFFFFF);
+            int fg = dark ? 0xFFFFFFFF : 0xFF0F0F0F;
+            PhoneGfx.Tex t = PhoneYouTube.loggingIn() ? null : PhoneYouTube.texture();
+            if (t != null) {
+                PhoneYouTube.viewPixels(s.g.X(PhoneGfx.W) - s.g.X(0));
+                g.pixelImage(t, 0, TOP, PhoneGfx.W, VIEW_H);
+                return;
+            }
+            // splash, like an app starting
+            PhoneGfx.Tex icon = PhoneGfx.asset("icon_youtube.png");
+            float pulse = (float) (Math.sin(System.currentTimeMillis() / 300.0) * 0.5 + 0.5);
+            float iy = PhoneGfx.H / 2 - 40;
+            g.image(icon, PhoneGfx.W / 2 - 24, iy, 48, 48);
+            float y = iy + 62;
+            if (PhoneYouTube.loggingIn()) {
+                g.textC("Sign in in the Google window", PhoneGfx.W / 2, y, fg, 0.72f);
+                List<String> l = g.wrap("Sign in with your Google account there, then just close that window. Your login is saved on this PC, so you only do this once.", PhoneGfx.W - 36, 0.55f);
+                for (int i = 0; i < l.size(); i++) g.textC(l.get(i), PhoneGfx.W / 2, y + 14 + i * 9, PhoneGfx.alpha(fg, 0.67f), 0.55f);
+                PhoneUi.button(s, g, 50, y + 22 + l.size() * 9, PhoneGfx.W - 100, 20, "Cancel", dark ? 0xFF2C2D35 : 0xFFE5E5EA, fg, PhoneYouTube::cancelLogin);
+                return;
+            }
+            String p = PhoneYouTube.problem;
+            if (p != null) {
+                List<String> lines = g.wrap(p, PhoneGfx.W - 30, 0.6f);
+                for (int i = 0; i < lines.size(); i++) g.textC(lines.get(i), PhoneGfx.W / 2, y + i * 10, 0xFFFF9F0A, 0.6f);
+                PhoneUi.button(s, g, 50, y + 8 + lines.size() * 10, PhoneGfx.W - 100, 20, "Try again", 0xFFFF0033, 0xFFFFFFFF, PhoneYouTube::retry);
+            } else {
+                for (int i = 0; i < 3; i++) {
+                    float k = (float) (Math.sin(System.currentTimeMillis() / 180.0 - i * 0.9) * 0.5 + 0.5);
+                    g.circle(PhoneGfx.W / 2 - 10 + i * 10, y + 4, 2.5f, PhoneGfx.alpha(0xFFFF0033, 0.35f + k * 0.65f));
+                }
+            }
+            PhoneUi.button(s, g, 40, PhoneGfx.H - 44, PhoneGfx.W - 80, 20, "Sign in with Google", 0xFFFF0033, 0xFFFFFFFF, PhoneYouTube::openLogin);
+            g.textC("Opens a separate sign-in window", PhoneGfx.W / 2, PhoneGfx.H - 18, PhoneGfx.alpha(fg, 0.45f + pulse * 0.0f), 0.5f);
         }
     }
 

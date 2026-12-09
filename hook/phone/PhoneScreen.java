@@ -648,6 +648,7 @@ public final class PhoneScreen extends class_437 {
         this.data.changed();
         this.volumeAt = System.currentTimeMillis();
         PhoneTikTok.volume(v);
+        PhoneYouTube.volume(v);
         PhoneSounds.tap();
     }
 

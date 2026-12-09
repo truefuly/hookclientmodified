@@ -291,6 +291,21 @@ final class PhoneGfx {
         this.ctx.method_25293(class_10799.field_56883, t.id, x1, y1, 0f, 0f, x2 - x1, y2 - y1, t.w, t.h, t.w, t.h, a(0xFFFFFFFF));
     }
 
+    /**
+     * A picture made for exactly this box's size on screen (live pages): drawn pixel for pixel, no scaling at all.
+     * Falls back to a normal scaled draw while the picture's size does not match yet.
+     */
+    void pixelImage(Tex t, float x, float y, float w, float h) {
+        if (t == null) return;
+        int x1 = X(x), y1 = Y(y), pw = X(x + w) - x1, ph = Y(y + h) - y1;
+        if (Math.abs(t.w - pw) > 1 || Math.abs(t.h - ph) > 2) {
+            image(t, x, y, w, h);
+            return;
+        }
+        int dw = Math.min(t.w, pw), dh = Math.min(t.h, ph);
+        this.ctx.method_25293(class_10799.field_56883, t.id, x1, y1, 0f, 0f, dw, dh, dw, dh, t.w, t.h, a(0xFFFFFFFF));
+    }
+
     void region(Tex t, float x, float y, float w, float h, float u, float v, float uw, float vh, int color) {
         if (t == null) return;
         int x1 = X(x), y1 = Y(y), x2 = X(x + w), y2 = Y(y + h);

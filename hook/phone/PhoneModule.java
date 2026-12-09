@@ -183,6 +183,9 @@ public final class PhoneModule extends Module {
         if (this.wheelTikTok.getValue() && s.app instanceof PhoneApps.TikTok && e.amount != 0) {
             PhoneTikTok.flick(e.amount < 0);
             e.cancel();
+        } else if (s.app instanceof PhoneApps.YouTube && e.amount != 0) {
+            PhoneYouTube.wheel(PhoneYouTube.CSS_W / 2.0, PhoneYouTube.CSS_H / 2.0, -e.amount * 140); // side mode: the wheel scrolls YouTube
+            e.cancel();
         } else if (s.app instanceof PhoneApps.Camera cam && e.amount != 0) {
             cam.scroll(s, (float) e.amount); // the wheel zooms the camera in and out (0.5x - 10x)
             e.cancel();
