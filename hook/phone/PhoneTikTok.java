@@ -694,6 +694,10 @@ final class PhoneTikTok {
         flickAt = now;
         OUT.execute(() -> {
             double x = CSS_W / 2.0, from = next ? CSS_H * 0.78 : CSS_H * 0.22, to = next ? CSS_H * 0.18 : CSS_H * 0.82;
+            // pop-ups over the feed are closed first; if the swipe does not move the feed, it is scrolled one page directly
+            JsonObject guard = new JsonObject();
+            guard.addProperty("expression", FLICK_GUARD.replace("DIR", next ? "1" : "-1"));
+            send("Runtime.evaluate", guard);
             try {
                 touchNow("touchStart", x, from);
                 for (int i = 1; i <= 6; i++) {
@@ -706,6 +710,22 @@ final class PhoneTikTok {
             }
         });
     }
+
+    /**
+     * Runs around every swipe. Closes what lies over the feed (TikTok's "get the app" / "log in" sheets that can be
+     * closed), remembers the video on screen, and if it is still the same one a moment after the swipe (photo posts,
+     * a page that ignores the swipe) scrolls the feed by exactly one screen.
+     */
+    private static final String FLICK_GUARD = "(()=>{const cur=()=>{let b=null,bd=1e9;for(const v of document.querySelectorAll('video')){const r=v.getBoundingClientRect();"
+        + "if(r.height<120||r.bottom<0||r.top>innerHeight)continue;const d=Math.abs(r.top+r.height/2-innerHeight/2);if(d<bd){bd=d;b=v}}return b};"
+        + "for(const b of document.querySelectorAll('[role=dialog] button,[role=dialog] [aria-label],[class*=odal] button,[class*=odal] [aria-label],[class*=heet] button,[class*=heet] [aria-label]')){"
+        + "const l=(b.getAttribute('aria-label')||'').trim(),t=(b.textContent||'').trim();"
+        + "if(/^(close|schlie(ß|ss)en|dismiss|×|✕)$/i.test(l)||/^(×|✕|jetzt nicht|nicht jetzt|not now|maybe later|später|im browser (fortfahren|weiter(schauen|machen)?|ansehen)|continue (in|on) (the )?(browser|web)|weiter im browser)$/i.test(t))b.click();}"
+        + "const v=cur(),src=v&&(v.currentSrc||v.src),y0=(()=>{const r=v&&v.getBoundingClientRect();return r?r.top:0})();"
+        + "setTimeout(()=>{const w=cur();const moved=w&&((w.currentSrc||w.src)!==src||w!==v)||v&&Math.abs(v.getBoundingClientRect().top-y0)>innerHeight*0.4;if(moved)return;"
+        + "let el=v||document.querySelector('[data-e2e*=feed],[class*=eed]');while(el&&el!==document.body&&el!==document.documentElement){const cs=getComputedStyle(el);"
+        + "if(/(auto|scroll)/.test(cs.overflowY)&&el.scrollHeight>el.clientHeight+20)break;el=el.parentElement}"
+        + "const t=(!el||el===document.body||el===document.documentElement)?document.scrollingElement:el;t.scrollBy({top:DIR*t.clientHeight,behavior:'smooth'})},900)})()";
 
     private static void touchNow(String type, double x, double y) {
         JsonObject p = new JsonObject();
@@ -749,7 +769,7 @@ final class PhoneTikTok {
         // also keeps it looking like the app: TikTok's "get the app" nags are dismissed, "Open app" buttons hidden
         p.addProperty("expression", "document.querySelectorAll('video,audio').forEach(m=>{m.volume=" + String.format(java.util.Locale.ROOT, "%.2f", v) + ";m.muted=" + (v <= 0.001f) + ";});"
             + "for(const b of document.querySelectorAll('button,a,div[role=button],span')){const t=(b.textContent||'').trim();"
-            + "if(/^(jetzt nicht|nicht jetzt|not now|maybe later|später)$/i.test(t)&&b.offsetParent)b.click();"
+            + "if(/^(jetzt nicht|nicht jetzt|not now|maybe later|später|im browser fortfahren|weiter im browser|continue in browser|continue on web)$/i.test(t)&&b.offsetParent)b.click();"
             + "else if(/^(app öffnen|open app|get app|app holen|in der app öffnen|open in app)$/i.test(t)){const e=b.closest('button,a,div[role=button]')||b;e.style.visibility='hidden';}}"
             + "for(const e of document.querySelectorAll('[aria-label]')){if(/^(menü|menu|menü öffnen|open menu|hauptmenü|main menu)$/i.test(e.getAttribute('aria-label').trim()))e.style.visibility='hidden';}"
             + APP_FEEL + ";");
