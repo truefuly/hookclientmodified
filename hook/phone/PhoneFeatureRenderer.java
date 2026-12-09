@@ -27,7 +27,8 @@ public final class PhoneFeatureRenderer extends class_3887<class_10055, class_59
         if (mc.field_1687 == null) return false;
         class_1297 e = mc.field_1687.method_8469(entityId);
         if (e == null) return false;
-        if (e == mc.field_1724) return PhoneScreen.current != null;
+        // the selfie camera is the phone itself: it is not in the picture
+        if (e == mc.field_1724) return PhoneScreen.current != null && PhoneScreen.selfieDistance() <= 0f;
         return PhoneModule.active() && PhoneModule.showOthers() && PhoneNet.heldBy.contains(e.method_5667());
     }
 

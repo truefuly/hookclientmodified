@@ -38,8 +38,49 @@ import javax.imageio.ImageIO;
 final class PhoneTikTok {
     static final String HOME = "https://www.tiktok.com/foryou";
     /** CSS size of the page (a tall, phone-shaped viewport). */
-    static final int CSS_W = 360, CSS_H = 624;
-    private static final float DPR = 1.5f;
+    static final int CSS_W = 360, CSS_H = 604; // the phone screen below the status bar, above the home-bar strip
+    /** Device pixels per CSS pixel: follows the size the page has on screen, so every page pixel is a screen pixel. */
+    private static volatile float dpr = 2f, wantDpr = 2f;
+    private static volatile long wantAt;
+
+    /** The app view is this many screen pixels wide right now. */
+    static void viewPixels(int px) {
+        float d = Math.max(0.5f, Math.min(3.5f, Math.round(px / (float) CSS_W * 20f) / 20f));
+        if (Math.abs(d - wantDpr) > 0.01f) {
+            wantDpr = d;
+            wantAt = System.currentTimeMillis();
+        }
+    }
+
+    private static void metrics(float scale) {
+        JsonObject metrics = new JsonObject();
+        metrics.addProperty("width", CSS_W);
+        metrics.addProperty("height", CSS_H);
+        metrics.addProperty("deviceScaleFactor", scale);
+        metrics.addProperty("mobile", true);
+        send("Emulation.setDeviceMetricsOverride", metrics);
+    }
+
+    private static void screencast() {
+        JsonObject sc = new JsonObject();
+        sc.addProperty("format", "jpeg");
+        sc.addProperty("quality", 92);
+        sc.addProperty("maxWidth", Math.round(CSS_W * dpr));
+        sc.addProperty("maxHeight", Math.round(CSS_H * dpr));
+        sc.addProperty("everyNthFrame", 1);
+        send("Page.startScreencast", sc);
+    }
+
+    /** Things that give a web page away (tap flashes, selection, scrollbars, bounce, new tabs): switched off. */
+    private static final String APP_FEEL = "(()=>{const css='*{-webkit-tap-highlight-color:transparent!important;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}"
+        + "input,textarea,[contenteditable]{-webkit-user-select:text!important;user-select:text!important}"
+        + "::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}"
+        + "html,body{overscroll-behavior:none!important;scrollbar-width:none!important}';"
+        + "const add=()=>{if(document.getElementById('hk-app'))return;const st=document.createElement('style');st.id='hk-app';st.textContent=css;(document.head||document.documentElement).appendChild(st)};"
+        + "add();document.addEventListener('DOMContentLoaded',add);"
+        + "window.open=(u)=>{if(u)location.href=u;return null};"
+        + "document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[target]');if(a)a.removeAttribute('target')},true);"
+        + "document.addEventListener('contextmenu',e=>e.preventDefault(),true);})()";
 
     static volatile String status = "";
     static volatile String problem;
@@ -236,12 +277,11 @@ final class PhoneTikTok {
             status = "Loading TikTok…";
             socket = HTTP.newWebSocketBuilder().buildAsync(URI.create(wsUrl), new Listener()).get(8, TimeUnit.SECONDS);
             send("Page.enable", new JsonObject());
-            JsonObject metrics = new JsonObject();
-            metrics.addProperty("width", CSS_W);
-            metrics.addProperty("height", CSS_H);
-            metrics.addProperty("deviceScaleFactor", DPR);
-            metrics.addProperty("mobile", true);
-            send("Emulation.setDeviceMetricsOverride", metrics);
+            dpr = wantDpr;
+            metrics(dpr);
+            JsonObject early = new JsonObject();
+            early.addProperty("source", APP_FEEL);
+            send("Page.addScriptToEvaluateOnNewDocument", early);
             // the phone layout of TikTok (like DevTools' device mode), with touch input
             JsonObject touch = new JsonObject();
             touch.addProperty("enabled", true);
@@ -288,6 +328,15 @@ final class PhoneTikTok {
                 Thread.sleep(150L);
                 if (System.currentTimeMillis() - shownAt > 1200L) break;
                 if (n++ % 4 == 0) applyVolume(); // new videos start at full volume: keep them at the phone's volume
+                // sharp at any phone size: once the size on screen settles, render the page at that resolution
+                if (Math.abs(wantDpr - dpr) > 0.04f && System.currentTimeMillis() - wantAt > 350L) {
+                    dpr = wantDpr;
+                    metrics(dpr);
+                    if (streaming) {
+                        send("Page.stopScreencast", new JsonObject());
+                        screencast();
+                    }
+                }
             }
         } catch (Throwable t) {
             if (problem == null) fail("TikTok stopped unexpectedly.");
@@ -301,13 +350,7 @@ final class PhoneTikTok {
         JsonObject life = new JsonObject();
         life.addProperty("state", "active");
         send("Page.setWebLifecycleState", life);
-        JsonObject sc = new JsonObject();
-        sc.addProperty("format", "jpeg");
-        sc.addProperty("quality", 72);
-        sc.addProperty("maxWidth", Math.round(CSS_W * DPR));
-        sc.addProperty("maxHeight", Math.round(CSS_H * DPR));
-        sc.addProperty("everyNthFrame", 1);
-        send("Page.startScreencast", sc);
+        screencast();
     }
 
     /** Stops the picture and freezes the page (videos stop playing) while the app is closed. */
@@ -505,8 +548,20 @@ final class PhoneTikTok {
             img.getRGB(0, 0, this.w, this.h, this.px, 0, this.w);
             net.minecraft.class_1011 n = this.texture.method_4525();
             if (n == null) return;
-            for (int y = 0, i = 0; y < this.h; y++) {
-                for (int x = 0; x < this.w; x++, i++) n.method_61941(x, y, this.px[i]);
+            // ARGB -> the image's ABGR, copied in one go (big pages at full resolution)
+            for (int i = 0; i < this.px.length; i++) {
+                int c = this.px[i];
+                this.px[i] = (c & 0xFF00FF00) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16);
+            }
+            try {
+                org.lwjgl.system.MemoryUtil.memIntBuffer(n.method_67769(), this.px.length).put(this.px);
+            } catch (Throwable t) {
+                for (int y = 0, i = 0; y < this.h; y++) {
+                    for (int x = 0; x < this.w; x++, i++) {
+                        int c = this.px[i];
+                        n.method_61941(x, y, (c & 0xFF00FF00) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16));
+                    }
+                }
             }
             this.texture.method_4524();
         }
@@ -616,7 +671,9 @@ final class PhoneTikTok {
         p.addProperty("expression", "document.querySelectorAll('video,audio').forEach(m=>{m.volume=" + String.format(java.util.Locale.ROOT, "%.2f", v) + ";m.muted=" + (v <= 0.001f) + ";});"
             + "for(const b of document.querySelectorAll('button,a,div[role=button],span')){const t=(b.textContent||'').trim();"
             + "if(/^(jetzt nicht|nicht jetzt|not now|maybe later|später)$/i.test(t)&&b.offsetParent)b.click();"
-            + "else if(/^(app öffnen|open app|get app|app holen|in der app öffnen|open in app)$/i.test(t)){const e=b.closest('button,a,div[role=button]')||b;e.style.visibility='hidden';}}");
+            + "else if(/^(app öffnen|open app|get app|app holen|in der app öffnen|open in app)$/i.test(t)){const e=b.closest('button,a,div[role=button]')||b;e.style.visibility='hidden';}}"
+            + "for(const e of document.querySelectorAll('[aria-label]')){if(/^(menü|menu|menü öffnen|open menu|hauptmenü|main menu)$/i.test(e.getAttribute('aria-label').trim()))e.style.visibility='hidden';}"
+            + APP_FEEL + ";");
         send("Runtime.evaluate", p);
     }
 

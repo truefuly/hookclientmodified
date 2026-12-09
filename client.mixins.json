@@ -61,6 +61,7 @@
     "CharacterLivingRendererMixin",
     "CharacterPlayerModelMixin",
     "PhoneFovMixin",
+    "PhoneSelfieMixin",
     "PhonePlayerModelMixin",
     "PhonePlayerRendererMixin",
     "ExtTickMixin",

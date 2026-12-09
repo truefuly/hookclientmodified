@@ -26,6 +26,12 @@ public final class PhoneScreen extends class_437 {
         return c.zoomShown;
     }
 
+    /** Selfie camera distance (arm's length) while the phone's front camera is on, else 0. */
+    public static float selfieDistance() {
+        PhoneScreen s = current;
+        return s != null && s.app instanceof PhoneApps.Camera c && c.selfie ? 1.15f : 0f;
+    }
+
     /** Focused: big in the middle and taking the mouse. Unfocused: at the side while you play. */
     boolean focused = true;
     private float focusT = -1f;
@@ -690,7 +696,7 @@ public final class PhoneScreen extends class_437 {
         }
         if (click.method_74245() != 0) return true;
         this.swipeUp = 0f;
-        this.homeSwipe = this.dragLastY >= PhoneGfx.H - 16 && this.dragLastY <= PhoneGfx.H + 4 && this.dragLastX >= 0 && this.dragLastX <= PhoneGfx.W;
+        this.homeSwipe = this.dragLastY >= PhoneGfx.H - 10 && this.dragLastY <= PhoneGfx.H + 4 && this.dragLastX >= 0 && this.dragLastX <= PhoneGfx.W;
         if (this.homeSwipe) {
             this.pending = -1;
             this.pendingAction = null;

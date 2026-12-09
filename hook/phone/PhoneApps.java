@@ -917,6 +917,7 @@ final class PhoneApps {
                 class_310.method_1551().field_1690.field_1842 = this.hudBefore;
             }
             this.worldShot = false;
+            dropPreview();
             if (this.before != null) class_310.method_1551().field_1690.method_31043(this.before);
             this.zoom = this.zoomShown = 1f;
         }
@@ -933,6 +934,53 @@ final class PhoneApps {
         }
 
         private volatile boolean worldShot;
+        /** Side mode: a live copy of the framed area, shown in the viewfinder. */
+        private net.minecraft.class_1043 preview;
+        private PhoneGfx.Tex previewTex;
+        private long previewAt;
+        private boolean previewFailed;
+
+        /** Copies the framed part of the game picture into the viewfinder texture (on the graphics card, every frame). */
+        void updatePreview() {
+            try {
+                class_310 mc = class_310.method_1551();
+                net.minecraft.class_276 fb = mc.method_1522();
+                com.mojang.blaze3d.textures.GpuTexture src = fb.method_30277();
+                if (src == null) return;
+                int w = src.getWidth(0), h = src.getHeight(0);
+                if (w < 4 || h < 4) return;
+                if (this.preview == null || this.previewTex.w() != w || this.previewTex.h() != h) {
+                    dropPreview();
+                    this.preview = new net.minecraft.class_1043(() -> "Hook phone camera", w, h, false);
+                    net.minecraft.class_2960 id = net.minecraft.class_2960.method_60655("hook", "phone_camera/" + System.nanoTime());
+                    mc.method_1531().method_4616(id, this.preview);
+                    this.previewTex = new PhoneGfx.Tex(id, w, h);
+                }
+                com.mojang.blaze3d.textures.GpuTexture dst = this.preview.method_68004();
+                if (dst == null) return;
+                // the game picture's rows start at the bottom: copy from there, drawn flipped back below
+                // the whole picture 1:1 (cheap on the graphics card); the viewfinder shows the framed part of it
+                com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(src, dst, 0, 0, 0, 0, 0, w, h);
+                this.previewAt = System.currentTimeMillis();
+            } catch (Throwable t) {
+                this.previewAt = 0;
+                if (!this.previewFailed) {
+                    this.previewFailed = true;
+                    System.err.println("Hook Phone: camera preview unavailable: " + t);
+                    if (System.getProperty("hook.carttest") != null) t.printStackTrace(System.out);
+                }
+            }
+        }
+
+        String previewInfo() {
+            return "tex=" + this.previewTex + " age=" + (System.currentTimeMillis() - this.previewAt) + " rect=" + java.util.Arrays.toString(centreRect());
+        }
+
+        private void dropPreview() {
+            if (this.previewTex != null) class_310.method_1551().method_1531().method_4615(this.previewTex.id());
+            this.preview = null;
+            this.previewTex = null;
+        }
 
         /** The part of the game screen an unfocused photo keeps: the viewfinder's shape around the crosshair. */
         static int[] centreRect() {
@@ -1046,7 +1094,16 @@ final class PhoneApps {
 
         @Override
         void render(PhoneScreen s, PhoneGfx g) {
-            // the viewfinder is a window: the world shows through
+            // the viewfinder is a window: the world shows through. At the side it shows the framed area live instead
+            if (!s.focused) {
+                g.rect(0, VF_TOP, PhoneGfx.W, PhoneGfx.H - VF_TOP - VF_BOTTOM, 0xFF000000);
+                if (this.previewTex != null && System.currentTimeMillis() - this.previewAt < 500L) {
+                    PhoneGfx.Tex t = this.previewTex;
+                    int[] r = centreRect();
+                    // rows of the game picture start at the bottom: drawn flipped
+                    g.region(t, 0, VF_TOP, PhoneGfx.W, PhoneGfx.H - VF_TOP - VF_BOTTOM, r[0], t.h() - r[1], r[2] - r[0], -(r[3] - r[1]), 0xFFFFFFFF);
+                }
+            }
             if (this.grid) {
                 for (int i = 1; i < 3; i++) {
                     g.rect(PhoneGfx.W * i / 3f, 40, 0.6f, PhoneGfx.H - 120, 0x44FFFFFF);
@@ -1779,7 +1836,8 @@ final class PhoneApps {
     // =================================================================== TikTok
 
     static final class TikTok extends App {
-        static final float TOP = 18, VIEW_H = PhoneGfx.H - TOP;
+        /** The page sits between the status bar and a thin strip for the home bar (so TikTok's own bottom bar can be tapped). */
+        static final float TOP = 18, SAFE = 10, VIEW_H = PhoneGfx.H - TOP - SAFE;
         private boolean touching;
         private float tx, ty;
         private long moveAt;
@@ -1790,7 +1848,7 @@ final class PhoneApps {
         }
 
         private static boolean inView(float x, float y) {
-            return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= PhoneGfx.H;
+            return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= TOP + VIEW_H;
         }
 
         @Override
@@ -1875,6 +1933,7 @@ final class PhoneApps {
             g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0xFF000000);
             PhoneGfx.Tex t = PhoneTikTok.loggingIn() ? null : PhoneTikTok.texture();
             if (t != null) {
+                PhoneTikTok.viewPixels(s.g.X(PhoneGfx.W) - s.g.X(0));
                 g.image(t, 0, TOP, PhoneGfx.W, VIEW_H);
                 return;
             }

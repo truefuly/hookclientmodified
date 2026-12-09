@@ -325,10 +325,12 @@ final class PhoneUi {
             if (focused) {
                 g.round(x - 0.6f, y - 0.6f, w + 1.2f, 0.9f, 0, 0x00000000);
             }
+            // a tall text box (notes, long messages) starts writing at the top, like a real phone
+            boolean top = this.multiline && minH > lh * 2 + 9;
             if (this.text.length() == 0) {
-                g.text(g.fit(this.hint, w - 12, size), x + 7, y + (Math.min(h, minH) - g.th(size)) / 2 + 0.5f, s.sub(), size);
+                g.text(g.fit(this.hint, w - 12, size), x + 7, top ? y + 6 : y + (Math.min(h, minH) - g.th(size)) / 2 + 0.5f, s.sub(), size);
             }
-            float ty = y + (lines.size() == 1 ? (h - g.th(size)) / 2 + 0.5f : 5);
+            float ty = y + (top ? 6 : lines.size() == 1 ? (h - g.th(size)) / 2 + 0.5f : 5);
             String last = "";
             for (int i = 0; i < lines.size(); i++) {
                 String l = lines.get(i);

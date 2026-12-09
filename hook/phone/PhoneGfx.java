@@ -107,8 +107,14 @@ final class PhoneGfx {
 
     // ------------------------------------------------------------------ text
 
-    int k(float size) {
-        return Math.max(1, Math.round(this.p * 1.1f * size * this.ts));
+    /**
+     * Text scale in screen pixels per font pixel. Small scales stay whole numbers (crisp pixel font); from 2 up it moves
+     * in half steps, so text grows with the phone (focused, full screen) instead of jumping a whole step smaller.
+     */
+    float k(float size) {
+        float raw = this.p * 1.1f * size * this.ts;
+        if (raw < 1.75f) return Math.max(1, Math.round(raw));
+        return Math.max(2f, Math.round(raw * 2f) / 2f);
     }
 
     /** Text height in points. */
@@ -121,7 +127,7 @@ final class PhoneGfx {
     }
 
     void text(String s, float x, float y, int c, float size) {
-        int k = k(size);
+        float k = k(size);
         this.ctx.method_51448().pushMatrix();
         this.ctx.method_51448().translate(X(x), Y(y));
         this.ctx.method_51448().scale(k, k);

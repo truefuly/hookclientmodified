@@ -171,7 +171,10 @@ public final class PhoneModule extends Module {
     @EventListener
     public void onRender3D(Render3DEvent e) {
         PhoneScreen s = PhoneScreen.current;
-        if (s != null && s.app instanceof PhoneApps.Camera cam) cam.captureWorldIfAsked();
+        if (s != null && s.app instanceof PhoneApps.Camera cam) {
+            cam.captureWorldIfAsked();
+            if (!s.focused) cam.updatePreview();
+        }
     }
 
     @EventListener
