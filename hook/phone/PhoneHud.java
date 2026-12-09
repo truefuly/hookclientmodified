@@ -30,35 +30,40 @@ final class PhoneHud {
             PhoneCall.State st = PhoneCall.state;
             String key = keyName();
             if (st == PhoneCall.State.INCOMING) {
-                // small call pill at the top: skin face, name, decline / accept with their keys
-                float p2 = Math.max(1f, p * 0.7f);
-                w = 176;
+                // the call pop-up: a clean dark pill at the top, the caller's face in a circle, decline / accept with their keys
+                float q = crispScale(s);
+                w = 214;
                 float gts = g.ts;
-                g = new PhoneGfx(ctx, sw / 2f - w * p2 / 2f, 5 * p, p2);
+                g = new PhoneGfx(ctx, Math.round(sw / 2f - w * q / 2f), Math.round(6 * q), q);
                 g.ts = gts;
+                g.crisp = true;
                 float pulse = (float) (Math.sin(System.currentTimeMillis() / 220.0) * 0.5 + 0.5);
-                float age = Math.min(1f, (System.currentTimeMillis() - PhoneCall.stateAt) / 280f);
-                float ph = 38, top = -ph - 8 + (ph + 8) * PhoneScreen.ease(age);
-                g.round(0, top, w, ph, ph / 2, 0xF2141519);
+                float age = Math.min(1f, (System.currentTimeMillis() - PhoneCall.stateAt) / 300f);
+                float ph = 46, top = -ph - 10 + (ph + 10) * PhoneScreen.ease(age);
+                g.round(0, top, w, ph, ph / 2, 0xF20E0F12);
+                g.round(0.5f, top + 0.5f, w - 1, ph * 0.45f, ph / 2, 0x0DFFFFFF);
                 String name = d.name(PhoneCall.peer);
-                float hs = 26;
-                g.round(6 - pulse * 1.5f, top + 6 - pulse * 1.5f, hs + pulse * 3, hs + pulse * 3, 5, PhoneGfx.alpha(0xFF34C759, 0.25f + pulse * 0.35f));
-                g.head(PhoneCall.peer, name, 6, top + 6, hs);
-                g.text(g.fit(name, w - 112, 0.8f), 38, top + 8, 0xFFFFFFFF, 0.8f);
-                g.text(PhoneCall.video ? "FaceTime video" : "Hook call", 38, top + 21, 0xFF9C9DA6, 0.6f);
-                // decline (red) and accept (green), each with the key that does it
+                float hs = 32, hx = 7, hy = top + (ph - hs) / 2;
+                // a soft green ring that breathes while it rings
+                g.circle(hx + hs / 2, hy + hs / 2, hs / 2 + 2 + pulse * 1.5f, PhoneGfx.alpha(0xFF34C759, 0.35f + pulse * 0.4f));
+                g.circle(hx + hs / 2, hy + hs / 2, hs / 2 + 1, 0xFF0E0F12);
+                g.headRound(PhoneCall.peer, name, hx, hy, hs);
+                float tx = hx + hs + 8;
+                g.text(g.fit(name, w - tx - 70, 0.8f), tx, top + 11, 0xFFFFFFFF, 0.8f);
+                g.text(PhoneCall.video ? "FaceTime video" : "Hook Phone call", tx, top + 26, 0xFF9C9DA6, 0.6f);
                 String dk = keyName(PhoneModule.instance.declineKey.getValue(), "N");
                 float cy = top + ph / 2;
-                g.circle(w - 52, cy, 12, 0xFFFF3B30);
-                PhoneUi.glyph(g, "end", w - 57, cy - 5, 10, 0xFFFFFFFF);
-                g.circle(w - 20, cy, 12, 0xFF34C759);
-                PhoneUi.glyph(g, PhoneCall.video ? "video" : "phone", w - 25, cy - 5, 10, 0xFFFFFFFF);
-                keyCap(g, w - 52, top + ph + 3, dk);
-                keyCap(g, w - 20, top + ph + 3, key);
+                g.circle(w - 56, cy, 14, 0xFFFF3B30);
+                PhoneUi.glyph(g, "end", w - 61, cy - 5, 10, 0xFFFFFFFF);
+                g.circle(w - 22, cy, 14, 0xFF34C759);
+                PhoneUi.glyph(g, PhoneCall.video ? "video" : "phone", w - 27, cy - 5, 10, 0xFFFFFFFF);
+                keyCap(g, w - 56, top + ph + 3, dk);
+                keyCap(g, w - 22, top + ph + 3, key);
                 return;
             }
             // with the phone out, calls and banners show on the phone itself
-            if (PhoneScreen.current != null) return;
+            // (sideways the phone shows only the video: then the pop-ups come here too)
+            if (PhoneScreen.current != null && !PhoneScreen.current.isLand()) return;
             if (PhoneCall.busy() || st == PhoneCall.State.ENDED) {
                 String name = PhoneCall.peer == null ? "" : d.name(PhoneCall.peer);
                 String t = st == PhoneCall.State.LIVE ? String.format("%02d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60)
@@ -81,17 +86,37 @@ final class PhoneHud {
                 if (banner != null && (!d.settings.banners || d.settings.dnd)) banner = null;
             }
             if (banner == null) return;
+            // the message pop-up: same dark pill style, round face, name, the message on up to two sharp lines
+            float q = crispScale(s);
+            float bw = 220;
+            PhoneGfx b = new PhoneGfx(ctx, Math.round(sw / 2f - bw * q / 2f), Math.round(6 * q), q);
+            b.ts = g.ts;
+            b.crisp = true;
+            java.util.List<String> lines = b.wrap(banner.text(), bw - 58, 0.66f);
+            if (lines.size() > 2) {
+                lines = new java.util.ArrayList<>(lines.subList(0, 2));
+                lines.set(1, b.fit(lines.get(1) + "…", bw - 58, 0.66f));
+            }
+            float bh = 24 + Math.max(1, lines.size()) * 10 + 4;
             float age = (System.currentTimeMillis() - bannerAt) / 1000f;
             float in = PhoneScreen.ease(Math.min(1f, age / 0.3f)), out = age > 4.1f ? PhoneScreen.ease(Math.min(1f, (age - 4.1f) / 0.35f)) : 0f;
-            float y = -48 + 48 * in - 48 * out;
-            g.round(0, y, w, 40, 11, bg);
-            g.head(banner.uuid(), banner.title(), 8, y + 7, 26);
-            g.text(g.fit(banner.title(), w - 80, 0.8f), 42, y + 7, fg, 0.8f);
-            g.textR("Phone", w - 8, y + 7.5f, sub, 0.55f);
-            g.text(g.fit(banner.text(), w - 50, 0.66f), 42, y + 22, sub, 0.66f);
+            float y = -bh - 10 + (bh + 10) * in - (bh + 10) * out;
+            b.round(0, y, bw, bh, 18, 0xF20E0F12);
+            b.round(0.5f, y + 0.5f, bw - 1, Math.min(bh, 20), 18, 0x0DFFFFFF);
+            float hs = 30;
+            b.headRound(banner.uuid(), banner.title(), 9, y + 8, hs);
+            String kind = "request".equals(banner.kind()) ? "Friends" : "missed".equals(banner.kind()) ? "FaceTime" : "Messages";
+            b.text(b.fit(banner.title(), bw - 110, 0.78f), 47, y + 8, 0xFFFFFFFF, 0.78f);
+            b.textR(kind + " · now", bw - 12, y + 9, 0xFF8E8E96, 0.55f);
+            for (int i = 0; i < lines.size(); i++) b.text(lines.get(i), 47, y + 21 + i * 10, 0xFFD6D6DC, 0.66f);
         } finally {
             ctx.method_51448().popMatrix();
         }
+    }
+
+    /** Whole screen pixels per point, about the GUI scale: pop-ups stay sharp and readable at every size. */
+    private static float crispScale(float guiScale) {
+        return Math.max(1f, Math.round(guiScale * 0.75f));
     }
 
     static String keyName() {
@@ -117,6 +142,18 @@ final class PhoneHud {
                 case 344 -> "Right Shift";
                 case 345 -> "Right Ctrl";
                 case 346 -> "Right Alt";
+                case 262 -> "Right";
+                case 263 -> "Left";
+                case 264 -> "Down";
+                case 265 -> "Up";
+                case 260 -> "Insert";
+                case 261 -> "Delete";
+                case 266 -> "Page Up";
+                case 267 -> "Page Down";
+                case 268 -> "Home";
+                case 269 -> "End";
+                case 283 -> "Print";
+                case 284 -> "Pause";
                 default -> k >= 290 && k <= 314 ? "F" + (k - 289) : fallback;
             };
         } catch (Throwable t) {

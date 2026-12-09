@@ -794,6 +794,17 @@ final class PhoneTikTok {
     }
 
     /** Test only: runs a script in the page and prints its result. */
+    /** Runs a bit of script as if the user had tapped (so play is allowed). */
+    static void run(String js) {
+        if (!ready) return;
+        OUT.execute(() -> {
+            JsonObject p = new JsonObject();
+            p.addProperty("expression", js);
+            p.addProperty("userGesture", true);
+            send("Runtime.evaluate", p);
+        });
+    }
+
     static void evalForTest(String js) {
         if (!ready) return;
         OUT.execute(() -> {

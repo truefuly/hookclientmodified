@@ -332,10 +332,75 @@ public final class PhoneCall {
 
     // ------------------------------------------------------------------ audio
 
+    /** Devices that can record (microphones), by name. */
+    static java.util.List<String> mics() {
+        return devices(javax.sound.sampled.TargetDataLine.class);
+    }
+
+    /** Devices that can play (speakers, headphones), by name. */
+    static java.util.List<String> speakers() {
+        return devices(javax.sound.sampled.SourceDataLine.class);
+    }
+
+    private static java.util.List<String> devices(Class<?> kind) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        javax.sound.sampled.DataLine.Info want = new javax.sound.sampled.DataLine.Info(kind, FORMAT);
+        try {
+            for (javax.sound.sampled.Mixer.Info mi : AudioSystem.getMixerInfo()) {
+                String n = mi.getName();
+                // the "Primary ..." entries are just Windows' default again; ports cannot carry sound
+                if (n == null || n.startsWith("Port ") || n.startsWith("Primary ") || n.startsWith("Primär")) continue;
+                try {
+                    if (AudioSystem.getMixer(mi).isLineSupported(want) && !out.contains(n)) out.add(n);
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static javax.sound.sampled.Mixer.Info find(String name) {
+        if (name == null || name.isEmpty()) return null;
+        for (javax.sound.sampled.Mixer.Info mi : AudioSystem.getMixerInfo()) if (name.equals(mi.getName())) return mi;
+        return null;
+    }
+
+    /** The chosen microphone (Settings > Audio), or Windows' default when none is chosen or it is gone. */
+    private static TargetDataLine micLine() throws Exception {
+        javax.sound.sampled.Mixer.Info mi = find(PhoneData.get().settings.micDevice);
+        if (mi != null) {
+            try {
+                return AudioSystem.getTargetDataLine(FORMAT, mi);
+            } catch (Throwable ignored) {
+            }
+        }
+        return AudioSystem.getTargetDataLine(FORMAT);
+    }
+
+    /** The chosen headphones / speakers, or Windows' default. */
+    private static SourceDataLine speakerLine() throws Exception {
+        javax.sound.sampled.Mixer.Info mi = find(PhoneData.get().settings.speakerDevice);
+        if (mi != null) {
+            try {
+                return AudioSystem.getSourceDataLine(FORMAT, mi);
+            } catch (Throwable ignored) {
+            }
+        }
+        return AudioSystem.getSourceDataLine(FORMAT);
+    }
+
+    /** A device was picked while a call runs: switch to it right away. */
+    static void devicesChanged() {
+        if (state != State.LIVE) return;
+        stopAudio();
+        startAudio();
+    }
+
     private static void startAudio() {
         micProblem = null;
         try {
-            SourceDataLine line = AudioSystem.getSourceDataLine(FORMAT);
+            SourceDataLine line = speakerLine();
             line.open(FORMAT, 16000 * 2 / 2); // 500 ms buffer
             line.start();
             out = line;
@@ -368,7 +433,7 @@ public final class PhoneCall {
     private static void micLoop() {
         TargetDataLine mic = null;
         try {
-            mic = AudioSystem.getTargetDataLine(FORMAT);
+            mic = micLine();
             mic.open(FORMAT, 16000 * 2 / 5);
             mic.start();
         } catch (Throwable t) {

@@ -63,6 +63,10 @@ public final class PhoneData {
         public float volume = 0.8f;
         public List<String> installed = new ArrayList<>();
         public List<String> dock = new ArrayList<>(List.of("messages", "facetime", "camera", "settings"));
+        /** Video keys (action id -> GLFW key code, -1 = none), set in Settings > Keybinds. */
+        public Map<String, Integer> keys = new LinkedHashMap<>();
+        /** Call devices by name ("" = the system default). */
+        public String micDevice = "", speakerDevice = "";
     }
 
     public String priv, pub;

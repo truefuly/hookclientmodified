@@ -1306,11 +1306,18 @@ final class PhoneApps {
         private String tiktokNote = "";
         private boolean confirmYouTube;
         private String youtubeNote = "";
+        /** Keybinds page: the action waiting for a key press. */
+        private String capturing;
+        private java.util.List<String> micList, speakerList;
 
         private static final int BLUE = 0xFF0A84FF, INDIGO = 0xFF5856D6, RED = 0xFFFF3B30, PINK = 0xFFFF2D55, GREEN = 0xFF34C759, GREY = 0xFF8E8E93, TEAL = 0xFF30B0C7;
 
         @Override
         boolean back(PhoneScreen s) {
+            if (this.capturing != null) {
+                this.capturing = null; // Esc while waiting for a key: nothing changes
+                return true;
+            }
             if (this.page != null) {
                 this.page = null;
                 this.confirmTikTok = false;
@@ -1344,6 +1351,8 @@ final class PhoneApps {
                 case "display" -> "Display";
                 case "notifications" -> "Notifications";
                 case "privacy" -> "Privacy & Security";
+                case "keybinds" -> "Keybinds";
+                case "audio" -> "Audio";
                 default -> "General";
             };
             float top = 37;
@@ -1352,6 +1361,8 @@ final class PhoneApps {
                 case "display" -> display(s, g, st, top - this.sc.off + 10, true);
                 case "notifications" -> notifications(s, g, st, top - this.sc.off + 10, true);
                 case "privacy" -> privacy(s, g, st, top - this.sc.off + 10, true);
+                case "keybinds" -> keybinds(s, g, st, top - this.sc.off + 10, true);
+                case "audio" -> audio(s, g, st, top - this.sc.off + 10, true);
                 default -> general(s, g, st, top - this.sc.off + 10, true);
             };
             this.sc.update(s.dt, content - (top - this.sc.off) + 12, PhoneGfx.H - top);
@@ -1363,6 +1374,8 @@ final class PhoneApps {
                 case "display" -> display(s, g, st, y, false);
                 case "notifications" -> notifications(s, g, st, y, false);
                 case "privacy" -> privacy(s, g, st, y, false);
+                case "keybinds" -> keybinds(s, g, st, y, false);
+                case "audio" -> audio(s, g, st, y, false);
                 default -> general(s, g, st, y, false);
             }
             g.unclip();
@@ -1372,7 +1385,7 @@ final class PhoneApps {
         // ---------------------------------------------------------------- main list
 
         private void main(PhoneScreen s, PhoneGfx g, PhoneData.Settings st) {
-            this.sc.update(s.dt, 300, PhoneGfx.H - 18);
+            this.sc.update(s.dt, 362, PhoneGfx.H - 18);
             this.sc.top = 18;
             g.clip(0, 18, PhoneGfx.W, PhoneGfx.H - 18);
             float y = PhoneUi.largeTitle(s, g, "Settings", 0) - this.sc.off;
@@ -1400,6 +1413,14 @@ final class PhoneApps {
             PhoneUi.row(s, g, y, BLUE, "hand", "Privacy & Security", null, () -> open("privacy"));
             PhoneUi.rowSep(s, g, 37, y + 24);
             PhoneUi.row(s, g, y + 24, GREY, "gear", "General", null, () -> open("general"));
+            y += 58;
+            PhoneUi.group(s, g, y, 48);
+            PhoneUi.row(s, g, y, TEAL, "keys", "Keybinds", null, () -> open("keybinds"));
+            PhoneUi.rowSep(s, g, 37, y + 24);
+            PhoneUi.row(s, g, y + 24, GREEN, "mic", "Audio", null, () -> {
+                this.micList = null;
+                open("audio");
+            });
             y += 60;
             g.textC("Hook Phone 1.0", PhoneGfx.W / 2, y, s.sub(), 0.55f);
             g.unclip();
@@ -1428,7 +1449,92 @@ final class PhoneApps {
             return y + 8 + lines.size() * 8.5f;
         }
 
+        @Override
+        boolean key(PhoneScreen s, int code) {
+            if (this.capturing == null) return false;
+            // Backspace / Delete: no key for this action
+            PhoneKeys.set(this.capturing, code == 259 || code == 261 ? -1 : code);
+            this.capturing = null;
+            PhoneSounds.tap();
+            return true;
+        }
+
         // ---------------------------------------------------------------- pages
+
+        private float keybinds(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
+            y = footer(s, g, y - 4, "Keys for YouTube and TikTok that work while you play with the phone at the side. Tap a row, then press a key (Backspace removes it).", measure) + 6;
+            int n = PhoneKeys.ACTIONS.size();
+            if (!measure) PhoneUi.group(s, g, y, n * 30);
+            for (int i = 0; i < n; i++) {
+                PhoneKeys.Action a = PhoneKeys.ACTIONS.get(i);
+                float ry = y + i * 30;
+                if (!measure) {
+                    boolean wait = a.id().equals(this.capturing);
+                    String v = wait ? "Press a key…" : PhoneKeys.name(PhoneKeys.key(a.id()));
+                    boolean h = s.hit(8, ry, PhoneGfx.W - 16, 30, () -> {
+                        this.capturing = a.id().equals(this.capturing) ? null : a.id();
+                        PhoneSounds.tap();
+                    });
+                    if (h) g.rect(8, ry, PhoneGfx.W - 16, 30, s.sep());
+                    g.text(a.label(), 16, ry + 6, s.fg(), 0.66f);
+                    g.text(g.fit(a.hint(), 100, 0.48f), 16, ry + 18, s.sub(), 0.48f);
+                    float bw = Math.max(34, g.tw(v, 0.58f) + 12);
+                    g.round(PhoneGfx.W - 14 - bw, ry + 8, bw, 14, 4, wait ? s.accent() : s.sep());
+                    g.textC(v, PhoneGfx.W - 14 - bw / 2, ry + 15 - g.th(0.58f) / 2, wait ? 0xFFFFFFFF : s.fg(), 0.58f);
+                    if (i < n - 1) PhoneUi.rowSep(s, g, 16, ry + 30);
+                }
+            }
+            y += n * 30 + 6;
+            if (!measure) {
+                PhoneUi.group(s, g, y, 24);
+                PhoneUi.button(s, g, 8, y, PhoneGfx.W - 16, 24, "Remove all keys", s.card(), 0xFFFF453A, () -> {
+                    for (PhoneKeys.Action a : PhoneKeys.ACTIONS) PhoneKeys.set(a.id(), -1);
+                    this.capturing = null;
+                });
+            }
+            return y + 30;
+        }
+
+        private float deviceList(PhoneScreen s, PhoneGfx g, float y, String title, java.util.List<String> names, String chosen, java.util.function.Consumer<String> pick, boolean measure) {
+            if (!measure) PhoneUi.sectionLabel(s, g, title, y);
+            y += 10;
+            int n = names.size() + 1;
+            if (!measure) {
+                PhoneUi.group(s, g, y, n * 22);
+                for (int i = 0; i < n; i++) {
+                    String name = i == 0 ? "" : names.get(i - 1);
+                    float ry = y + i * 22;
+                    boolean sel = name.equals(chosen) || i == 0 && (chosen == null || chosen.isEmpty() || !names.contains(chosen));
+                    boolean h = s.hit(8, ry, PhoneGfx.W - 16, 22, () -> {
+                        pick.accept(name);
+                        PhoneSounds.tap();
+                    });
+                    if (h) g.rect(8, ry, PhoneGfx.W - 16, 22, s.sep());
+                    g.text(g.fit(i == 0 ? "Windows default" : name, PhoneGfx.W - 50, 0.62f), 16, ry + 11 - g.th(0.62f) / 2, s.fg(), 0.62f);
+                    if (sel) PhoneUi.glyph(g, "check", PhoneGfx.W - 26, ry + 7, 8, s.accent());
+                    if (i < n - 1) PhoneUi.rowSep(s, g, 16, ry + 22);
+                }
+            }
+            return y + n * 22 + 8;
+        }
+
+        private float audio(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
+            if (this.micList == null) {
+                this.micList = PhoneCall.mics();
+                this.speakerList = PhoneCall.speakers();
+            }
+            y = deviceList(s, g, y, "Microphone", this.micList, st.micDevice, n -> {
+                st.micDevice = n;
+                s.data.changed();
+                PhoneCall.devicesChanged();
+            }, measure);
+            y = deviceList(s, g, y + 4, "Headphones / Speakers", this.speakerList, st.speakerDevice, n -> {
+                st.speakerDevice = n;
+                s.data.changed();
+                PhoneCall.devicesChanged();
+            }, measure);
+            return footer(s, g, y, "Used for FaceTime calls. A change works at once, even during a call.", measure);
+        }
 
         private float wallpapers(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
             String[] walls = {"taiga", "amethyst", "badlands", "cabin", "lush_cave", "nether"};
@@ -2025,7 +2131,8 @@ final class PhoneApps {
             return PhoneData.get().settings.dark; // the status bar matches YouTube's light / dark look
         }
 
-        private static boolean inView(float x, float y) {
+        private static boolean inView(PhoneScreen s, float x, float y) {
+            if (s.isLand()) return x >= 0 && x <= PhoneGfx.H && y >= 0 && y <= PhoneGfx.W;
             return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= TOP + VIEW_H;
         }
 
@@ -2034,16 +2141,33 @@ final class PhoneApps {
             PhoneYouTube.close();
         }
 
-        private static double cssX(float x) {
+        // sideways the whole screen is the page (LAND_W x LAND_H), upright it sits between status bar and home strip
+        private static double cssX(PhoneScreen s, float x) {
+            if (s.isLand()) return Math.max(0, Math.min(PhoneYouTube.LAND_W - 1, x / PhoneGfx.H * PhoneYouTube.LAND_W));
             return Math.max(0, Math.min(PhoneYouTube.CSS_W - 1, x / PhoneGfx.W * PhoneYouTube.CSS_W));
         }
 
-        private static double cssY(float y) {
+        private static double cssY(PhoneScreen s, float y) {
+            if (s.isLand()) return Math.max(0, Math.min(PhoneYouTube.LAND_H - 1, y / PhoneGfx.W * PhoneYouTube.LAND_H));
             return Math.max(0, Math.min(PhoneYouTube.CSS_H - 1, (y - TOP) / VIEW_H * PhoneYouTube.CSS_H));
+        }
+
+        /** Sideways: the video, edge to edge, pixel for pixel. */
+        void renderLand(PhoneScreen s, PhoneGfx g) {
+            PhoneYouTube.shown();
+            PhoneGfx.Tex t = PhoneYouTube.texture();
+            if (t == null || t.w() < t.h()) return; // the page is still upright for a moment
+            PhoneYouTube.viewPixels(g.X(PhoneGfx.H) - g.X(0));
+            g.pixelImage(t, 0, 0, PhoneGfx.H, PhoneGfx.W);
         }
 
         @Override
         boolean back(PhoneScreen s) {
+            // Esc / right click while sideways: back upright first
+            if (PhoneYouTube.land) {
+                PhoneYouTube.rotate();
+                return true;
+            }
             // Esc / right click: one page back inside YouTube first, then out of the app
             if (PhoneYouTube.ready && PhoneYouTube.canGoBack()) {
                 PhoneYouTube.back();
@@ -2054,11 +2178,11 @@ final class PhoneApps {
 
         @Override
         void press(PhoneScreen s, float x, float y) {
-            this.touching = inView(x, y) && PhoneYouTube.ready;
+            this.touching = inView(s, x, y) && PhoneYouTube.ready;
             if (!this.touching) return;
             this.tx = x;
             this.ty = y;
-            PhoneYouTube.touch("touchStart", cssX(x), cssY(y));
+            PhoneYouTube.touch("touchStart", cssX(s, x), cssY(s, y));
         }
 
         @Override
@@ -2069,21 +2193,21 @@ final class PhoneApps {
             long now = System.nanoTime();
             if (now - this.moveAt < 12_000_000L) return;
             this.moveAt = now;
-            PhoneYouTube.touch("touchMove", cssX(this.tx), cssY(this.ty));
+            PhoneYouTube.touch("touchMove", cssX(s, this.tx), cssY(s, this.ty));
         }
 
         @Override
         void release(PhoneScreen s) {
             if (!this.touching) return;
             this.touching = false;
-            PhoneYouTube.touch("touchMove", cssX(this.tx), cssY(this.ty));
-            PhoneYouTube.touch("touchEnd", cssX(this.tx), cssY(this.ty));
+            PhoneYouTube.touch("touchMove", cssX(s, this.tx), cssY(s, this.ty));
+            PhoneYouTube.touch("touchEnd", cssX(s, this.tx), cssY(s, this.ty));
         }
 
         @Override
         void scroll(PhoneScreen s, float v) {
             // the wheel scrolls the page (lists, comments)
-            if (v != 0) PhoneYouTube.wheel(PhoneYouTube.CSS_W / 2.0, PhoneYouTube.CSS_H / 2.0, -v * 140);
+            if (v != 0) PhoneYouTube.wheel(PhoneYouTube.cw() / 2.0, PhoneYouTube.ch() / 2.0, -v * 140);
         }
 
         @Override

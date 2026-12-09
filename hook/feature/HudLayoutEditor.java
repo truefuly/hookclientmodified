@@ -96,6 +96,10 @@ public final class HudLayoutEditor {
         if (bp == null && var7) bp = new SchematicBuilderModule.Progress("Pumpkin Farm", 1384, 2210, 62.6, "~4m 10s left \u00B7 done at 19:42", "Building", false);
         final SchematicBuilderModule.Progress fbp = bp;
         this.element(var1, HudSection.BUILDER, fbp != null && var4.inWorld(), var2, var3, 0.0f, var7, var8, var10, () -> this.builderSize(var1, fbp), (bx, by) -> this.drawBuilder(var1, bx, by, fbp, var5));
+        // the phone (Hook Phone): only a frame to move and resize in the editor, the phone draws itself in game
+        final int fsw = var2, fsh = var3;
+        this.element(var1, HudSection.PHONE, var7 && var4.inWorld() && hook.phone.PhoneModule.active(), var2, var3, 0.0f, var7, var8, var10,
+            () -> hook.phone.PhoneModule.sideBox(fsw, fsh, this.scaleOf(HudSection.PHONE)), (px, py) -> this.drawPhoneGhost(var1, px, py, fsw, fsh));
         if (this.draggingPart != null) {
             float g = guiScale();
             float[] pr = this.partRect(this.draggingPart);
@@ -389,6 +393,28 @@ public final class HudLayoutEditor {
 
     float[] boundsOf(HudSection section) {
         return this.bounds.get(section);
+    }
+
+    /** Where a moved element sits for this size, or null while it was never moved (for things that draw themselves). */
+    public float[] movedPosition(HudSection sec, float w, float h, int sw, int sh) {
+        this.load();
+        adsdzhecwnzmbs pl = this.places.get(sec);
+        if (pl == null || !pl.moved) return null;
+        float uu = Math.max(0.5f, (float) sh / 1080.0f * (this.lastOptions == null ? 1.0f : this.lastOptions.scale));
+        float x = pl.centerX ? sw / 2.0f + pl.ox * uu - w / 2.0f : pl.right ? sw - pl.ox * uu - w : pl.ox * uu;
+        float y = pl.centerY ? sh / 2.0f + pl.oy * uu - h / 2.0f : pl.bottom ? sh - pl.oy * uu - h : pl.oy * uu;
+        return new float[]{clamp(x, 0.0f, Math.max(0.0f, sw - w)), clamp(y, 0.0f, Math.max(0.0f, sh - h))};
+    }
+
+    /** A phone outline in the editor while the phone itself is in the pocket. */
+    private void drawPhoneGhost(UiRenderer ui, float x, float y, int sw, int sh) {
+        if (hook.phone.PhoneModule.phoneOut()) return; // the real phone is right there
+        float[] b = hook.phone.PhoneModule.sideBox(sw, sh, this.scaleOf(HudSection.PHONE));
+        float r = b[0] * 0.08f;
+        ui.round(x, y, b[0], b[1], r, UiRenderer.argb(0.85f, 22, 24, 29));
+        ui.round(x + b[0] * 0.06f, y + b[1] * 0.065f, b[0] * 0.88f, b[1] * 0.87f, r * 0.6f, UiRenderer.argb(0.9f, 40, 44, 54));
+        float ts = Math.max(8.0f, b[0] * 0.1f);
+        ui.text("Phone", x + b[0] / 2.0f - ui.textWidth("Phone", ts, 1) / 2.0f, y + b[1] / 2.0f - ts / 2.0f, ts, 1, UiRenderer.white(0.85f));
     }
 
     float scaleOf(HudSection section) {
@@ -1061,6 +1087,10 @@ public final class HudLayoutEditor {
                 fArray3[1] = this.d(10.0f);
                 break;
             }
+            case 9: {
+                fArray = hook.phone.PhoneModule.sideDefault(var4, var5, var2, var3);
+                break;
+            }
             default: {
                 float[] fArray4 = new float[2];
                 fArray4[0] = this.d(10.0f);
@@ -1331,7 +1361,8 @@ public final class HudLayoutEditor {
         EFFECT_TIMER("Effect Timer"),
         MUSIC_BAR("Music Bar"),
         BUILDER("Schematic Builder"),
-        ARMOR("Armor HUD");
+        ARMOR("Armor HUD"),
+        PHONE("Phone");
 
         final String label;
 

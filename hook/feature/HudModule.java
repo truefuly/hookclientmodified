@@ -55,6 +55,18 @@ extends Module {
     private float shown;
     private long last;
     static HudModule instance;
+
+    /** The phone's size from the HUD editor (mouse wheel / corner), 1 = normal. */
+    public static float phoneScale() {
+        HudModule h = instance;
+        return h == null ? 1.0f : h.hud.scaleOf(HudLayoutEditor.HudSection.PHONE);
+    }
+
+    /** Where the phone was moved to in the HUD editor (screen pixels), or null when it was never moved. */
+    public static float[] phonePos(float w, float h, int sw, int sh) {
+        HudModule m = instance;
+        return m == null ? null : m.hud.movedPosition(HudLayoutEditor.HudSection.PHONE, w, h, sw, sh);
+    }
     private final java.util.Map<String, Integer> effectTotals = new java.util.HashMap<>();
 
     public HudModule() {

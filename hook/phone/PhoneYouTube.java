@@ -39,6 +39,23 @@ final class PhoneYouTube {
     static final String HOME = "https://m.youtube.com/";
     /** CSS size of the page (a tall, phone-shaped viewport). */
     static final int CSS_W = 360, CSS_H = 604; // the phone screen below the status bar, above the home-bar strip
+    /** Turned sideways (full-screen video): the whole screen, no status bar. */
+    static final int LAND_W = 660, LAND_H = 360;
+    /** Sideways right now (the page has the landscape size). */
+    static volatile boolean land;
+    /** The page is showing a video full screen (YouTube's own full-screen button). */
+    static volatile boolean fullscreen;
+    /** Turned by hand (rotate key) while no video is full screen. */
+    static volatile boolean manualLand;
+    private static volatile boolean landApplied;
+
+    static int cw() {
+        return land ? LAND_W : CSS_W;
+    }
+
+    static int ch() {
+        return land ? LAND_H : CSS_H;
+    }
     /** Device pixels per CSS pixel: follows the size the page has on screen, so every page pixel is a screen pixel. */
     private static volatile float dpr = 2f, wantDpr = 2f;
     private static volatile long wantAt;
@@ -46,8 +63,8 @@ final class PhoneYouTube {
     /** The app view is this many screen pixels wide right now. */
     static void viewPixels(int px) {
         // exactly the pixels it covers on screen: drawn 1:1, every page pixel is one screen pixel (as sharp as it gets)
-        float d = Math.max(0.5f, Math.min(4f, px / (float) CSS_W));
-        if (Math.abs(d * CSS_W - wantDpr * CSS_W) >= 0.5f) {
+        float d = Math.max(0.5f, Math.min(4f, px / (float) cw()));
+        if (Math.abs(d - wantDpr) * cw() >= 0.5f) {
             wantDpr = d;
             wantAt = System.currentTimeMillis();
         }
@@ -84,8 +101,12 @@ final class PhoneYouTube {
 
     private static void metrics(float scale) {
         JsonObject metrics = new JsonObject();
-        metrics.addProperty("width", CSS_W);
-        metrics.addProperty("height", CSS_H);
+        metrics.addProperty("width", cw());
+        metrics.addProperty("height", ch());
+        JsonObject orient = new JsonObject();
+        orient.addProperty("type", land ? "landscapePrimary" : "portraitPrimary");
+        orient.addProperty("angle", land ? 90 : 0);
+        metrics.add("screenOrientation", orient);
         metrics.addProperty("deviceScaleFactor", scale);
         metrics.addProperty("mobile", true);
         send("Emulation.setDeviceMetricsOverride", metrics);
@@ -95,8 +116,8 @@ final class PhoneYouTube {
         JsonObject sc = new JsonObject();
         sc.addProperty("format", "jpeg");
         sc.addProperty("quality", 100);
-        sc.addProperty("maxWidth", Math.round(CSS_W * dpr));
-        sc.addProperty("maxHeight", Math.round(CSS_H * dpr));
+        sc.addProperty("maxWidth", Math.round(cw() * dpr));
+        sc.addProperty("maxHeight", Math.round(ch() * dpr));
         sc.addProperty("everyNthFrame", 1);
         send("Page.startScreencast", sc);
     }
@@ -223,6 +244,19 @@ final class PhoneYouTube {
     }
 
     /** Google's sign-in pages: they always open in the real sign-in window. */
+    static boolean leavesYouTube(String url) {
+        if (url == null || !url.startsWith("http")) return false;
+        try {
+            String h = java.net.URI.create(url).getHost();
+            if (h == null) return false;
+            h = h.toLowerCase(java.util.Locale.ROOT);
+            return !(h.equals("youtube.com") || h.endsWith(".youtube.com") || h.equals("youtu.be") || h.endsWith(".google.com") || h.equals("google.com")
+                || h.endsWith(".googleusercontent.com") || h.endsWith(".gstatic.com") || h.equals("consent.youtube.com"));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     static boolean isSignInSite(String url) {
         String u = url.toLowerCase(java.util.Locale.ROOT);
         return u.startsWith("https://accounts.google.") || u.startsWith("https://accounts.youtube.com") || u.contains("youtube.com/signin");
@@ -251,6 +285,7 @@ final class PhoneYouTube {
             if (problem != null && System.currentTimeMillis() - failedAt < 8000L) return;
             problem = null;
             closeRequested = false;
+            land = fullscreen = manualLand = landApplied = false; // a fresh start is upright
             worker = new Thread(PhoneYouTube::run, "Hook Phone YouTube");
             worker.setDaemon(true);
             worker.start();
@@ -387,7 +422,17 @@ final class PhoneYouTube {
                 if (System.currentTimeMillis() - shownAt > 1200L) break;
                 if (n++ % 4 == 0) applyVolume(); // new videos start at full volume: keep them at the phone's volume
                 // sharp at any phone size: once the size on screen settles, render the page at that resolution
-                if (Math.abs(wantDpr * CSS_W - dpr * CSS_W) >= 0.5f && System.currentTimeMillis() - wantAt > 350L) {
+                boolean wantLand = fullscreen || manualLand;
+                if (wantLand != landApplied) {
+                    // turned sideways or back: the page gets the new shape at once
+                    landApplied = wantLand;
+                    land = wantLand;
+                    metrics(dpr);
+                    if (streaming) {
+                        send("Page.stopScreencast", new JsonObject());
+                        screencast();
+                    }
+                } else if (Math.abs(wantDpr - dpr) * cw() >= 0.5f && System.currentTimeMillis() - wantAt > 350L) {
                     dpr = wantDpr;
                     metrics(dpr);
                     if (streaming) {
@@ -559,6 +604,11 @@ final class PhoneYouTube {
                 openLogin();
                 return;
             }
+            // an ad (or any link) that leads away from YouTube: straight back, the phone stays on YouTube
+            if (leavesYouTube(url)) {
+                back();
+                return;
+            }
             OUT.execute(() -> {
                 try {
                     JsonObject h = send("Page.getNavigationHistory", new JsonObject()).get(1500, TimeUnit.MILLISECONDS);
@@ -705,6 +755,41 @@ final class PhoneYouTube {
         if (ready) OUT.execute(PhoneYouTube::applyVolume);
     }
 
+    /** Runs a bit of script as if the user had tapped (so play / full screen are allowed). */
+    static void run(String js) {
+        if (!ready) return;
+        OUT.execute(() -> {
+            JsonObject p = new JsonObject();
+            p.addProperty("expression", js);
+            p.addProperty("userGesture", true);
+            send("Runtime.evaluate", p);
+        });
+    }
+
+    /**
+     * Turns the phone: a video page goes full screen (and with it sideways); full screen ends and it turns back.
+     * Anywhere else the page just turns.
+     */
+    static void rotate() {
+        if (!ready) return;
+        if (fullscreen || land) {
+            manualLand = false;
+            fullscreen = false;
+            run("window.__hkWantFs=false;document.documentElement.classList.remove('hk-land');try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}");
+            return;
+        }
+        run("(()=>{const el=document.querySelector('#player-container-id,.player-container,#movie_player,.html5-video-player');"
+            + "if(el&&/^.(watch|shorts)/.test(location.pathname)){try{const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(r&&r.catch)r.catch(()=>{})}catch(e){}}})()");
+        // no video page: turn the page itself
+        OUT.execute(() -> {
+            try {
+                Thread.sleep(700L);
+            } catch (InterruptedException ignored) {
+            }
+            if (!fullscreen) manualLand = true;
+        });
+    }
+
     private static void applyVolume() {
         if (!ready) return;
         float v = PhoneData.get().settings.volume;
@@ -713,8 +798,19 @@ final class PhoneYouTube {
         p.addProperty("expression", "window.__hkVol=" + String.format(java.util.Locale.ROOT, "%.2f", v) + ";" + AD_BLOCK + APP_FEEL + ";"
             // "open the app" buttons make no sense on this phone
             + "for(const b of document.querySelectorAll('button,a,ytm-button-renderer')){const t=(b.textContent||'').trim();"
-            + "if(/^(app öffnen|open app|get the app|app holen|in der app öffnen|open in app)$/i.test(t))(b.closest('ytm-button-renderer,button,a')||b).style.display='none'}");
-        send("Runtime.evaluate", p);
+            + "if(/^(app öffnen|open app|get the app|app holen|in der app öffnen|open in app)$/i.test(t))(b.closest('ytm-button-renderer,button,a')||b).style.display='none'}"
+            + ";document.documentElement.classList.toggle('hk-land',(" + manualLand + "||!!window.__hkWantFs)&&/^.(watch|shorts)/.test(location.pathname))"
+            // full screen? (the phone turns sideways with it)
+            + ";!!(window.__hkWantFs||document.fullscreenElement||document.webkitFullscreenElement||document.querySelector('.html5-video-player.ytp-fullscreen,#player-container-id[fullscreen],ytm-app[fullscreen]'))");
+        p.addProperty("returnByValue", true);
+        send("Runtime.evaluate", p).thenAccept(r -> {
+            try {
+                boolean fs = r.getAsJsonObject("result").get("value").getAsBoolean();
+                if (fs && !fullscreen) manualLand = false;
+                fullscreen = fs;
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     /** Light or dark like the phone (YouTube follows the device theme). */
@@ -754,7 +850,24 @@ final class PhoneYouTube {
         + "ytm-rich-item-renderer:has(ad-slot-renderer),ytm-rich-item-renderer:has(ytm-ad-slot-renderer),ytm-item-section-renderer:has(ad-slot-renderer),"
         + "ytm-item-section-renderer:has(ytm-promoted-sparkles-web-renderer),ytm-rich-section-renderer:has(ytm-statement-banner-renderer),"
         + "ytm-reel-item-renderer:has([class*=ad-badge]),.masthead-ad,#player-ads,ytm-engagement-panel-section-list-renderer[target-id*=ads]"
-        + "{display:none!important}';(document.head||document.documentElement).appendChild(st)}"
+        + "{display:none!important}"
+        // while an ad plays: the ad picture and its buttons are gone and cannot be tapped (only the skip, done by us)
+        + ".ad-showing video,.ad-interrupting video{opacity:0!important}"
+        + ".video-ads,.ytp-ad-module,.ytp-ad-player-overlay,.ytp-ad-player-overlay-layout,.ytp-ad-overlay-container,.ytm-ad-player-overlay,.ad-showing .ytp-ad-text"
+        + "{pointer-events:none!important;opacity:0!important}"
+        // turned by hand on a video page: the player fills the wide screen (like full screen)
+        + "html.hk-land,html.hk-land body{overflow:hidden!important}"
+        + "html.hk-land,html.hk-land body{background:#000!important}"
+        + "html.hk-land body *{visibility:hidden!important;transform:none!important;contain:none!important;filter:none!important;will-change:auto!important}"
+        + "html.hk-land video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;object-fit:contain!important;background:#000!important;z-index:2147483001!important;opacity:1!important;visibility:visible!important}';(document.head||document.documentElement).appendChild(st)}"
+        // taps on anything that leads to the advertiser are swallowed
+        + "if(!window.__hkAdTap){window.__hkAdTap=1;document.addEventListener('click',e=>{if(!e.isTrusted)return;const pl=document.querySelector('.html5-video-player');"
+        + "if((pl&&(pl.classList.contains('ad-showing')||pl.classList.contains('ad-interrupting'))&&pl.contains(e.target))||(e.target.closest&&e.target.closest('a[href*=\"googleadservices\"],a[href*=\"doubleclick\"],[class*=ad-overlay],[class*=ad-cta]'))){e.preventDefault();e.stopImmediatePropagation()}},true)}"
+        + "if(!window.__hkFsHook){window.__hkFsHook=1;const P=Element.prototype,D=Document.prototype;"
+        + "for(const n of ['requestFullscreen','webkitRequestFullscreen','webkitRequestFullScreen']){const o=P[n];P[n]=function(){window.__hkWantFs=true;try{const r=o&&o.apply(this,arguments);if(r&&r.catch)r.catch(()=>{})}catch(e){}return Promise.resolve()}}"
+        + "for(const n of ['exitFullscreen','webkitExitFullscreen','webkitCancelFullScreen']){const o=D[n];D[n]=function(){window.__hkWantFs=false;try{const r=o&&o.apply(this,arguments);if(r&&r.catch)r.catch(()=>{})}catch(e){}return Promise.resolve()}}"
+        + "try{screen.orientation.lock=()=>Promise.resolve();screen.orientation.unlock=()=>{}}catch(e){}"
+        + "document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&window.__hkRealFs)window.__hkWantFs=false;window.__hkRealFs=!!document.fullscreenElement})}"
         + "if(window.__hkAdLoop)return;window.__hkAdLoop=setInterval(()=>{"
         // the EU cookie question: the most private answer ("reject all"), any language
         + "for(const b of document.querySelectorAll('ytm-consent-bump-v2-renderer button,.consent-bump-v2-lightbox button,form[action*=consent] button,tp-yt-paper-dialog button')){"

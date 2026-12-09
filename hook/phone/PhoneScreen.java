@@ -261,17 +261,29 @@ public final class PhoneScreen extends class_437 {
         return Math.max(1.0f, (float) class_310.method_1551().method_22683().method_4495());
     }
 
+    /** The phone's scale at the side: its own size setting times the size set in the HUD editor. */
+    static float sideScale(int sw, int sh, float hudScale) {
+        float f = new float[]{0.53f, 0.61f, 0.70f}[Math.max(0, Math.min(2, PhoneData.get().settings.phoneSize))];
+        float p = f * sh / 410f; // scale from the old full height, so slimmer bezels really make the phone shorter
+        p = Math.min(p, sw * 0.36f / BODY_W) * hudScale;
+        // whole pixels per quarter point keep the bezel blocks even
+        return Math.max(0.5f, Math.round(p * 4f) / 4f);
+    }
+
+    /** Where the phone sits at the side when it was never moved in the HUD editor. */
+    static float[] sideDefault(int sw, int sh, float w, float h) {
+        return new float[]{Math.max(sw * 0.05f, 24f), sh - h - sh * 0.17f}; // held up a bit, the arm shows below
+    }
+
     private float[] layout() {
         int sw = class_310.method_1551().method_22683().method_4489(), sh = class_310.method_1551().method_22683().method_4506();
-        float f = new float[]{0.53f, 0.61f, 0.70f}[Math.max(0, Math.min(2, this.data.settings.phoneSize))];
-        float p = f * sh / 410f; // scale from the old full height, so slimmer bezels really make the phone shorter
-        p = Math.min(p, sw * 0.36f / BODY_W);
-        // whole pixels per quarter point keep the bezel blocks even
-        p = Math.max(1.0f, Math.round(p * 4f) / 4f);
-        float x = Math.max(sw * 0.05f, 24f);
-        float y = sh - BODY_H * p - sh * 0.17f; // held up a bit, the arm shows below
+        float p = sideScale(sw, sh, hook.feature.HudModule.phoneScale());
+        float[] at = hook.feature.HudModule.phonePos(BODY_W * p, BODY_H * p, sw, sh);
+        if (at == null) at = sideDefault(sw, sh, BODY_W * p, BODY_H * p);
+        float x = at[0];
+        float y = at[1];
         // focused: bigger, in the middle of the screen
-        float fp = Math.min(p * PhoneModule.focusScale(), sh * 0.9f / BODY_H);
+        float fp = Math.min(Math.max(p, sideScale(sw, sh, 1f)) * PhoneModule.focusScale(), sh * 0.9f / BODY_H);
         fp = Math.max(p, Math.round(fp * 4f) / 4f);
         float fx = sw / 2f - BODY_W * fp / 2f, fy = (sh - BODY_H * fp) / 2f;
         float target = this.focused && !this.held ? 1f : 0f;
@@ -282,7 +294,7 @@ public final class PhoneScreen extends class_437 {
         float P = p + (fp - p) * e;
         if (this.focusT == 0f || this.focusT == 1f) P = Math.round(P * 4f) / 4f;
         float X = x + (fx - x) * e, Y = y + (fy - y) * e;
-        return new float[]{X, Y, P, BODY_W * P, BODY_H * P, sw, sh};
+        return new float[]{X, Y, P, BODY_W * P, BODY_H * P, sw, sh, p, x, y + BODY_H * p};
     }
 
     private float openAmount() {
@@ -390,6 +402,16 @@ public final class PhoneScreen extends class_437 {
         }
         float s = scale();
         float[] L = layout();
+        // YouTube full screen: the phone turns sideways
+        boolean wantLand = this.app instanceof PhoneApps.YouTube && !this.appClosing && this.closingAt < 0 && PhoneYouTube.land;
+        float lt = wantLand ? 1f : 0f;
+        if (this.landT < 0) this.landT = lt;
+        this.landT += (lt - this.landT) * Math.min(1f, this.dt * 9f);
+        if (Math.abs(lt - this.landT) < 0.004f) this.landT = lt;
+        if (this.landT > 0f) {
+            renderLand(ctx, mouseX, mouseY, s, L, open);
+            return;
+        }
         float p = L[2];
         float slide = (1f - open) * (L[4] + L[6] * 0.05f);
         float bx = L[0], by = L[1] + slide;
@@ -411,6 +433,72 @@ public final class PhoneScreen extends class_437 {
         } finally {
             ctx.method_51448().popMatrix();
         }
+    }
+
+    /** 0 = upright, 1 = sideways. */
+    float landT = -1f;
+
+    boolean isLand() {
+        return this.landT >= 1f;
+    }
+
+    /** The phone turned sideways (or turning): the body rotates, the wide screen shows the video edge to edge. */
+    private void renderLand(class_332 ctx, int mouseX, int mouseY, float s, float[] L, float open) {
+        int sw = (int) L[5], sh = (int) L[6];
+        float e = ease(this.landT), fe = ease(Math.max(0f, Math.min(1f, this.focusT)));
+        float pP = L[2], pcx = L[0] + BODY_W * pP / 2, pcy = L[1] + BODY_H * pP / 2;
+        // at the side: where the upright phone stands (bottom left), never wider than half the screen; focused: big, centred
+        float sideP = Math.max(1f, Math.round(Math.min(L[7], sw * 0.5f / BODY_H) * 4f) / 4f);
+        float focP = Math.max(1f, Math.round(Math.min(sw * 0.92f / BODY_H, sh * 0.86f / BODY_W) * 4f) / 4f);
+        float lp = sideP + (focP - sideP) * fe;
+        float lcxS = L[8] + BODY_H * sideP / 2, lcyS = L[9] - BODY_W * sideP / 2;
+        lcxS = Math.min(lcxS, sw - BODY_H * sideP / 2 - 4);
+        float lcx = lcxS + (sw / 2f - lcxS) * fe, lcy = lcyS + (sh / 2f - lcyS) * fe;
+        float P = pP + (lp - pP) * e, cx = pcx + (lcx - pcx) * e, cy = pcy + (lcy - pcy) * e;
+        cy += (1f - open) * (BODY_W * P + sh * 0.05f);
+        this.hits.clear();
+        this.hitActions.clear();
+        ctx.method_51448().pushMatrix();
+        ctx.method_51448().scale(1f / s, 1f / s);
+        try {
+            if (this.focusT > 0.01f) ctx.method_25294(0, 0, sw, sh, PhoneGfx.alpha(0xFF000000, 0.35f * fe * open));
+            ctx.method_51448().pushMatrix();
+            ctx.method_51448().translate(cx, cy);
+            ctx.method_51448().rotate((float) (-Math.PI / 2 * e));
+            float bx = -BODY_W * P / 2, by = -BODY_H * P / 2;
+            this.sx0 = bx + BEZ_X * P;
+            this.sy0 = by + BEZ_TOP * P;
+            int before = this.hits.size();
+            drawBody(ctx, bx, by, P);
+            // the side buttons do not line up with the mouse once turned
+            while (this.hits.size() > before) {
+                this.hits.remove(this.hits.size() - 1);
+                this.hitActions.remove(this.hitActions.size() - 1);
+            }
+            if (this.landT < 1f) ctx.method_25294(Math.round(this.sx0), Math.round(this.sy0), Math.round(this.sx0 + PhoneGfx.W * P), Math.round(this.sy0 + PhoneGfx.H * P), 0xFF000000);
+            float lx = Math.round(cx + this.sy0), ly = Math.round(cy - (this.sx0 + PhoneGfx.W * P));
+            ctx.method_51448().popMatrix();
+            this.sx0 = lx;
+            this.sy0 = ly;
+            this.g = new PhoneGfx(ctx, lx, ly, P);
+            this.g.ts = new float[]{0.85f, 1f, 1.2f}[Math.max(0, Math.min(2, this.data.settings.textSize))];
+            this.mx = (mouseX * s - lx) / P;
+            this.my = (mouseY * s - ly) / P;
+            if (this.landT >= 1f && this.app instanceof PhoneApps.YouTube yt) {
+                PhoneGfx g = this.g;
+                g.clip(0, 0, PhoneGfx.H, PhoneGfx.W);
+                g.rect(0, 0, PhoneGfx.H, PhoneGfx.W, 0xFF000000);
+                yt.renderLand(this, g);
+                drawVolume(g);
+                g.unclip();
+            } else {
+                PhoneYouTube.shown(); // keeps running while it turns
+            }
+        } finally {
+            ctx.method_51448().popMatrix();
+        }
+        // focused and sideways: calls and messages still pop up at the top
+        if (class_310.method_1551().field_1755 == this) PhoneHud.render(ctx);
     }
 
     private void drawScreen(class_332 ctx) {
@@ -538,7 +626,7 @@ public final class PhoneScreen extends class_437 {
         float y = -40 + 58 * in - 58 * out;
         PhoneNet.Banner b = this.banner;
         g.round(6, y, PhoneGfx.W - 12, 34, 9, dark() ? 0xF02A2B33 : 0xF5FFFFFF);
-        g.head(b.uuid(), b.title(), 12, y + 7, 20);
+        g.headRound(b.uuid(), b.title(), 12, y + 7, 20);
         g.text(g.fit(b.title(), PhoneGfx.W - 60, 0.8f), 38, y + 7, fg(), 0.8f);
         g.text(g.fit(b.text(), PhoneGfx.W - 52, 0.7f), 38, y + 19, sub(), 0.7f);
         g.textR("now", PhoneGfx.W - 12, y + 7, sub(), 0.6f);
@@ -712,6 +800,7 @@ public final class PhoneScreen extends class_437 {
     @Override
     public boolean method_25402(class_11909 click, boolean doubled) {
         if (this.closingAt >= 0) return true;
+        if (this.landT > 0f && this.landT < 1f) return true; // turning: no taps until it is round
         float s = scale();
         double x = click.comp_4798() * s, y = click.comp_4799() * s;
         this.mouseDown = true;
@@ -817,6 +906,11 @@ public final class PhoneScreen extends class_437 {
         if (this.focus == null && m != null && (PhoneModule.isKey(m.focusKey, code) || PhoneModule.isKey(m.openKey, code))) {
             setFocused(false);
             return true;
+        }
+        // video keys also work in focused mode, as long as they cannot be meant as typing (F-keys, arrows, ...)
+        if (code >= 256 && (code < 320 || code > 336)) {
+            String media = PhoneKeys.actionFor(code);
+            if (media != null && PhoneKeys.run(this, media)) return true;
         }
         if (this.app != null && this.app.key(this, code)) return true;
         return true;

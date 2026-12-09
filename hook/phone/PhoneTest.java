@@ -119,9 +119,28 @@ public final class PhoneTest {
             if (clock == 1401) { PhoneYouTube.touch("touchEnd", 180, 100); }
             if (clock == 1440) PhoneYouTube.evalForTest("(()=>{const v=document.querySelector('video');const pl=document.querySelector('#movie_player');return 'play t='+(v&&v.currentTime.toFixed(1))+' paused='+(v&&v.paused)+' playerMuted='+(pl&&pl.isMuted&&pl.isMuted())+' vol='+(pl&&pl.getVolume&&pl.getVolume())+' dpr='+devicePixelRatio+' skipped='+(window.__hkSkipped||0)})()");
             if (clock == 1441) PhoneData.get().settings.volume = 0.6f;
-            if (clock == 1475) { PhoneData.get().settings.dark = false; }
-            if (clock == 1520) PhoneYouTube.evalForTest("'light? dark='+matchMedia('(prefers-color-scheme: dark)').matches+' bg='+getComputedStyle(document.body).backgroundColor");
-            if (clock == 1535) PhoneData.get().settings.dark = true;
+            if (clock == 1442) PhoneData.get().settings.dark = false;
+            if (clock == 1462) PhoneYouTube.evalForTest("'light? dark='+matchMedia('(prefers-color-scheme: dark)').matches");
+            if (clock == 1463) PhoneData.get().settings.dark = true;
+            // full screen turns the phone sideways
+            if (clock == 1495) PhoneYouTube.run("(()=>{const p=document.querySelector('#movie_player,.html5-video-player');if(p)p.requestFullscreen()})()"); // like YouTube's own full-screen button
+            if (clock == 1505 || clock == 1528 || clock == 1590) System.out.println("CARTTEST PHONE land=" + PhoneYouTube.land + " fs=" + PhoneYouTube.fullscreen + " manual=" + PhoneYouTube.manualLand + " landT=" + (s == null ? -9 : s.landT));
+            if (clock == 1506) PhoneYouTube.evalForTest("'size='+innerWidth+'x'+innerHeight+' fsEl='+!!document.fullscreenElement");
+            // a video key: pause, check, play again
+            if (clock == 1538 && s != null) PhoneKeys.run(s, "playpause");
+            if (clock == 1544) PhoneYouTube.evalForTest("(()=>{const v=document.querySelector('video');return 'after key paused='+(v&&v.paused)})()");
+            if (clock == 1545 && s != null) PhoneKeys.run(s, "playpause");
+            if (clock == 1552 && s != null) s.setFocused(false); // sideways at the side
+            if (clock == 1575) PhoneYouTube.rotate(); // and upright again
+            // the pop-ups: a message banner and an incoming call
+            if (clock == 1598) PhoneNet.banners.add(new PhoneNet.Banner("069a79f4-44e9-4726-a5be-fca90e38aaf5", "Notch", "Hey! Are you on the server tonight? I found a huge spawner under the old base, come look", "msg", System.currentTimeMillis()));
+            if (clock == 1600) {
+                PhoneCall.peer = "069a79f4-44e9-4726-a5be-fca90e38aaf5";
+                PhoneCall.video = true;
+                PhoneCall.stateAt = System.currentTimeMillis();
+                PhoneCall.state = PhoneCall.State.INCOMING;
+            }
+            if (clock == 1614) PhoneCall.state = PhoneCall.State.IDLE;
         }
         if (clock == 1400) PhoneTikTok.touch("touchStart", 101, 561);
         if (clock == 1401) PhoneTikTok.touch("touchEnd", 101, 561);

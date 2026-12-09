@@ -35,6 +35,8 @@ final class PhoneGfx {
     final class_332 ctx;
     final class_327 font;
     float ox, oy, p, ts = 1f;
+    /** Whole-number text scales only (pop-ups that must be easy to read). */
+    boolean crisp;
     int alpha = 255;
 
     PhoneGfx(class_332 ctx, float ox, float oy, float p) {
@@ -113,7 +115,7 @@ final class PhoneGfx {
      */
     float k(float size) {
         float raw = this.p * 1.1f * size * this.ts;
-        if (raw < 1.75f) return Math.max(1, Math.round(raw));
+        if (raw < 1.75f || this.crisp) return Math.max(1, Math.round(raw));
         return Math.max(2f, Math.round(raw * 2f) / 2f);
     }
 
@@ -343,6 +345,35 @@ final class PhoneGfx {
     private static HttpClient web;
 
     /** The player's face from their real skin (front + hat layer); a coloured letter until it is loaded. */
+    /** A player's face in a circle (hat layer on top), cut row by row so the edge stays pixel sharp. */
+    void headRound(String uuid, String name, float x, float y, float size) {
+        Tex t = uuid == null ? null : HEADS.get(uuid);
+        if (t == null && uuid != null) fetchHead(uuid);
+        int x0 = X(x), y0 = Y(y), S = Math.max(4, X(x + size) - x0);
+        float r = S / 2f;
+        int hash = (name == null ? "?" : name).hashCode();
+        int c = 0xFF000000 | (java.awt.Color.HSBtoRGB((hash & 0xFF) / 255f, 0.45f, 0.75f) & 0xFFFFFF);
+        for (int row = 0; row < S; row++) {
+            float dy = row + 0.5f - r;
+            float half = (float) Math.sqrt(Math.max(0f, r * r - dy * dy));
+            int a = Math.round(r - half), b = Math.round(r + half);
+            if (b <= a) continue;
+            if (t != null) {
+                // a virtual texture S times the skin's size: one screen pixel = 8 units, so every row is a whole region
+                int tw = t.w * S, thh = t.h * S;
+                this.ctx.method_25293(class_10799.field_56883, t.id, x0 + a, y0 + row, 8f * S + a * 8f, 8f * S + row * 8f, b - a, 1, (b - a) * 8, 8, tw, thh, a(0xFFFFFFFF));
+                this.ctx.method_25293(class_10799.field_56883, t.id, x0 + a, y0 + row, 40f * S + a * 8f, 8f * S + row * 8f, b - a, 1, (b - a) * 8, 8, tw, thh, a(0xFFFFFFFF));
+            } else {
+                this.ctx.method_25294(x0 + a, y0 + row, x0 + b, y0 + row + 1, a(c));
+            }
+        }
+        if (t == null) {
+            String l = name == null || name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
+            float s = size / 14f;
+            textC(l, x + size / 2f, y + (size - th(s)) / 2f, 0xFFFFFFFF, s);
+        }
+    }
+
     void head(String uuid, String name, float x, float y, float size) {
         Tex t = uuid == null ? null : HEADS.get(uuid);
         if (t == null && uuid != null) fetchHead(uuid);
@@ -381,7 +412,20 @@ final class PhoneGfx {
                 if (img.statusCode() != 200 || img.body().length > 100_000) return;
                 BufferedImage bi = ImageIO.read(new java.io.ByteArrayInputStream(img.body()));
                 if (bi == null || bi.getWidth() != 64) return;
-                class_310.method_1551().execute(() -> HEADS.put(uuid, upload("phone_head/" + u, bi)));
+                // like the game: old skins often fill the hat layer with solid colour; then it is not a hat at all
+                if (bi.getType() != BufferedImage.TYPE_INT_ARGB) {
+                    BufferedImage c = new BufferedImage(bi.getWidth(), bi.getHeight(), BufferedImage.TYPE_INT_ARGB);
+                    c.getGraphics().drawImage(bi, 0, 0, null);
+                    bi = c;
+                }
+                boolean solid = true;
+                for (int yy = 0; yy < 16 && solid; yy++) for (int xx = 32; xx < 64; xx++) if ((bi.getRGB(xx, yy) >>> 24) < 128) {
+                    solid = false;
+                    break;
+                }
+                if (solid) for (int yy = 0; yy < 16; yy++) for (int xx = 32; xx < 64; xx++) bi.setRGB(xx, yy, 0);
+                final BufferedImage skinImg = bi;
+                class_310.method_1551().execute(() -> HEADS.put(uuid, upload("phone_head/" + u, skinImg)));
             } catch (Throwable ignored) {
             }
         });

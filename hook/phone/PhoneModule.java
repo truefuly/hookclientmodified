@@ -79,6 +79,21 @@ public final class PhoneModule extends Module {
         return instance != null && isKey(instance.openKey, code);
     }
 
+    /** For the HUD editor: the phone's size at the side, in screen pixels, with the editor's size applied. */
+    public static float[] sideBox(int sw, int sh, float hudScale) {
+        float p = PhoneScreen.sideScale(sw, sh, hudScale);
+        return new float[]{PhoneScreen.BODY_W * p, PhoneScreen.BODY_H * p};
+    }
+
+    public static float[] sideDefault(int sw, int sh, float w, float h) {
+        return PhoneScreen.sideDefault(sw, sh, w, h);
+    }
+
+    /** The phone is out right now (then it shows itself in the HUD editor). */
+    public static boolean phoneOut() {
+        return PhoneScreen.current != null;
+    }
+
     static float focusScale() {
         return instance == null ? 1.45f : (float) instance.focusSize.getValue();
     }
@@ -148,6 +163,12 @@ public final class PhoneModule extends Module {
             return;
         }
         if (s == null || s.focused) return;
+        // video keys (Settings > Keybinds): play / pause, skip, next, mute, sideways
+        String media = PhoneKeys.actionFor(code);
+        if (media != null && PhoneKeys.run(s, media)) {
+            e.cancel();
+            return;
+        }
         if (code == 256 && s.onHome()) { // Esc on the home screen puts the phone away
             s.close();
             e.cancel();
@@ -184,7 +205,7 @@ public final class PhoneModule extends Module {
             PhoneTikTok.flick(e.amount < 0);
             e.cancel();
         } else if (s.app instanceof PhoneApps.YouTube && e.amount != 0) {
-            PhoneYouTube.wheel(PhoneYouTube.CSS_W / 2.0, PhoneYouTube.CSS_H / 2.0, -e.amount * 140); // side mode: the wheel scrolls YouTube
+            PhoneYouTube.wheel(PhoneYouTube.cw() / 2.0, PhoneYouTube.ch() / 2.0, -e.amount * 140); // side mode: the wheel scrolls YouTube
             e.cancel();
         } else if (s.app instanceof PhoneApps.Camera cam && e.amount != 0) {
             cam.scroll(s, (float) e.amount); // the wheel zooms the camera in and out (0.5x - 10x)
