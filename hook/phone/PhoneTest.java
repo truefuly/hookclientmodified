@@ -46,11 +46,13 @@ public final class PhoneTest {
         if (clock == 340 && buddy() != null) PhoneNet.sendText(buddy(), "Hello from the Hook Phone test!");
         if (clock == 420) state("chat");
         if (clock == 440 && s != null) s.launch(PhoneApps.create("settings"), 90, 100);
+        if (clock == 478 && s != null && s.app instanceof PhoneApps.Settings st) st.page = "display";
         if (clock == 500 && s != null) s.launch(PhoneApps.create("appstore"), 90, 100);
         if (clock == 520) PhoneData.get().settings.installed.addAll(java.util.List.of("beeline", "tiktok", "calc", "notes", "world"));
         if (clock == 560 && s != null) s.launch(PhoneApps.create("beeline"), 90, 100);
         if (clock >= 562 && clock < 640 && clock % 9 == 0 && s != null && s.app != null) s.app.key(s, 32);
         if (clock == 660 && s != null) s.launch(PhoneApps.create("camera"), 90, 100);
+        if (clock == 672 && s != null && s.app instanceof PhoneApps.Camera c) c.zoom = 3f;
         if (clock == 700 && s != null && s.app instanceof PhoneApps.Camera c) c.shoot(s);
         if (clock == 740 && s != null) s.launch(PhoneApps.create("gallery"), 90, 100);
         if (clock == 780 && s != null) s.launch(PhoneApps.create("world"), 90, 100);
@@ -65,11 +67,28 @@ public final class PhoneTest {
             s.launch(PhoneApps.create("calc"), 90, 100);
             mc.field_1690.method_31043(net.minecraft.class_5498.field_26666);
         }
+        if (clock == 1050 && s != null && s.app != null) for (char ch : "12+7=".toCharArray()) s.app.chr(s, ch);
         if (clock == 1100) {
             mc.field_1690.method_31043(net.minecraft.class_5498.field_26664);
             if (s != null) s.close();
         }
+        if (clock == 1110) {
+            // looks only: a ringing call while playing (no network)
+            PhoneCall.peer = "069a79f444e94726a5befca90e38aaf5";
+            PhoneCall.video = false;
+            PhoneCall.stateAt = System.currentTimeMillis();
+            PhoneCall.state = PhoneCall.State.INCOMING;
+        }
+        if (clock == 1150) PhoneCall.state = PhoneCall.State.IDLE;
         if (clock == 1130 && buddy() != null) PhoneNet.sendText(buddy(), "Banner test");
         if (clock == 1230) state("end");
+        if (clock == 1250) mc.method_1507(new PhoneScreen());
+        if (clock == 1270 && s != null) s.launch(PhoneApps.create("tiktok"), 90, 100);
+        if (clock == 1556) PhoneTikTok.touch("touchStart", 180, 470);
+        if (clock == 1557) PhoneTikTok.touch("touchMove", 180, 380);
+        if (clock == 1558) PhoneTikTok.touch("touchMove", 180, 250);
+        if (clock == 1559) PhoneTikTok.touch("touchMove", 180, 120);
+        if (clock == 1560) PhoneTikTok.touch("touchEnd", 180, 120);
+        if (clock == 1600) System.out.println("CARTTEST PHONE tiktok ready=" + PhoneTikTok.ready + " problem=" + PhoneTikTok.problem + " status=" + PhoneTikTok.status);
     }
 }

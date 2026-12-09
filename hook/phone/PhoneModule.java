@@ -18,14 +18,16 @@ import net.minecraft.class_3675;
 public final class PhoneModule extends Module {
     static PhoneModule instance;
     final BindSetting openKey = new BindSetting(EncryptedString.of("Open Key"), 79, false); // O
+    final BindSetting declineKey = new BindSetting(EncryptedString.of("Decline Call Key"), 78, false); // N
     final BooleanSetting showOthers = new BooleanSetting(EncryptedString.of("Show Others' Phones"), true);
-    private boolean wasDown;
+    private boolean wasDown, declineWasDown;
 
     public PhoneModule() {
         super(EncryptedString.of("Phone"), EncryptedString.of("A real phone in your hand: messages, FaceTime and friends with other HookVisuals players (end-to-end encrypted), camera, gallery, App Store and more. Press the key to take it out."), -1, Category.MISC);
         this.openKey.setDescription(EncryptedString.of("Takes the phone out (and puts it away again)"));
         this.showOthers.setDescription(EncryptedString.of("Draw the phone in the hand of other HookVisuals players while they use theirs"));
-        this.addSettings(this.openKey, this.showOthers);
+        this.declineKey.setDescription(EncryptedString.of("Declines an incoming call while you play (the open key answers it)"));
+        this.addSettings(this.openKey, this.declineKey, this.showOthers);
         instance = this;
     }
 
@@ -66,10 +68,22 @@ public final class PhoneModule extends Module {
             }
         }
         if (down && !this.wasDown && mc.field_1724 != null && mc.field_1755 == null) {
+            // with a call ringing, the phone key answers it and opens the phone on the call
+            if (PhoneCall.state == PhoneCall.State.INCOMING) PhoneCall.accept();
             PhoneApps.CallUi.minimized = false;
             mc.method_1507(new PhoneScreen());
         }
         this.wasDown = down;
+        int dk = this.declineKey.getValue();
+        boolean dDown = false;
+        if (dk > 0) {
+            try {
+                dDown = class_3675.method_15987(mc.method_22683(), dk);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (dDown && !this.declineWasDown && mc.field_1755 == null && PhoneCall.state == PhoneCall.State.INCOMING) PhoneCall.decline();
+        this.declineWasDown = dDown;
     }
 
     @EventListener

@@ -1,67 +1,650 @@
 package hook.phone;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
 
 /**
- * TikTok on the Hook Phone: opens the real tiktok.com in a phone-sized app window of the browser installed on this PC
- * (Edge / Chrome / Brave). The sign-in happens on tiktok.com itself inside that browser, so HookVisuals never sees
- * passwords, cookies or the feed; there is no remote-debugging port and no script injection. The window uses its own
- * browser profile under %LOCALAPPDATA%\HookVisuals so the login is kept but separate from everything else.
+ * TikTok inside the Hook Phone. The real tiktok.com runs in the Chromium browser already installed on this PC (Edge,
+ * Chrome or Brave), in a window parked off-screen with its own profile under %LOCALAPPDATA%\HookVisuals\tiktok-window.
+ * Its picture is streamed onto the phone screen, and taps, swipes, scrolling and typing are sent back to the page.
+ * The sign-in happens on tiktok.com itself: HookVisuals never stores passwords, cookies or anything from the feed;
+ * the login stays in that private browser profile on this PC. The control channel listens on a random port on
+ * 127.0.0.1 only, and the browser is closed together with the game.
  */
 final class PhoneTikTok {
+    static final String HOME = "https://www.tiktok.com/foryou";
+    /** CSS size of the page (a tall, phone-shaped viewport). */
+    static final int CSS_W = 360, CSS_H = 624;
+    private static final float DPR = 1.5f;
+
+    static volatile String status = "";
     static volatile String problem;
+    static volatile boolean ready;
+    private static volatile BufferedImage frame;
+    private static volatile long shownAt;
+    private static volatile boolean streaming;
+
     private static Process process;
+    private static Thread worker;
+    private static volatile WebSocket socket;
+    private static final Object SEND = new Object();
+    private static final AtomicInteger IDS = new AtomicInteger(1);
+    private static final Map<Integer, CompletableFuture<JsonObject>> WAITING = new ConcurrentHashMap<>();
+    private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(4)).build();
+    /** Input goes out in order on one thread. */
+    private static final ExecutorService OUT = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Hook Phone TikTok input");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static DynTex tex;
 
     private PhoneTikTok() {
     }
 
-    static synchronized boolean isOpen() {
-        return process != null && process.isAlive();
+    // ------------------------------------------------------------------ lifecycle
+
+    /** The visible sign-in window (same private profile, so the login is kept). */
+    private static volatile Process loginWindow;
+    private static volatile boolean canBack;
+
+    static boolean loggingIn() {
+        Process p = loginWindow;
+        return p != null && p.isAlive();
     }
 
-    static synchronized void open() {
-        if (isOpen()) return;
-        problem = null;
-        String browser = hook.utils.BrowserWindow.browserPath();
-        if (browser == null) {
-            problem = "Needs Microsoft Edge, Chrome or Brave installed";
-            return;
+    static boolean canGoBack() {
+        return canBack;
+    }
+
+    private static Path profile() {
+        String base = System.getenv("LOCALAPPDATA");
+        return base == null ? Path.of(System.getProperty("user.home"), ".hookvisuals", "tiktok-window") : Path.of(base, "HookVisuals", "tiktok-window");
+    }
+
+    /**
+     * Sign-in happens in a normal, separate TikTok window that uses the same private profile, so the login is saved and
+     * the phone is signed in afterwards. The phone's own picture is closed meanwhile (a profile can only be open once).
+     */
+    static void openLogin() {
+        if (loggingIn()) return;
+        Thread t = new Thread(() -> {
+            try {
+                stop();
+                Thread.sleep(700L);
+                String browser = hook.utils.BrowserWindow.browserPath();
+                if (browser == null) {
+                    fail("TikTok needs Microsoft Edge, Chrome or Brave installed on this PC.");
+                    return;
+                }
+                Files.createDirectories(profile());
+                Process p = new ProcessBuilder(browser, "--user-data-dir=" + profile().toAbsolutePath(), "--app=https://www.tiktok.com/login",
+                    "--window-size=500,860", "--no-first-run", "--no-default-browser-check", "--disable-sync")
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                loginWindow = p;
+                p.waitFor();
+            } catch (Exception e) {
+                fail("Could not open the TikTok sign-in window.");
+            } finally {
+                loginWindow = null;
+                frame = null;
+            }
+        }, "Hook Phone TikTok sign-in");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    static void cancelLogin() {
+        Process p = loginWindow;
+        if (p != null) {
+            p.descendants().forEach(ProcessHandle::destroy);
+            p.destroy();
         }
+    }
+
+    /** Called every frame the TikTok app is on screen. */
+    static synchronized void shown() {
+        shownAt = System.currentTimeMillis();
+        if (loggingIn()) return;
+        if (worker == null || !worker.isAlive()) {
+            if (problem != null && System.currentTimeMillis() - failedAt < 8000L) return;
+            problem = null;
+            worker = new Thread(PhoneTikTok::run, "Hook Phone TikTok");
+            worker.setDaemon(true);
+            worker.start();
+        } else if (ready && !streaming) {
+            OUT.execute(PhoneTikTok::resume);
+        }
+    }
+
+    private static volatile long failedAt;
+
+    static synchronized void retry() {
+        failedAt = 0;
+        problem = null;
+    }
+
+    private static void fail(String why) {
+        problem = why;
+        failedAt = System.currentTimeMillis();
+    }
+
+    private static void run() {
         try {
-            String base = System.getenv("LOCALAPPDATA");
-            Path profile = base == null ? Path.of(System.getProperty("user.home"), ".hookvisuals", "tiktok-window") : Path.of(base, "HookVisuals", "tiktok-window");
+            String browser = hook.utils.BrowserWindow.browserPath();
+            if (browser == null) {
+                fail("TikTok needs Microsoft Edge, Chrome or Brave installed on this PC.");
+                return;
+            }
+            status = "Starting TikTok…";
+            Path profile = profile();
             Files.createDirectories(profile);
-            List<String> cmd = new ArrayList<>();
-            cmd.add(browser);
-            cmd.add("--app=https://www.tiktok.com/foryou");
-            cmd.add("--new-window");
-            cmd.add("--window-size=440,860");
-            cmd.add("--user-data-dir=" + profile.toAbsolutePath());
-            cmd.add("--no-first-run");
-            cmd.add("--no-default-browser-check");
+            Path portFile = profile.resolve("DevToolsActivePort");
+            Files.deleteIfExists(portFile);
+            List<String> cmd = new ArrayList<>(List.of(browser,
+                "--user-data-dir=" + profile.toAbsolutePath(),
+                "--remote-debugging-address=127.0.0.1",
+                "--remote-debugging-port=0",
+                "--app=" + HOME,
+                "--window-size=" + (CSS_W + 16) + "," + (CSS_H + 40),
+                "--window-position=-4000,-4000",
+                "--no-first-run", "--no-default-browser-check", "--disable-sync",
+                "--autoplay-policy=no-user-gesture-required",
+                "--disable-features=CalculateNativeWinOcclusion",
+                "--disable-backgrounding-occluded-windows",
+                "--disable-renderer-backgrounding",
+                "--disable-background-timer-throttling"));
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
             pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-            process = pb.start();
+            Process proc = pb.start();
+            synchronized (PhoneTikTok.class) {
+                process = proc;
+            }
+            int port = -1;
+            for (int i = 0; i < 150 && port < 0; i++) {
+                Thread.sleep(100L);
+                if (Files.exists(portFile)) {
+                    try {
+                        port = Integer.parseInt(Files.readAllLines(portFile).get(0).trim());
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (!proc.isAlive() && port < 0 && i > 20) break;
+            }
+            if (port < 0) {
+                fail("TikTok did not start. Try again in a moment.");
+                stop();
+                return;
+            }
+            String wsUrl = null;
+            for (int i = 0; i < 60 && wsUrl == null; i++) {
+                try {
+                    HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/json/list")).timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
+                    for (JsonElement el : JsonParser.parseString(r.body()).getAsJsonArray()) {
+                        JsonObject t = el.getAsJsonObject();
+                        if ("page".equals(t.get("type").getAsString()) && t.has("webSocketDebuggerUrl") && t.get("url").getAsString().contains("tiktok")) {
+                            wsUrl = t.get("webSocketDebuggerUrl").getAsString();
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                if (wsUrl == null) Thread.sleep(150L);
+            }
+            if (wsUrl == null) {
+                fail("TikTok did not open.");
+                stop();
+                return;
+            }
+            status = "Loading TikTok…";
+            socket = HTTP.newWebSocketBuilder().buildAsync(URI.create(wsUrl), new Listener()).get(8, TimeUnit.SECONDS);
+            send("Page.enable", new JsonObject());
+            JsonObject metrics = new JsonObject();
+            metrics.addProperty("width", CSS_W);
+            metrics.addProperty("height", CSS_H);
+            metrics.addProperty("deviceScaleFactor", DPR);
+            metrics.addProperty("mobile", true);
+            send("Emulation.setDeviceMetricsOverride", metrics);
+            // the phone layout of TikTok (like DevTools' device mode), with touch input
+            JsonObject touch = new JsonObject();
+            touch.addProperty("enabled", true);
+            touch.addProperty("maxTouchPoints", 5);
+            send("Emulation.setTouchEmulationEnabled", touch);
+            JsonObject ver = send("Browser.getVersion", new JsonObject()).get(3, TimeUnit.SECONDS);
+            String major = "131";
+            if (ver != null && ver.has("product")) {
+                String prod = ver.get("product").getAsString();
+                int slash = prod.indexOf('/');
+                if (slash > 0) major = prod.substring(slash + 1).split("\\.")[0];
+            }
+            JsonObject ua = new JsonObject();
+            ua.addProperty("userAgent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + major + ".0.0.0 Mobile Safari/537.36");
+            ua.addProperty("platform", "Linux armv8l");
+            JsonObject meta = new JsonObject();
+            JsonArray brands = new JsonArray();
+            for (String[] b : new String[][]{{"Chromium", major}, {"Google Chrome", major}, {"Not_A Brand", "24"}}) {
+                JsonObject o = new JsonObject();
+                o.addProperty("brand", b[0]);
+                o.addProperty("version", b[1]);
+                brands.add(o);
+            }
+            meta.add("brands", brands);
+            meta.addProperty("fullVersion", major + ".0.0.0");
+            meta.addProperty("platform", "Android");
+            meta.addProperty("platformVersion", "14.0.0");
+            meta.addProperty("architecture", "");
+            meta.addProperty("model", "Pixel 8");
+            meta.addProperty("mobile", true);
+            ua.add("userAgentMetadata", meta);
+            send("Emulation.setUserAgentOverride", ua);
+            JsonObject nav = new JsonObject();
+            nav.addProperty("url", HOME);
+            send("Page.navigate", nav);
+            JsonObject focus = new JsonObject();
+            focus.addProperty("enabled", true);
+            send("Emulation.setFocusEmulationEnabled", focus);
+            ready = true;
+            resume();
+            // freeze the page while the app is not on screen; close the browser after a long break
+            while (proc.isAlive() && socket != null) {
+                Thread.sleep(250L);
+                long idle = System.currentTimeMillis() - shownAt;
+                if (streaming && idle > 700L) pause();
+                if (idle > 10 * 60_000L) break;
+            }
+        } catch (Throwable t) {
+            if (problem == null) fail("TikTok stopped unexpectedly.");
+        }
+        stop();
+    }
+
+    private static void resume() {
+        if (streaming || !ready) return;
+        streaming = true;
+        JsonObject life = new JsonObject();
+        life.addProperty("state", "active");
+        send("Page.setWebLifecycleState", life);
+        JsonObject sc = new JsonObject();
+        sc.addProperty("format", "jpeg");
+        sc.addProperty("quality", 72);
+        sc.addProperty("maxWidth", Math.round(CSS_W * DPR));
+        sc.addProperty("maxHeight", Math.round(CSS_H * DPR));
+        sc.addProperty("everyNthFrame", 1);
+        send("Page.startScreencast", sc);
+    }
+
+    /** Stops the picture and freezes the page (videos stop playing) while the app is closed. */
+    private static void pause() {
+        streaming = false;
+        send("Page.stopScreencast", new JsonObject());
+        JsonObject life = new JsonObject();
+        life.addProperty("state", "frozen");
+        send("Page.setWebLifecycleState", life);
+    }
+
+    static synchronized void stop() {
+        ready = false;
+        streaming = false;
+        WebSocket ws = socket;
+        socket = null;
+        if (ws != null) {
+            try {
+                ws.sendText("{\"id\":0,\"method\":\"Browser.close\"}", true).get(1, TimeUnit.SECONDS);
+            } catch (Throwable ignored) {
+            }
+            ws.abort();
+        }
+        Process p = process;
+        process = null;
+        if (p != null) {
+            try {
+                p.waitFor(1500, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+            }
+            try {
+                p.descendants().forEach(ProcessHandle::destroy);
+                p.destroy();
+            } catch (Throwable ignored) {
+            }
+        }
+        frame = null;
+    }
+
+    /** Closes TikTok and deletes its private browser profile (login, cookies, cache) from this PC. */
+    static boolean signOut() {
+        cancelLogin();
+        stop();
+        try {
+            Thread.sleep(800L);
+            String base = System.getenv("LOCALAPPDATA");
+            Path profile = base == null ? Path.of(System.getProperty("user.home"), ".hookvisuals", "tiktok-window") : Path.of(base, "HookVisuals", "tiktok-window");
+            if (!Files.exists(profile)) return true;
+            try (var walk = Files.walk(profile)) {
+                walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                    try {
+                        Files.deleteIfExists(p);
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+            return !Files.exists(profile);
         } catch (Exception e) {
-            problem = "Could not open the browser window";
+            return false;
         }
     }
 
-    static synchronized void close() {
-        Process p = process;
-        process = null;
-        if (p == null) return;
-        try {
-            p.descendants().forEach(ProcessHandle::destroy);
-        } catch (Throwable ignored) {
+    static {
+        Runtime.getRuntime().addShutdownHook(new Thread(PhoneTikTok::stop, "Hook Phone TikTok close"));
+    }
+
+    // ------------------------------------------------------------------ protocol
+
+    private static CompletableFuture<JsonObject> send(String method, JsonObject params) {
+        WebSocket ws = socket;
+        CompletableFuture<JsonObject> f = new CompletableFuture<>();
+        if (ws == null) {
+            f.complete(null);
+            return f;
         }
-        try {
-            p.destroy();
-        } catch (Throwable ignored) {
+        int id = IDS.incrementAndGet();
+        JsonObject o = new JsonObject();
+        o.addProperty("id", id);
+        o.addProperty("method", method);
+        o.add("params", params);
+        WAITING.put(id, f);
+        synchronized (SEND) {
+            try {
+                ws.sendText(o.toString(), true).get(3, TimeUnit.SECONDS);
+            } catch (Throwable t) {
+                WAITING.remove(id);
+                f.complete(null);
+            }
         }
+        return f;
+    }
+
+    private static final class Listener implements WebSocket.Listener {
+        private final StringBuilder buf = new StringBuilder();
+
+        @Override
+        public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+            this.buf.append(data);
+            if (last) {
+                String msg = this.buf.toString();
+                this.buf.setLength(0);
+                try {
+                    handle(JsonParser.parseString(msg).getAsJsonObject());
+                } catch (Throwable ignored) {
+                }
+            }
+            ws.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket ws, int code, String reason) {
+            socket = null;
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket ws, Throwable error) {
+            socket = null;
+        }
+    }
+
+    private static void handle(JsonObject m) throws Exception {
+        if (m.has("id")) {
+            CompletableFuture<JsonObject> f = WAITING.remove(m.get("id").getAsInt());
+            if (f != null) f.complete(m.has("result") ? m.getAsJsonObject("result") : null);
+            return;
+        }
+        String method = m.has("method") ? m.get("method").getAsString() : "";
+        if ("Page.screencastFrame".equals(method)) {
+            JsonObject p = m.getAsJsonObject("params");
+            JsonObject ack = new JsonObject();
+            ack.addProperty("sessionId", p.get("sessionId").getAsInt());
+            OUT.execute(() -> send("Page.screencastFrameAck", ack));
+            BufferedImage img = ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(p.get("data").getAsString())));
+            if (img != null) {
+                frame = img;
+                status = "";
+            }
+        } else if ("Page.frameNavigated".equals(method) || "Page.navigatedWithinDocument".equals(method)) {
+            JsonObject p = m.getAsJsonObject("params");
+            JsonObject fr = p.has("frame") ? p.getAsJsonObject("frame") : null;
+            if (fr != null && fr.has("parentId")) return;
+            String url = fr != null ? fr.get("url").getAsString() : p.has("url") ? p.get("url").getAsString() : "";
+            // TikTok's own "Log in" opens the separate sign-in window instead of logging in on the phone picture
+            if (url.contains("tiktok.com/login") || url.contains("/login?")) {
+                openLogin();
+                return;
+            }
+            OUT.execute(() -> {
+                try {
+                    JsonObject h = send("Page.getNavigationHistory", new JsonObject()).get(1500, TimeUnit.MILLISECONDS);
+                    if (h != null) canBack = h.get("currentIndex").getAsInt() > 0;
+                } catch (Throwable ignored) {
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    /** The newest picture of the page as a texture (one reused texture, updated in place). */
+    static PhoneGfx.Tex texture() {
+        BufferedImage img = frame;
+        if (img == null) return null;
+        if (tex == null || tex.w != img.getWidth() || tex.h != img.getHeight()) {
+            if (tex != null) tex.destroy();
+            tex = new DynTex(img.getWidth(), img.getHeight());
+        }
+        tex.update(img);
+        return tex.tex;
+    }
+
+    /** One dynamic texture of a fixed size that gets new pixels instead of being re-created. */
+    private static final class DynTex {
+        final int w, h;
+        final net.minecraft.class_1043 texture;
+        final PhoneGfx.Tex tex;
+        private BufferedImage last;
+        private final int[] px;
+
+        DynTex(int w, int h) {
+            this.w = w;
+            this.h = h;
+            this.px = new int[w * h];
+            this.texture = new net.minecraft.class_1043(() -> "Hook phone TikTok", new net.minecraft.class_1011(w, h, false));
+            net.minecraft.class_2960 id = net.minecraft.class_2960.method_60655("hook", "phone_tiktok/" + System.nanoTime());
+            net.minecraft.class_310.method_1551().method_1531().method_4616(id, this.texture);
+            this.tex = new PhoneGfx.Tex(id, w, h);
+        }
+
+        void update(BufferedImage img) {
+            if (img == this.last) return;
+            this.last = img;
+            img.getRGB(0, 0, this.w, this.h, this.px, 0, this.w);
+            net.minecraft.class_1011 n = this.texture.method_4525();
+            if (n == null) return;
+            for (int y = 0, i = 0; y < this.h; y++) {
+                for (int x = 0; x < this.w; x++, i++) n.method_61941(x, y, this.px[i]);
+            }
+            this.texture.method_4524();
+        }
+
+        void destroy() {
+            net.minecraft.class_310.method_1551().method_1531().method_4615(this.tex.id());
+        }
+    }
+
+    // ------------------------------------------------------------------ input (coordinates are CSS pixels)
+
+    private static void mouse(String type, double x, double y, String button, double wheelY) {
+        if (!ready) return;
+        JsonObject p = new JsonObject();
+        p.addProperty("type", type);
+        p.addProperty("x", x);
+        p.addProperty("y", y);
+        p.addProperty("button", button);
+        p.addProperty("clickCount", "left".equals(button) ? 1 : 0);
+        if ("mouseWheel".equals(type)) {
+            p.addProperty("deltaX", 0);
+            p.addProperty("deltaY", wheelY);
+        }
+        OUT.execute(() -> send("Input.dispatchMouseEvent", p));
+    }
+
+    static void hover(double x, double y) {
+        mouse("mouseMoved", x, y, "none", 0);
+    }
+
+    static void tap(double x, double y) {
+        mouse("mouseMoved", x, y, "none", 0);
+        mouse("mousePressed", x, y, "left", 0);
+        mouse("mouseReleased", x, y, "left", 0);
+    }
+
+    static void wheel(double x, double y, double dy) {
+        mouse("mouseWheel", x, y, "none", dy);
+    }
+
+    /** Finger input (the page is in phone mode): type is touchStart, touchMove or touchEnd. */
+    static void touch(String type, double x, double y) {
+        if (!ready) return;
+        JsonObject p = new JsonObject();
+        p.addProperty("type", type);
+        JsonArray pts = new JsonArray();
+        if (!"touchEnd".equals(type)) {
+            JsonObject pt = new JsonObject();
+            pt.addProperty("x", x);
+            pt.addProperty("y", y);
+            pt.addProperty("id", 1);
+            pts.add(pt);
+        }
+        p.add("touchPoints", pts);
+        OUT.execute(() -> send("Input.dispatchTouchEvent", p));
+    }
+
+    /** A typed character, sent as a real key press so the page's own shortcuts (space = pause) work too. */
+    static void type(char c) {
+        if (!ready) return;
+        String s = String.valueOf(c);
+        JsonObject down = new JsonObject();
+        down.addProperty("type", "keyDown");
+        down.addProperty("text", s);
+        down.addProperty("unmodifiedText", s);
+        down.addProperty("key", s);
+        JsonObject up = new JsonObject();
+        up.addProperty("type", "keyUp");
+        up.addProperty("key", s);
+        if (c == ' ') {
+            for (JsonObject o : new JsonObject[]{down, up}) {
+                o.addProperty("code", "Space");
+                o.addProperty("windowsVirtualKeyCode", 32);
+            }
+        } else if (Character.isLetterOrDigit(c) && c < 128) {
+            down.addProperty("windowsVirtualKeyCode", (int) Character.toUpperCase(c));
+        }
+        OUT.execute(() -> {
+            send("Input.dispatchKeyEvent", down);
+            send("Input.dispatchKeyEvent", up);
+        });
+    }
+
+    static void paste(String text) {
+        if (!ready || text == null || text.isEmpty()) return;
+        JsonObject p = new JsonObject();
+        p.addProperty("text", text.length() > 2000 ? text.substring(0, 2000) : text);
+        OUT.execute(() -> send("Input.insertText", p));
+    }
+
+    /** A special key (GLFW code). Returns false if the page has no use for it. */
+    static boolean key(int glfw) {
+        String key;
+        int vk;
+        String text = null;
+        switch (glfw) {
+            case 259 -> { key = "Backspace"; vk = 8; }
+            case 261 -> { key = "Delete"; vk = 46; }
+            case 257, 335 -> { key = "Enter"; vk = 13; text = "\r"; }
+            case 258 -> { key = "Tab"; vk = 9; }
+            case 262 -> { key = "ArrowRight"; vk = 39; }
+            case 263 -> { key = "ArrowLeft"; vk = 37; }
+            case 264 -> { key = "ArrowDown"; vk = 40; }
+            case 265 -> { key = "ArrowUp"; vk = 38; }
+            case 268 -> { key = "Home"; vk = 36; }
+            case 269 -> { key = "End"; vk = 35; }
+            default -> {
+                return false;
+            }
+        }
+        if (!ready) return true;
+        JsonObject down = new JsonObject();
+        down.addProperty("type", text != null ? "keyDown" : "rawKeyDown");
+        down.addProperty("key", key);
+        down.addProperty("code", key);
+        down.addProperty("windowsVirtualKeyCode", vk);
+        if (text != null) down.addProperty("text", text);
+        JsonObject up = new JsonObject();
+        up.addProperty("type", "keyUp");
+        up.addProperty("key", key);
+        up.addProperty("code", key);
+        up.addProperty("windowsVirtualKeyCode", vk);
+        OUT.execute(() -> {
+            send("Input.dispatchKeyEvent", down);
+            send("Input.dispatchKeyEvent", up);
+        });
+        return true;
+    }
+
+    /** Goes one page back inside TikTok (in the background). */
+    static void back() {
+        OUT.execute(() -> {
+            try {
+                JsonObject h = send("Page.getNavigationHistory", new JsonObject()).get(1500, TimeUnit.MILLISECONDS);
+                if (h == null) return;
+                int idx = h.get("currentIndex").getAsInt();
+                JsonArray entries = h.getAsJsonArray("entries");
+                if (idx <= 0) return;
+                JsonObject e = new JsonObject();
+                e.addProperty("entryId", entries.get(idx - 1).getAsJsonObject().get("id").getAsInt());
+                send("Page.navigateToHistoryEntry", e);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    static void home() {
+        JsonObject p = new JsonObject();
+        p.addProperty("url", HOME);
+        OUT.execute(() -> send("Page.navigate", p));
     }
 }

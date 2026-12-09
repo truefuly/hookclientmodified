@@ -848,10 +848,10 @@ final class CartTest {
             cmd("weather clear");
         }
         hook.phone.PhoneTest.tick(mc, clock);
-        int[] at = {100, 300, 420, 470, 530, 600, 690, 760, 800, 840, 900, 975, 1070, 1160};
-        String[] names = {"ph_home", "ph_contacts", "ph_chat", "ph_settings", "ph_store", "ph_game", "ph_camera", "ph_gallery", "ph_world", "ph_home2", "ph_ringing", "ph_call", "ph_third", "ph_banner"};
+        int[] at = {100, 300, 420, 470, 495, 530, 600, 690, 760, 800, 840, 900, 975, 1070, 1135, 1160, 1330, 1550, 1610};
+        String[] names = {"ph_home", "ph_contacts", "ph_chat", "ph_settings", "ph_display", "ph_store", "ph_game", "ph_camera", "ph_gallery", "ph_world", "ph_home2", "ph_ringing", "ph_call", "ph_third", "ph_ring", "ph_banner", "ph_tiktok1", "ph_tiktok2", "ph_tiktok3"};
         for (int i = 0; i < at.length; i++) if (clock == at[i]) shot(mc, names[i]);
-        if (clock == 1240) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
+        if (clock == 1640) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
     }
 
     /** -Dhook.carttest.only=lightspot: Light ESP spawn spots + numbers in a dark room with one torch, and Spawner Finder. */

@@ -30,13 +30,31 @@ final class PhoneHud {
             PhoneCall.State st = PhoneCall.state;
             String key = keyName();
             if (st == PhoneCall.State.INCOMING) {
-                float pulse = (float) (Math.sin(System.currentTimeMillis() / 200.0) * 0.5 + 0.5);
-                g.round(0, 0, w, 44, 12, bg);
-                g.round(0, 0, w, 44, 12, PhoneGfx.alpha(0xFF34C759, 0.10f + pulse * 0.12f));
+                // small call pill at the top: skin face, name, decline / accept with their keys
+                float p2 = Math.max(1f, p * 0.7f);
+                w = 176;
+                float gts = g.ts;
+                g = new PhoneGfx(ctx, sw / 2f - w * p2 / 2f, 5 * p, p2);
+                g.ts = gts;
+                float pulse = (float) (Math.sin(System.currentTimeMillis() / 220.0) * 0.5 + 0.5);
+                float age = Math.min(1f, (System.currentTimeMillis() - PhoneCall.stateAt) / 280f);
+                float ph = 38, top = -ph - 8 + (ph + 8) * PhoneScreen.ease(age);
+                g.round(0, top, w, ph, ph / 2, 0xF2141519);
                 String name = d.name(PhoneCall.peer);
-                g.head(PhoneCall.peer, name, 8, 8, 28);
-                g.text(g.fit(name, w - 50, 0.85f), 44, 8, fg, 0.85f);
-                g.text((PhoneCall.video ? "FaceTime - " : "Calling - ") + "press " + key + " to answer", 44, 24, sub, 0.62f);
+                float hs = 26;
+                g.round(6 - pulse * 1.5f, top + 6 - pulse * 1.5f, hs + pulse * 3, hs + pulse * 3, 5, PhoneGfx.alpha(0xFF34C759, 0.25f + pulse * 0.35f));
+                g.head(PhoneCall.peer, name, 6, top + 6, hs);
+                g.text(g.fit(name, w - 112, 0.8f), 38, top + 8, 0xFFFFFFFF, 0.8f);
+                g.text(PhoneCall.video ? "FaceTime video" : "Hook call", 38, top + 21, 0xFF9C9DA6, 0.6f);
+                // decline (red) and accept (green), each with the key that does it
+                String dk = keyName(PhoneModule.instance.declineKey.getValue(), "N");
+                float cy = top + ph / 2;
+                g.circle(w - 52, cy, 12, 0xFFFF3B30);
+                PhoneUi.glyph(g, "end", w - 57, cy - 5, 10, 0xFFFFFFFF);
+                g.circle(w - 20, cy, 12, 0xFF34C759);
+                PhoneUi.glyph(g, PhoneCall.video ? "video" : "phone", w - 25, cy - 5, 10, 0xFFFFFFFF);
+                keyCap(g, w - 52, top + ph + 3, dk);
+                keyCap(g, w - 20, top + ph + 3, key);
                 return;
             }
             if (PhoneCall.busy() || st == PhoneCall.State.ENDED) {
@@ -76,11 +94,24 @@ final class PhoneHud {
 
     static String keyName() {
         try {
-            int k = PhoneModule.instance.openKey.getValue();
-            String n = org.lwjgl.glfw.GLFW.glfwGetKeyName(k, 0);
-            return n == null ? "the phone key" : n.toUpperCase();
+            return keyName(PhoneModule.instance.openKey.getValue(), "O");
         } catch (Throwable t) {
-            return "the phone key";
+            return "O";
         }
+    }
+
+    static String keyName(int k, String fallback) {
+        try {
+            String n = org.lwjgl.glfw.GLFW.glfwGetKeyName(k, 0);
+            return n == null || n.isBlank() ? fallback : n.toUpperCase();
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
+    private static void keyCap(PhoneGfx g, float cx, float y, String k) {
+        float w = Math.max(11, g.tw(k, 0.55f) + 6);
+        g.round(cx - w / 2, y, w, 10, 2.5f, 0xE0141519);
+        g.textC(k, cx, y + 5 - g.th(0.55f) / 2, 0xFFFFFFFF, 0.55f);
     }
 }

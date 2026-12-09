@@ -23,7 +23,7 @@ final class PhoneApps {
         new Info("appstore", "App Store", "icon_appstore.png", false, ""),
         new Info("settings", "Settings", "icon_settings.png", false, ""),
         new Info("beeline", "Bee Line", "icon_game.png", true, "Fly the bee through the log gates. Tap or press Space. Send your score to friends."),
-        new Info("tiktok", "TikTok", "icon_tiktok.png", true, "Your real For You feed in a phone-sized window. You sign in on tiktok.com itself."),
+        new Info("tiktok", "TikTok", "icon_tiktok.png", true, "Your real For You feed right on the phone. You sign in on tiktok.com itself."),
         new Info("calc", "Calculator", "icon_calc.png", true, "Quick maths without leaving the game."),
         new Info("notes", "Notes", "icon_notes.png", true, "Coordinates, shopping lists, plans. Saved encrypted on this PC."),
         new Info("world", "World", "icon_world.png", true, "Live compass, coordinates, Nether coords, biome, light level and moon phase.")
@@ -889,6 +889,9 @@ final class PhoneApps {
 
     static final class Camera extends App {
         boolean selfie, grid = true;
+        /** Zoom the user asked for and the zoom shown right now (eased). */
+        float zoom = 1f, zoomShown = 1f;
+        static final float VF_TOP = 40, VF_BOTTOM = 80;
         private net.minecraft.class_5498 before;
         private boolean hudBefore;
         private long flashAt;
@@ -910,6 +913,13 @@ final class PhoneApps {
         @Override
         void closed() {
             if (this.before != null) class_310.method_1551().field_1690.method_31043(this.before);
+            this.zoom = this.zoomShown = 1f;
+        }
+
+        @Override
+        void scroll(PhoneScreen s, float v) {
+            this.zoom = Math.max(1f, Math.min(10f, this.zoom * (v > 0 ? 1.2f : 1f / 1.2f)));
+            if (this.zoom < 1.04f) this.zoom = 1f;
         }
 
         private void flip() {
@@ -929,14 +939,27 @@ final class PhoneApps {
             if (s.hideFrames > 0) return;
             class_310 mc = class_310.method_1551();
             Path file = PhoneMedia.newPhotoFile(this.selfie ? "selfie" : null);
+            // only what the viewfinder shows, not the whole game screen
+            int cx0 = s.g.X(0), cy0 = s.g.Y(VF_TOP), cx1 = s.g.X(PhoneGfx.W), cy1 = s.g.Y(PhoneGfx.H - VF_BOTTOM);
             try {
                 net.minecraft.class_318.method_1663(mc.method_1522(), img -> {
+                    net.minecraft.class_1011 crop = null;
                     try {
-                        img.method_4314(file);
+                        int x0 = Math.max(0, cx0), y0 = Math.max(0, cy0), x1 = Math.min(img.method_4307(), cx1), y1 = Math.min(img.method_4323(), cy1);
+                        if (x1 - x0 < 8 || y1 - y0 < 8) {
+                            img.method_4314(file);
+                        } else {
+                            crop = new net.minecraft.class_1011(x1 - x0, y1 - y0, false);
+                            for (int y = y0; y < y1; y++) {
+                                for (int x = x0; x < x1; x++) crop.method_61941(x - x0, y - y0, img.method_61940(x, y));
+                            }
+                            crop.method_4314(file);
+                        }
                         this.last = file;
                         this.flyT = 0f;
                     } catch (Exception ignored) {
                     } finally {
+                        if (crop != null) crop.close();
                         img.close();
                     }
                 });
@@ -952,9 +975,9 @@ final class PhoneApps {
             // drag the viewfinder to look around
             class_310 mc = class_310.method_1551();
             if (mc.field_1724 == null) return;
-            float k = this.selfie ? -0.9f : 0.9f;
+            float k = (this.selfie ? -0.9f : 0.9f) / this.zoomShown;
             mc.field_1724.method_36456(mc.field_1724.method_36454() - dx * k);
-            mc.field_1724.method_36457(Math.max(-90f, Math.min(90f, mc.field_1724.method_36455() - dy * 0.9f)));
+            mc.field_1724.method_36457(Math.max(-90f, Math.min(90f, mc.field_1724.method_36455() - dy * 0.9f / this.zoomShown)));
         }
 
         @Override
@@ -978,7 +1001,21 @@ final class PhoneApps {
             g.rect(0, 0, PhoneGfx.W, 40, 0xCC000000);
             g.rect(0, PhoneGfx.H - 80, PhoneGfx.W, 80, 0xCC000000);
             g.textC("PHOTO", PhoneGfx.W / 2, PhoneGfx.H - 76, 0xFFFFCC00, 0.62f);
-            g.textC(this.selfie ? "Selfie - drag to turn" : "Drag to look around", PhoneGfx.W / 2, 26, 0xAAFFFFFF, 0.55f);
+            g.textC(this.selfie ? "Selfie - drag to turn" : "Drag to look, scroll to zoom", PhoneGfx.W / 2, 26, 0xAAFFFFFF, 0.55f);
+            // zoom: eased towards the wanted value; buttons like on a phone
+            this.zoomShown += (this.zoom - this.zoomShown) * Math.min(1f, s.dt * 10f);
+            if (Math.abs(this.zoom - this.zoomShown) < 0.005f) this.zoomShown = this.zoom;
+            float[] presets = {1f, 2f, 5f};
+            float py = PhoneGfx.H - VF_BOTTOM - 20;
+            g.round(PhoneGfx.W / 2 - 40, py - 2, 80, 18, 9, 0x55000000);
+            for (int i = 0; i < presets.length; i++) {
+                float z = presets[i], px = PhoneGfx.W / 2 - 26 + i * 26;
+                boolean near = Math.abs(this.zoom - z) < 0.05f || (i == presets.length - 1 ? this.zoom > z : this.zoom > z - 0.05f && this.zoom < presets[i + 1] - 0.05f);
+                s.hit(px - 9, py - 2, 18, 18, () -> this.zoom = z);
+                g.circle(px, py + 7, near ? 8 : 6.5f, near ? 0xCC000000 : 0x66000000);
+                String label = near && Math.abs(this.zoom - z) >= 0.05f ? String.format(Locale.ROOT, "%.1f", this.zoom) : (int) z + "x";
+                g.textC(label, px, py + 7 - g.th(near ? 0.55f : 0.5f) / 2, near ? 0xFFFFCC00 : 0xFFFFFFFF, near ? 0.55f : 0.5f);
+            }
             PhoneUi.iconButton(s, g, "grid", 10, 24, 8, this.grid ? 0xFFFFCC00 : 0xFFFFFFFF, () -> this.grid = !this.grid);
             // shutter
             float cy = PhoneGfx.H - 40;
@@ -1135,152 +1172,287 @@ final class PhoneApps {
 
     static final class Settings extends App {
         String page;
+        private boolean confirmTikTok;
+        private String tiktokNote = "";
+
+        private static final int BLUE = 0xFF0A84FF, INDIGO = 0xFF5856D6, RED = 0xFFFF3B30, PINK = 0xFFFF2D55, GREEN = 0xFF34C759, GREY = 0xFF8E8E93, TEAL = 0xFF30B0C7;
 
         @Override
         boolean back(PhoneScreen s) {
             if (this.page != null) {
                 this.page = null;
+                this.confirmTikTok = false;
                 this.sc.off = 0;
                 return true;
             }
             return false;
         }
 
+        private void open(String p) {
+            this.page = p;
+            this.sc.off = 0;
+            this.sc.vel = 0;
+        }
+
+        private static String myName() {
+            return PhoneNet.meName == null ? class_310.method_1551().method_1548().method_1676() : PhoneNet.meName;
+        }
+
         @Override
         void render(PhoneScreen s, PhoneGfx g) {
             g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, s.bg());
             PhoneData.Settings st = s.data.settings;
-            if ("wallpaper".equals(this.page)) {
-                wallpapers(s, g, st);
+            if (this.page == null) {
+                main(s, g, st);
                 return;
             }
-            this.sc.update(s.dt, 640, PhoneGfx.H - 18);
+            String title = switch (this.page) {
+                case "wallpaper" -> "Wallpaper";
+                case "display" -> "Display";
+                case "notifications" -> "Notifications";
+                case "privacy" -> "Privacy & Security";
+                default -> "General";
+            };
+            float top = 37;
+            float content = switch (this.page) {
+                case "wallpaper" -> wallpapers(s, g, st, top - this.sc.off + 10, true);
+                case "display" -> display(s, g, st, top - this.sc.off + 10, true);
+                case "notifications" -> notifications(s, g, st, top - this.sc.off + 10, true);
+                case "privacy" -> privacy(s, g, st, top - this.sc.off + 10, true);
+                default -> general(s, g, st, top - this.sc.off + 10, true);
+            };
+            this.sc.update(s.dt, content - (top - this.sc.off) + 12, PhoneGfx.H - top);
+            this.sc.top = top;
+            g.clip(0, top, PhoneGfx.W, PhoneGfx.H - top);
+            float y = top - this.sc.off + 10;
+            switch (this.page) {
+                case "wallpaper" -> wallpapers(s, g, st, y, false);
+                case "display" -> display(s, g, st, y, false);
+                case "notifications" -> notifications(s, g, st, y, false);
+                case "privacy" -> privacy(s, g, st, y, false);
+                default -> general(s, g, st, y, false);
+            }
+            g.unclip();
+            PhoneUi.navBar(s, g, title, "Settings", () -> back(s));
+        }
+
+        // ---------------------------------------------------------------- main list
+
+        private void main(PhoneScreen s, PhoneGfx g, PhoneData.Settings st) {
+            this.sc.update(s.dt, 300, PhoneGfx.H - 18);
+            this.sc.top = 18;
             g.clip(0, 18, PhoneGfx.W, PhoneGfx.H - 18);
             float y = PhoneUi.largeTitle(s, g, "Settings", 0) - this.sc.off;
-            // profile card
-            PhoneUi.group(s, g, y, 40);
-            g.head(PhoneNet.meUuid, PhoneNet.meName == null ? class_310.method_1551().method_1548().method_1676() : PhoneNet.meName, 15, y + 6, 28);
-            g.text(PhoneNet.meName == null ? class_310.method_1551().method_1548().method_1676() : PhoneNet.meName, 50, y + 9, s.fg(), 0.85f);
-            g.text(g.fit(PhoneNet.status, 110, 0.55f), 50, y + 23, PhoneNet.online ? 0xFF34C759 : 0xFFFF9F0A, 0.55f);
-            y += 48;
-
-            PhoneUi.sectionLabel(s, g, "Look", y);
-            y += 10;
-            PhoneUi.group(s, g, y, 128);
-            boolean h = s.hit(8, y, PhoneGfx.W - 16, 26, () -> this.page = "wallpaper");
-            if (h) g.round(8, y, PhoneGfx.W - 16, 26, 8, s.sep());
-            g.text("Wallpaper", 16, y + 9, s.fg(), 0.72f);
-            PhoneGfx.Tex wt = st.wallpaper.startsWith("photo:") ? PhoneGfx.photo(PhoneData.photos().resolve(st.wallpaper.substring(6)), 128) : PhoneGfx.asset("wall_" + st.wallpaper + ".jpg");
-            g.round(PhoneGfx.W - 38, y + 3, 12, 20, 2, s.sep());
-            if (wt != null) g.cover(wt, PhoneGfx.W - 38, y + 3, 12, 20, 0xFFFFFFFF);
-            PhoneUi.glyph(g, "next", PhoneGfx.W - 20, y + 10, 6, s.sub());
-            PhoneUi.rowSep(s, g, 16, y + 26);
-            y += 27;
-            g.text("Mode", 16, y + 6, s.fg(), 0.72f);
-            PhoneUi.segmented(s, g, 80, y + 3, PhoneGfx.W - 96, new String[]{"Light", "Dark"}, st.dark ? 1 : 0, i -> {
-                st.dark = i == 1;
-                s.data.changed();
-            });
-            PhoneUi.rowSep(s, g, 16, y + 22);
-            y += 23;
-            g.text("Text size", 16, y + 6, s.fg(), 0.72f);
-            PhoneUi.segmented(s, g, 80, y + 3, PhoneGfx.W - 96, new String[]{"S", "M", "L"}, st.textSize, i -> {
-                st.textSize = i;
-                s.data.changed();
-            });
-            PhoneUi.rowSep(s, g, 16, y + 22);
-            y += 23;
-            g.text("Phone size", 16, y + 6, s.fg(), 0.72f);
-            PhoneUi.segmented(s, g, 80, y + 3, PhoneGfx.W - 96, new String[]{"S", "M", "L"}, st.phoneSize, i -> {
-                st.phoneSize = i;
-                s.data.changed();
-            });
-            PhoneUi.rowSep(s, g, 16, y + 22);
-            y += 23;
-            g.text("Brightness", 16, y + 6, s.fg(), 0.72f);
-            PhoneUi.slider(s, g, 80, y + 2, PhoneGfx.W - 100, (st.brightness - 0.35f) / 0.65f, v -> {
-                st.brightness = 0.35f + v * 0.65f;
-                s.data.changed();
-            });
-            y += 40;
-
-            PhoneUi.sectionLabel(s, g, "Accent colour", y);
-            y += 10;
-            PhoneUi.group(s, g, y, 26);
-            int[] accents = {0xFF2F8CFF, 0xFF34C759, 0xFFFF9F0A, 0xFFFF375F, 0xFFAF52DE, 0xFF5AC8FA, 0xFFFFCC00};
-            for (int i = 0; i < accents.length; i++) {
-                int c = accents[i];
-                float cx = 22 + i * 21;
-                s.hit(cx - 8, y + 5, 16, 16, () -> {
-                    st.accent = c;
-                    s.data.changed();
-                });
-                if (st.accent == c) g.circle(cx, y + 13, 8.5f, s.fg());
-                g.circle(cx, y + 13, 7, c);
-            }
-            y += 34;
-
-            PhoneUi.sectionLabel(s, g, "Notifications", y);
-            y += 10;
-            PhoneUi.group(s, g, y, 4 * 23);
-            y = toggleRow(s, g, y, "Banners in game", st.banners, () -> st.banners = !st.banners, true);
-            y = toggleRow(s, g, y, "Show message text", st.previews, () -> st.previews = !st.previews, true);
-            y = toggleRow(s, g, y, "Sounds", st.sounds, () -> st.sounds = !st.sounds, true);
-            y = toggleRow(s, g, y, "Do Not Disturb", st.dnd, () -> st.dnd = !st.dnd, false);
-            y += 8;
-
-            PhoneUi.sectionLabel(s, g, "Privacy", y);
-            y += 10;
-            PhoneUi.group(s, g, y, 3 * 23);
-            y = toggleRow(s, g, y, "Others see my phone", st.showToOthers, () -> st.showToOthers = !st.showToOthers, true);
-            y = toggleRow(s, g, y, "Allow friend requests", st.openRequests, () -> st.openRequests = !st.openRequests, true);
-            y = toggleRow(s, g, y, "24-hour clock", st.clock24, () -> st.clock24 = !st.clock24, false);
-            y += 8;
-
-            PhoneUi.sectionLabel(s, g, "Security", y);
-            y += 10;
-            PhoneUi.group(s, g, y, 58);
-            PhoneUi.glyph(g, "lock", 16, y + 8, 8, 0xFF34C759);
-            g.text("End-to-end encrypted", 28, y + 8.5f, s.fg(), 0.68f);
-            g.text("Messages, photos and calls are locked", 16, y + 22, s.sub(), 0.5f);
-            g.text("with keys that never leave this PC.", 16, y + 31, s.sub(), 0.5f);
-            g.text("The server only passes on sealed data.", 16, y + 40, s.sub(), 0.5f);
-            y += 66;
+            // account card
+            PhoneUi.group(s, g, y, 42);
+            g.head(PhoneNet.meUuid, myName(), 14, y + 6, 30);
+            g.text(myName(), 52, y + 9, s.fg(), 0.85f);
+            g.text(g.fit(PhoneNet.online ? "Hook Phone account - online" : PhoneNet.status, PhoneGfx.W - 70, 0.55f), 52, y + 24, PhoneNet.online ? GREEN : 0xFFFF9F0A, 0.55f);
+            y += 52;
+            PhoneUi.group(s, g, y, 48);
+            PhoneUi.row(s, g, y, BLUE, "photo", "Wallpaper", null, () -> open("wallpaper"));
+            PhoneUi.rowSep(s, g, 37, y + 24);
+            PhoneUi.row(s, g, y + 24, INDIGO, "sun", "Display", st.dark ? "Dark" : "Light", () -> open("display"));
+            y += 58;
+            PhoneUi.group(s, g, y, 72);
+            PhoneUi.row(s, g, y, RED, "bell", "Notifications", null, () -> open("notifications"));
+            PhoneUi.rowSep(s, g, 37, y + 24);
+            PhoneUi.row(s, g, y + 24, PINK, "speaker", "Sounds", null, null);
+            PhoneUi.toggle(s, g, PhoneGfx.W - 42, y + 29, st.sounds, () -> flip(s, () -> st.sounds = !st.sounds));
+            PhoneUi.rowSep(s, g, 37, y + 48);
+            PhoneUi.row(s, g, y + 48, INDIGO, "moon", "Do Not Disturb", null, null);
+            PhoneUi.toggle(s, g, PhoneGfx.W - 42, y + 53, st.dnd, () -> flip(s, () -> st.dnd = !st.dnd));
+            y += 82;
+            PhoneUi.group(s, g, y, 48);
+            PhoneUi.row(s, g, y, BLUE, "hand", "Privacy & Security", null, () -> open("privacy"));
+            PhoneUi.rowSep(s, g, 37, y + 24);
+            PhoneUi.row(s, g, y + 24, GREY, "gear", "General", null, () -> open("general"));
+            y += 60;
             g.textC("Hook Phone 1.0", PhoneGfx.W / 2, y, s.sub(), 0.55f);
             g.unclip();
             g.rect(0, 0, PhoneGfx.W, 18, s.bg());
         }
 
-        private float toggleRow(PhoneScreen s, PhoneGfx g, float y, String label, boolean on, Runnable flip, boolean sep) {
-            g.text(label, 16, y + 7.5f, s.fg(), 0.68f);
-            PhoneUi.toggle(s, g, PhoneGfx.W - 44, y + 4.5f, on, () -> {
-                flip.run();
-                s.data.changed();
-                PhoneNet.wake();
-            });
-            if (sep) PhoneUi.rowSep(s, g, 16, y + 22.5f);
-            return y + 23;
+        private static void flip(PhoneScreen s, Runnable r) {
+            r.run();
+            s.data.changed();
+            PhoneNet.wake();
         }
 
-        private void wallpapers(PhoneScreen s, PhoneGfx g, PhoneData.Settings st) {
-            PhoneUi.navBar(s, g, "Wallpaper", "Settings", () -> back(s));
-            String[] walls = {"taiga", "amethyst", "badlands", "cabin", "lush_cave", "nether"};
-            float tw = (PhoneGfx.W - 32) / 3f, th = tw * 16f / 9f;
-            for (int i = 0; i < walls.length; i++) {
-                String w = walls[i];
-                float x = 10 + (i % 3) * (tw + 6), y = 44 + (i / 3) * (th + 8);
-                PhoneGfx.Tex t = PhoneGfx.asset("wall_" + w + ".jpg");
-                boolean sel = st.wallpaper.equals(w);
-                if (sel) g.round(x - 2, y - 2, tw + 4, th + 4, 6, s.accent());
-                if (t != null) g.cover(t, x, y, tw, th, 0xFFFFFFFF);
-                if (s.hit(x, y, tw, th, () -> {
-                    st.wallpaper = w;
-                    s.data.changed();
-                })) g.rect(x, y, tw, th, 0x22FFFFFF);
+        /** A plain row with a switch on the right. */
+        private static float toggleRow(PhoneScreen s, PhoneGfx g, float y, String label, boolean on, Runnable flip, boolean sep, boolean measure) {
+            if (!measure) {
+                PhoneUi.labelCentre(s, g, y, 24, label, 16);
+                PhoneUi.toggle(s, g, PhoneGfx.W - 42, y + 5, on, () -> flip(s, flip));
+                if (sep) PhoneUi.rowSep(s, g, 16, y + 24);
             }
-            float y = 44 + 2 * (th + 8) + 4;
-            PhoneUi.button(s, g, 10, y, PhoneGfx.W - 20, 22, "Choose from Gallery", s.card(), s.accent(), () -> s.launch(create("gallery"), PhoneGfx.W / 2, y + 11));
-            g.textC("In Gallery, open a photo and tap Wallpaper.", PhoneGfx.W / 2, y + 28, s.sub(), 0.5f);
+            return y + 24;
+        }
+
+        private static float footer(PhoneScreen s, PhoneGfx g, float y, String text, boolean measure) {
+            List<String> lines = g.wrap(text, PhoneGfx.W - 32, 0.52f);
+            if (!measure) for (int i = 0; i < lines.size(); i++) g.text(lines.get(i), 16, y + 4 + i * 8.5f, s.sub(), 0.52f);
+            return y + 8 + lines.size() * 8.5f;
+        }
+
+        // ---------------------------------------------------------------- pages
+
+        private float wallpapers(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
+            String[] walls = {"taiga", "amethyst", "badlands", "cabin", "lush_cave", "nether"};
+            float gap = 7, tw = (PhoneGfx.W - 16 - gap * 2) / 3f, th = tw * 16f / 9f;
+            if (!measure) {
+                for (int i = 0; i < walls.length; i++) {
+                    String w = walls[i];
+                    float x = 8 + (i % 3) * (tw + gap), ty = y + (i / 3) * (th + gap);
+                    PhoneGfx.Tex t = PhoneGfx.asset("wall_" + w + ".jpg");
+                    boolean sel = st.wallpaper.equals(w);
+                    if (sel) g.round(x - 2, ty - 2, tw + 4, th + 4, 7, s.accent());
+                    g.round(x, ty, tw, th, 5, s.sep());
+                    if (t != null) g.cover(t, x, ty, tw, th, 0xFFFFFFFF);
+                    if (sel) {
+                        g.circle(x + tw - 8, ty + 8, 5.5f, s.accent());
+                        PhoneUi.glyph(g, "check", x + tw - 11.5f, ty + 4.5f, 7, 0xFFFFFFFF);
+                    }
+                    if (s.hit(x, ty, tw, th, () -> {
+                        st.wallpaper = w;
+                        s.data.changed();
+                    })) g.rect(x, ty, tw, th, 0x22FFFFFF);
+                }
+            }
+            y += 2 * (th + gap) + 4;
+            if (!measure) {
+                float by = y;
+                PhoneUi.group(s, g, y, 24);
+                PhoneUi.row(s, g, y, 0xFFFF9500, "photo", "Choose from Gallery", st.wallpaper.startsWith("photo:") ? "In use" : null, () -> s.launch(create("gallery"), PhoneGfx.W / 2, by + 12));
+            }
+            y += 26;
+            return footer(s, g, y, "In Gallery, open a photo and tap Wallpaper.", measure);
+        }
+
+        private float display(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
+            if (!measure) PhoneUi.sectionLabel(s, g, "Appearance", y);
+            y += 10;
+            if (!measure) {
+                PhoneUi.group(s, g, y, 96);
+                for (int i = 0; i < 2; i++) {
+                    boolean dark = i == 1, sel = st.dark == dark;
+                    float cx = PhoneGfx.W / 4f + i * PhoneGfx.W / 2f - (i == 0 ? -6 : 6), px = cx - 17, py = y + 8;
+                    boolean h = s.hit(px - 6, py - 4, 46, 90, () -> flip(s, () -> st.dark = dark));
+                    g.round(px - 1.5f, py - 1.5f, 37, 59, 6, sel ? s.accent() : (h ? s.sub() : s.sep()));
+                    g.round(px, py, 34, 56, 5, dark ? 0xFF0F1015 : 0xFFF2F2F7);
+                    for (int r = 0; r < 3; r++) g.round(px + 4, py + 10 + r * 10, 26, 7, 2, dark ? 0xFF2A2B33 : 0xFFFFFFFF);
+                    g.rect(px + 4, py + 4, 14, 3, dark ? 0xFFF4F4F6 : 0xFF141418);
+                    g.textC(dark ? "Dark" : "Light", cx, py + 62, s.fg(), 0.62f);
+                    g.circle(cx, py + 79, 5, sel ? s.accent() : s.sep());
+                    if (sel) PhoneUi.glyph(g, "check", cx - 3, py + 76, 6, 0xFFFFFFFF);
+                }
+            }
+            y += 106;
+            if (!measure) PhoneUi.sectionLabel(s, g, "Size", y);
+            y += 10;
+            if (!measure) {
+                PhoneUi.group(s, g, y, 48);
+                PhoneUi.labelCentre(s, g, y, 24, "Text", 16);
+                PhoneUi.segmented(s, g, PhoneGfx.W - 16 - 84, y + 4, 84, new String[]{"S", "M", "L"}, st.textSize, i -> flip(s, () -> st.textSize = i));
+                PhoneUi.rowSep(s, g, 16, y + 24);
+                PhoneUi.labelCentre(s, g, y + 24, 24, "Phone", 16);
+                PhoneUi.segmented(s, g, PhoneGfx.W - 16 - 84, y + 28, 84, new String[]{"S", "M", "L"}, st.phoneSize, i -> flip(s, () -> st.phoneSize = i));
+            }
+            y += 58;
+            if (!measure) PhoneUi.sectionLabel(s, g, "Brightness", y);
+            y += 10;
+            if (!measure) {
+                PhoneUi.group(s, g, y, 26);
+                PhoneUi.glyph(g, "sun", 16, y + 10, 6, s.sub());
+                PhoneUi.slider(s, g, 30, y + 6, PhoneGfx.W - 60, (st.brightness - 0.35f) / 0.65f, v -> {
+                    st.brightness = 0.35f + v * 0.65f;
+                    s.data.changed();
+                });
+                PhoneUi.glyph(g, "sun", PhoneGfx.W - 25, y + 8, 9, s.sub());
+            }
+            y += 36;
+            if (!measure) PhoneUi.sectionLabel(s, g, "Accent colour", y);
+            y += 10;
+            if (!measure) {
+                PhoneUi.group(s, g, y, 28);
+                int[] accents = {0xFF2F8CFF, 0xFF34C759, 0xFFFF9F0A, 0xFFFF375F, 0xFFAF52DE, 0xFF5AC8FA, 0xFFFFCC00};
+                float step = 21, x0 = PhoneGfx.W / 2f - step * (accents.length - 1) / 2f;
+                for (int i = 0; i < accents.length; i++) {
+                    int c = accents[i];
+                    float cx = x0 + i * step;
+                    s.hit(cx - 9, y + 5, 18, 18, () -> flip(s, () -> st.accent = c));
+                    if (st.accent == c) g.circle(cx, y + 14, 8.5f, s.fg());
+                    g.circle(cx, y + 14, 7, c);
+                }
+            }
+            return y + 36;
+        }
+
+        private float notifications(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
+            if (!measure) PhoneUi.group(s, g, y, 48);
+            y = toggleRow(s, g, y, "Banners in game", st.banners, () -> st.banners = !st.banners, true, measure);
+            y = toggleRow(s, g, y, "Show message text", st.previews, () -> st.previews = !st.previews, false, measure);
+            y = footer(s, g, y + 2, "Banners show new messages, calls and friend requests at the top of the screen while you play.", measure);
+            y += 8;
+            if (!measure) PhoneUi.group(s, g, y, 24);
+            y = toggleRow(s, g, y, "Do Not Disturb", st.dnd, () -> st.dnd = !st.dnd, false, measure);
+            return footer(s, g, y + 2, "Keeps the phone quiet: no banners, no ringing. Messages still arrive.", measure);
+        }
+
+        private float privacy(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
+            if (!measure) PhoneUi.group(s, g, y, 48);
+            y = toggleRow(s, g, y, "Others see my phone", st.showToOthers, () -> st.showToOthers = !st.showToOthers, true, measure);
+            y = toggleRow(s, g, y, "Allow friend requests", st.openRequests, () -> st.openRequests = !st.openRequests, false, measure);
+            y = footer(s, g, y + 2, "Other HookVisuals players see the phone in your hand while you use it.", measure);
+            y += 8;
+            if (!measure) {
+                PhoneUi.group(s, g, y, 50);
+                g.round(14, y + 7, 16, 16, 4, GREEN);
+                PhoneUi.glyph(g, "lock", 18, y + 11, 8, 0xFFFFFFFF);
+                g.text("End-to-end encrypted", 37, y + 15 - g.th(0.68f) / 2, s.fg(), 0.68f);
+                List<String> l = g.wrap("Messages, photos and calls are locked with keys that never leave this PC. The server only passes on sealed data.", PhoneGfx.W - 32, 0.5f);
+                for (int i = 0; i < Math.min(3, l.size()); i++) g.text(l.get(i), 16, y + 28 + i * 8, s.sub(), 0.5f);
+            }
+            y += 58;
+            if (!measure) PhoneUi.sectionLabel(s, g, "TikTok", y);
+            y += 10;
+            if (!measure) {
+                float by = y;
+                PhoneUi.group(s, g, y, 24);
+                if (!this.confirmTikTok) {
+                    PhoneUi.button(s, g, 8, by, PhoneGfx.W - 16, 24, "Sign out of TikTok", s.card(), 0xFFFF453A, () -> this.confirmTikTok = true);
+                } else {
+                    float w = (PhoneGfx.W - 22) / 2;
+                    PhoneUi.button(s, g, 8, by, w, 24, "Sign out", 0xFFFF3B30, 0xFFFFFFFF, () -> {
+                        this.confirmTikTok = false;
+                        this.tiktokNote = "Signing out…";
+                        PhoneNet.action(() -> this.tiktokNote = PhoneTikTok.signOut() ? "Signed out of TikTok on this PC" : "Could not remove the TikTok login");
+                    });
+                    PhoneUi.button(s, g, 14 + w, by, w, 24, "Cancel", s.card(), s.fg(), () -> this.confirmTikTok = false);
+                }
+            }
+            y += 26;
+            return footer(s, g, y, this.tiktokNote.isEmpty() ? "Removes the TikTok login and browsing data that are kept on this PC." : this.tiktokNote, measure);
+        }
+
+        private float general(PhoneScreen s, PhoneGfx g, PhoneData.Settings st, float y, boolean measure) {
+            if (!measure) PhoneUi.sectionLabel(s, g, "About", y);
+            y += 10;
+            String[][] about = {{"Name", myName()}, {"Status", PhoneNet.online ? "Online" : "Offline"}, {"Friends", String.valueOf(PhoneNet.friends.size())}, {"Photos", String.valueOf(PhoneMedia.photos().size())}, {"Version", "Hook Phone 1.0"}};
+            if (!measure) {
+                PhoneUi.group(s, g, y, about.length * 24);
+                for (int i = 0; i < about.length; i++) {
+                    float ry = y + i * 24;
+                    PhoneUi.labelCentre(s, g, ry, 24, about[i][0], 16);
+                    g.textR(g.fit(about[i][1], 90, 0.62f), PhoneGfx.W - 16, ry + 12 - g.th(0.62f) / 2, s.sub(), 0.62f);
+                    if (i < about.length - 1) PhoneUi.rowSep(s, g, 16, ry + 24);
+                }
+            }
+            y += about.length * 24 + 10;
+            if (!measure) PhoneUi.sectionLabel(s, g, "Date & time", y);
+            y += 10;
+            if (!measure) PhoneUi.group(s, g, y, 24);
+            return toggleRow(s, g, y, "24-hour clock", st.clock24, () -> st.clock24 = !st.clock24, false, measure) + 8;
         }
     }
 
@@ -1546,35 +1718,125 @@ final class PhoneApps {
     // =================================================================== TikTok
 
     static final class TikTok extends App {
+        static final float TOP = 18, VIEW_H = PhoneGfx.H - TOP;
+        private boolean touching;
+        private float tx, ty;
+        private long moveAt;
+
         @Override
         boolean lightStatus() {
             return true;
         }
 
+        private static boolean inView(float x, float y) {
+            return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= PhoneGfx.H;
+        }
+
+        private static double cssX(float x) {
+            return Math.max(0, Math.min(PhoneTikTok.CSS_W - 1, x / PhoneGfx.W * PhoneTikTok.CSS_W));
+        }
+
+        private static double cssY(float y) {
+            return Math.max(0, Math.min(PhoneTikTok.CSS_H - 1, (y - TOP) / VIEW_H * PhoneTikTok.CSS_H));
+        }
+
+        @Override
+        boolean back(PhoneScreen s) {
+            // Esc / right click: one page back inside TikTok first, then out of the app
+            if (PhoneTikTok.ready && PhoneTikTok.canGoBack()) {
+                PhoneTikTok.back();
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        void press(PhoneScreen s, float x, float y) {
+            this.touching = inView(x, y) && PhoneTikTok.ready;
+            if (!this.touching) return;
+            this.tx = x;
+            this.ty = y;
+            PhoneTikTok.touch("touchStart", cssX(x), cssY(y));
+        }
+
+        @Override
+        void drag(PhoneScreen s, float dx, float dy) {
+            if (!this.touching) return;
+            this.tx += dx;
+            this.ty += dy;
+            long now = System.nanoTime();
+            if (now - this.moveAt < 12_000_000L) return;
+            this.moveAt = now;
+            PhoneTikTok.touch("touchMove", cssX(this.tx), cssY(this.ty));
+        }
+
+        @Override
+        void release(PhoneScreen s) {
+            if (!this.touching) return;
+            this.touching = false;
+            PhoneTikTok.touch("touchMove", cssX(this.tx), cssY(this.ty));
+            PhoneTikTok.touch("touchEnd", cssX(this.tx), cssY(this.ty));
+        }
+
+        @Override
+        void scroll(PhoneScreen s, float v) {
+            if (inView(s.mx, s.my)) PhoneTikTok.wheel(cssX(s.mx), cssY(s.my), -v * 160);
+        }
+
+        @Override
+        boolean key(PhoneScreen s, int code) {
+            boolean ctrl = net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 341) || net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 345);
+            if (ctrl && code == 86) {
+                try {
+                    PhoneTikTok.paste(org.lwjgl.glfw.GLFW.glfwGetClipboardString(class_310.method_1551().method_22683().method_4490()));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+            PhoneTikTok.key(code);
+            return true; // every key belongs to TikTok while it is open (Esc / home button leave)
+        }
+
+        @Override
+        void chr(PhoneScreen s, char c) {
+            PhoneTikTok.type(c);
+        }
+
         @Override
         void render(PhoneScreen s, PhoneGfx g) {
+            PhoneTikTok.shown();
             g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0xFF000000);
-            PhoneGfx.Tex icon = PhoneGfx.asset("icon_tiktok.png");
-            g.image(icon, PhoneGfx.W / 2 - 22, 46, 44, 44);
-            g.textC("TikTok", PhoneGfx.W / 2, 100, 0xFFFFFFFF, 1.2f);
-            boolean open = PhoneTikTok.isOpen();
-            float y = 124;
-            if (open) {
-                g.textC("TikTok is open in its own window.", PhoneGfx.W / 2, y, 0xDDFFFFFF, 0.6f);
-                g.textC("Scroll your For You feed there.", PhoneGfx.W / 2, y + 11, 0xDDFFFFFF, 0.6f);
-                PhoneUi.button(s, g, 30, y + 34, PhoneGfx.W - 60, 22, "Bring to front", 0xFFFE2C55, 0xFFFFFFFF, PhoneTikTok::open);
-                PhoneUi.button(s, g, 30, y + 62, PhoneGfx.W - 60, 22, "Close TikTok", 0xFF2C2D35, 0xFFFFFFFF, PhoneTikTok::close);
-            } else {
-                g.textC("Opens tiktok.com in a phone-sized", PhoneGfx.W / 2, y, 0xDDFFFFFF, 0.6f);
-                g.textC("window next to the game.", PhoneGfx.W / 2, y + 11, 0xDDFFFFFF, 0.6f);
-                PhoneUi.button(s, g, 30, y + 34, PhoneGfx.W - 60, 24, "Open TikTok", 0xFFFE2C55, 0xFFFFFFFF, PhoneTikTok::open);
-                if (PhoneTikTok.problem != null) g.textC(g.fit(PhoneTikTok.problem, PhoneGfx.W - 20, 0.55f), PhoneGfx.W / 2, y + 64, 0xFFFF9F0A, 0.55f);
+            PhoneGfx.Tex t = PhoneTikTok.loggingIn() ? null : PhoneTikTok.texture();
+            if (t != null) {
+                g.image(t, 0, TOP, PhoneGfx.W, VIEW_H);
+                return;
             }
-            float by = PhoneGfx.H - 92;
-            PhoneUi.glyph(g, "lock", 14, by, 8, 0xFF34C759);
-            g.text("Safe sign-in", 26, by + 0.5f, 0xFFFFFFFF, 0.62f);
-            String[] lines = {"You sign in on tiktok.com itself, in a", "separate browser window. HookVisuals never", "sees your password, cookies or feed.", "Your login stays in that window's own", "profile on this PC (sign out there anytime)."};
-            for (int i = 0; i < lines.length; i++) g.text(lines[i], 14, by + 13 + i * 9, 0xAAFFFFFF, 0.5f);
+            // splash, like an app starting
+            PhoneGfx.Tex icon = PhoneGfx.asset("icon_tiktok.png");
+            float pulse = (float) (Math.sin(System.currentTimeMillis() / 300.0) * 0.5 + 0.5);
+            float iy = PhoneGfx.H / 2 - 40;
+            g.image(icon, PhoneGfx.W / 2 - 24, iy, 48, 48);
+            float y = iy + 62;
+            if (PhoneTikTok.loggingIn()) {
+                g.textC("Log in in the TikTok window", PhoneGfx.W / 2, y, 0xFFFFFFFF, 0.72f);
+                List<String> l = g.wrap("When you are logged in, just close that window. Your login is saved on this PC, so you only do this once.", PhoneGfx.W - 36, 0.55f);
+                for (int i = 0; i < l.size(); i++) g.textC(l.get(i), PhoneGfx.W / 2, y + 14 + i * 9, 0xAAFFFFFF, 0.55f);
+                PhoneUi.button(s, g, 50, y + 22 + l.size() * 9, PhoneGfx.W - 100, 20, "Cancel", 0xFF2C2D35, 0xFFFFFFFF, PhoneTikTok::cancelLogin);
+                return;
+            }
+            String p = PhoneTikTok.problem;
+            if (p != null) {
+                List<String> lines = g.wrap(p, PhoneGfx.W - 30, 0.6f);
+                for (int i = 0; i < lines.size(); i++) g.textC(lines.get(i), PhoneGfx.W / 2, y + i * 10, 0xFFFF9F0A, 0.6f);
+                PhoneUi.button(s, g, 50, y + 8 + lines.size() * 10, PhoneGfx.W - 100, 20, "Try again", 0xFFFE2C55, 0xFFFFFFFF, PhoneTikTok::retry);
+            } else {
+                for (int i = 0; i < 3; i++) {
+                    float k = (float) (Math.sin(System.currentTimeMillis() / 180.0 - i * 0.9) * 0.5 + 0.5);
+                    g.circle(PhoneGfx.W / 2 - 10 + i * 10, y + 4, 2.5f, PhoneGfx.alpha(i == 1 ? 0xFFFE2C55 : 0xFF25F4EE, 0.35f + k * 0.65f));
+                }
+            }
+            PhoneUi.button(s, g, 50, PhoneGfx.H - 44, PhoneGfx.W - 100, 20, "Log in", 0xFFFE2C55, 0xFFFFFFFF, PhoneTikTok::openLogin);
+            g.textC("Opens a separate sign-in window", PhoneGfx.W / 2, PhoneGfx.H - 18, PhoneGfx.alpha(0xFFFFFFFF, 0.45f + pulse * 0.0f), 0.5f);
         }
     }
 
@@ -1585,6 +1847,16 @@ final class PhoneApps {
         private double acc;
         private char op;
         private boolean fresh = true;
+        /** The sum being typed, shown above the number (e.g. "12 + 7 ="). */
+        private String expr = "";
+
+        private static String sym(char op) {
+            return switch (op) {
+                case 'x' -> "×";
+                case '/' -> "÷";
+                default -> String.valueOf(op);
+            };
+        }
 
         private void press(String k) {
             PhoneSounds.tap();
@@ -1594,6 +1866,7 @@ final class PhoneApps {
                     this.acc = 0;
                     this.op = 0;
                     this.fresh = true;
+                    this.expr = "";
                 }
                 case "+/-" -> this.display = this.display.startsWith("-") ? this.display.substring(1) : "0".equals(this.display) ? "0" : "-" + this.display;
                 case "%" -> this.display = fmt(val() / 100.0);
@@ -1602,9 +1875,14 @@ final class PhoneApps {
                     else this.acc = val();
                     this.op = k.charAt(0);
                     this.fresh = true;
+                    this.expr = fmt(this.acc) + " " + sym(this.op);
                 }
                 case "=" -> {
-                    if (this.op != 0) equals();
+                    if (this.op != 0) {
+                        String e = fmt(this.acc) + " " + sym(this.op) + " " + this.display + " =";
+                        equals();
+                        this.expr = e;
+                    }
                     this.op = 0;
                     this.fresh = true;
                 }
@@ -1615,6 +1893,7 @@ final class PhoneApps {
                     } else if (!this.display.contains(".")) this.display += ".";
                 }
                 default -> {
+                    if (this.op == 0 && this.fresh && this.expr.endsWith("=")) this.expr = "";
                     if (this.fresh || "0".equals(this.display)) this.display = k;
                     else if (this.display.length() < 12) this.display += k;
                     this.fresh = false;
@@ -1680,23 +1959,29 @@ final class PhoneApps {
         @Override
         void render(PhoneScreen s, PhoneGfx g) {
             g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0xFF000000);
-            float size = this.display.length() > 9 ? 1.4f : 2.1f;
-            g.textR(this.display, PhoneGfx.W - 12, 122 - g.th(size), 0xFFFFFFFF, size);
             String[][] keys = {{"C", "+/-", "%", "/"}, {"7", "8", "9", "x"}, {"4", "5", "6", "-"}, {"1", "2", "3", "+"}, {"0", ".", "="}};
-            float bw = (PhoneGfx.W - 20 - 18) / 4f;
+            float gap = 6, bw = (PhoneGfx.W - 20 - gap * 3) / 4f;
+            // keys sit on the bottom edge, the number and the sum above them
+            float keysTop = PhoneGfx.H - 10 - keys.length * bw - (keys.length - 1) * gap;
+            float size = this.display.length() > 9 ? 1.4f : 2.1f;
+            g.textR(g.fit(this.display, PhoneGfx.W - 24, size), PhoneGfx.W - 12, keysTop - 10 - g.th(size), 0xFFFFFFFF, size);
+            if (!this.expr.isEmpty()) g.textR(g.fit(this.expr, PhoneGfx.W - 24, 0.85f), PhoneGfx.W - 12, keysTop - 16 - g.th(size) - g.th(0.85f), 0xFF8E8E93, 0.85f);
             for (int r = 0; r < keys.length; r++) {
                 float x = 10;
                 for (String k : keys[r]) {
-                    float w = "0".equals(k) ? bw * 2 + 6 : bw;
-                    float y = 134 + r * (bw + 6);
+                    float w = "0".equals(k) ? bw * 2 + gap : bw;
+                    float y = keysTop + r * (bw + gap);
                     boolean opKey = "/x-+=".contains(k);
                     boolean top = r == 0 && !opKey;
-                    int c = opKey ? (k.charAt(0) == this.op && this.fresh ? 0xFFFFFFFF : 0xFFFF9F0A) : top ? 0xFFA5A5A5 : 0xFF333333;
+                    boolean lit = opKey && !"=".equals(k) && k.charAt(0) == this.op && this.fresh;
+                    int c = opKey ? (lit ? 0xFFFFFFFF : 0xFFFF9F0A) : top ? 0xFFA5A5A5 : 0xFF333333;
                     boolean h = s.hit(x, y, w, bw, () -> press(k));
                     g.round(x, y, w, bw, bw / 2, h ? PhoneGfx.mix(c, 0xFFFFFFFF, 0.25f) : c);
-                    int tc = top ? 0xFF000000 : (opKey && k.charAt(0) == this.op && this.fresh ? 0xFFFF9F0A : 0xFFFFFFFF);
-                    g.textC(k, x + w / 2, y + (bw - g.th(1f)) / 2 + 0.5f, tc, 1f);
-                    x += w + 6;
+                    int tc = top ? 0xFF000000 : (lit ? 0xFFFF9F0A : 0xFFFFFFFF);
+                    String label = opKey ? sym(k.charAt(0)) : k;
+                    if ("0".equals(k)) g.text(label, x + bw / 2 - g.tw(label, 1f) / 2, y + (bw - g.th(1f)) / 2 + 0.5f, tc, 1f);
+                    else g.textC(label, x + w / 2, y + (bw - g.th(1f)) / 2 + 0.5f, tc, 1f);
+                    x += w + gap;
                 }
             }
         }

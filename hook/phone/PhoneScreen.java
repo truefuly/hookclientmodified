@@ -17,6 +17,13 @@ import net.minecraft.class_437;
  */
 public final class PhoneScreen extends class_437 {
     static PhoneScreen current;
+
+    /** Zoom of the phone camera while it is open (1 = none); used by the game's field of view. */
+    public static float cameraZoom() {
+        PhoneScreen s = current;
+        if (s == null || class_310.method_1551().field_1755 != s || !(s.app instanceof PhoneApps.Camera c)) return 1f;
+        return c.zoomShown;
+    }
     static final float BEZ_X = 12f, BEZ_TOP = 40f, BEZ_BOT = 48f;
     static final float BODY_W = PhoneGfx.W + BEZ_X * 2, BODY_H = PhoneGfx.H + BEZ_TOP + BEZ_BOT;
 
@@ -117,14 +124,14 @@ public final class PhoneScreen extends class_437 {
 
     private float[] layout() {
         int sw = class_310.method_1551().method_22683().method_4489(), sh = class_310.method_1551().method_22683().method_4506();
-        float f = new float[]{0.62f, 0.72f, 0.82f}[Math.max(0, Math.min(2, this.data.settings.phoneSize))];
+        float f = new float[]{0.53f, 0.61f, 0.70f}[Math.max(0, Math.min(2, this.data.settings.phoneSize))];
         float p = f * sh / BODY_H;
-        p = Math.min(p, sw * 0.42f / BODY_W);
+        p = Math.min(p, sw * 0.36f / BODY_W);
         // whole pixels per quarter point keep the bezel blocks even
         p = Math.max(1.0f, Math.round(p * 4f) / 4f);
         float bw = BODY_W * p, bh = BODY_H * p;
         float x = Math.max(sw * 0.05f, 24f);
-        float y = sh - bh - sh * 0.035f;
+        float y = sh - bh - sh * 0.17f; // held up a bit, the arm shows below
         return new float[]{x, y, p, bw, bh, sw, sh};
     }
 
@@ -238,7 +245,6 @@ public final class PhoneScreen extends class_437 {
             drawArm(ctx, bx, by, p);
             drawBody(ctx, bx, by, p);
             drawScreen(ctx);
-            drawFingers(ctx, bx, by, p);
         } finally {
             ctx.method_51448().popMatrix();
         }
@@ -249,7 +255,17 @@ public final class PhoneScreen extends class_437 {
         g.clip(0, 0, PhoneGfx.W, PhoneGfx.H);
         boolean cameraView = this.app instanceof PhoneApps.Camera && !this.appClosing;
         // home screen (always underneath, apps zoom open over it)
-        if (!cameraView || appAnim() < 1f) this.home.render(this, g);
+        if (!cameraView || appAnim() < 1f) {
+            int before = this.hits.size();
+            this.home.render(this, g);
+            // with an app open the home screen is only a picture: its icons must not catch taps meant for the app
+            if (this.app != null || this.closingApp != null) {
+                while (this.hits.size() > before) {
+                    this.hits.remove(this.hits.size() - 1);
+                    this.hitActions.remove(this.hitActions.size() - 1);
+                }
+            }
+        }
         float t = appAnim();
         PhoneApps.App shown = this.app != null ? this.app : this.closingApp;
         if (shown != null) {
@@ -304,14 +320,15 @@ public final class PhoneScreen extends class_437 {
         String time = this.data.settings.clock24 ? String.format("%02d:%02d", now.getHour(), now.getMinute())
             : String.format("%d:%02d", now.getHour() % 12 == 0 ? 12 : now.getHour() % 12, now.getMinute());
         if (onWall) g.gradient(0, 0, PhoneGfx.W, 18, 0x55000000, 0x00000000);
-        g.textC(time, PhoneGfx.W / 2, 4.5f, c, 0.72f);
+        float mid = 8.5f;
+        g.textC(time, PhoneGfx.W / 2, mid - g.th(0.72f) / 2, c, 0.72f);
         // signal: green bars when connected to the Hook Phone servers
         boolean on = PhoneNet.online;
         for (int i = 0; i < 4; i++) {
             float h = 2.5f + i * 1.6f;
             g.rect(7 + i * 3.2f, 11 - h, 2.2f, h, on ? c : PhoneGfx.alpha(c, 0.3f));
         }
-        g.text(on ? "Hook" : "No Service", 21, 4.5f, c, 0.6f);
+        g.text(g.fit(on ? "Hook" : "Offline", PhoneGfx.W / 2 - 46, 0.6f), 21, mid - g.th(0.6f) / 2, c, 0.6f);
         // battery
         float bx = PhoneGfx.W - 22;
         g.rect(bx, 4.5f, 13, 6.5f, PhoneGfx.alpha(c, 0.45f));
@@ -449,60 +466,33 @@ public final class PhoneScreen extends class_437 {
         }
     }
 
+    /** The player's left arm, blocky like the vanilla first-person arm, coming up from the bottom; the phone rests on the fist. */
     private void drawArm(class_332 ctx, float bx, float by, float p) {
         float sh = class_310.method_1551().method_22683().method_4506();
         net.minecraft.class_2960 tex = skin();
-        float armW = 46 * p, armL = 260 * p;
+        // as thick as the vanilla first-person arm, reaching up and a little forward to the phone
+        float armW = 118 * p, sideW = 34 * p;
+        float hx = bx + BODY_W * p * 0.5f, hy = by + BODY_H * p - 46 * p;
+        int len = Math.round(Math.max(sh, 400 * p));
         ctx.method_51448().pushMatrix();
-        // the wrist sits under the lower left of the phone, the arm comes in from the bottom-left corner
-        ctx.method_51448().translate(bx + 40 * p, by + BODY_H * p - 66 * p);
-        ctx.method_51448().rotate((float) Math.toRadians(-18));
-        int x0 = Math.round(-armW / 2), y0 = 0, x1 = Math.round(armW / 2), y1 = Math.round(Math.max(armL, sh));
+        ctx.method_51448().translate(hx, hy);
+        // a slight angle, coming in from the lower left; turned around so the hand end of the skin is at the top
+        ctx.method_51448().rotate((float) Math.toRadians(180 + 22));
+        int x0 = Math.round(-armW / 2), x1 = Math.round(armW / 2), y0 = -len, y1 = 0, s0 = Math.round(-armW / 2 - sideW);
         if (tex != null) {
-            // left arm, front face (4 x 12 texels) of the player's own skin
+            // front (4 x 12 texels) and the side seen from the right, each with the sleeve layer on top
             ctx.method_25293(net.minecraft.class_10799.field_56883, tex, x0, y0, 36f, 52f, x1 - x0, y1 - y0, 4, 12, 64, 64, 0xFFFFFFFF);
             ctx.method_25293(net.minecraft.class_10799.field_56883, tex, x0, y0, 52f, 52f, x1 - x0, y1 - y0, 4, 12, 64, 64, 0xFFFFFFFF);
+            ctx.method_25293(net.minecraft.class_10799.field_56883, tex, s0, y0, 40f, 52f, x0 - s0, y1 - y0, 4, 12, 64, 64, 0xFFB4B4B4);
+            ctx.method_25293(net.minecraft.class_10799.field_56883, tex, s0, y0, 56f, 52f, x0 - s0, y1 - y0, 4, 12, 64, 64, 0xFFB4B4B4);
+            // top of the fist
+            ctx.method_25293(net.minecraft.class_10799.field_56883, tex, x0, -Math.round(16 * p), 40f, 48f, x1 - x0, Math.round(16 * p), 4, 4, 64, 64, 0xFFDADADA);
         } else {
             ctx.method_25294(x0, y0, x1, y1, 0xFFC99A74);
-            ctx.method_25294(x0, y0 + (y1 - y0) / 3, x1, y1, 0xFF2E8B9A);
+            ctx.method_25294(s0, y0, x0, y1, 0xFF9C7556);
         }
-        ctx.method_25294(x1 - Math.round(4 * p), y0, x1, y1, 0x33000000);
+        ctx.method_25294(s0, y0, x0, y1, 0x18000000);
         ctx.method_51448().popMatrix();
-    }
-
-    private static void skinRect(class_332 ctx, net.minecraft.class_2960 tex, int x, int y, int w, int h, float u, float v, int tu, int tv, int fallback) {
-        if (w <= 0 || h <= 0) return;
-        if (tex != null) ctx.method_25293(net.minecraft.class_10799.field_56883, tex, x, y, u, v, w, h, tu, tv, 64, 64, 0xFFFFFFFF);
-        else ctx.method_25294(x, y, x + w, y + h, fallback);
-    }
-
-    private void drawFingers(class_332 ctx, float bx, float by, float p) {
-        net.minecraft.class_2960 tex = skin();
-        int c = 0xFFC99A74;
-        int shade = Math.max(1, Math.round(2 * p));
-        // heel of the hand along the lower left edge, joining the arm below the phone
-        int hx0 = Math.round(bx - 9 * p), hx1 = Math.round(bx + 7 * p), hy0 = Math.round(by + BODY_H * p - 118 * p), hy1 = Math.round(by + BODY_H * p - 30 * p);
-        skinRect(ctx, tex, hx0, hy0, hx1 - hx0, hy1 - hy0, 36f, 60f, 4, 4, c);
-        ctx.method_25294(hx0, hy1 - shade, hx1, hy1, 0x30000000);
-        ctx.method_25294(hx1 - shade, hy0, hx1, hy1, 0x30000000);
-        // thumb resting over the left bezel
-        ctx.method_51448().pushMatrix();
-        ctx.method_51448().translate(bx - 10 * p, hy0 + 8 * p);
-        ctx.method_51448().rotate((float) Math.toRadians(14));
-        int tw = Math.round(18 * p), tl = Math.round(56 * p);
-        skinRect(ctx, tex, 0, -tl, tw, tl, 36f, 60f, 4, 4, c);
-        ctx.method_25294(0, -tl, tw, -tl + shade, 0x22FFFFFF);
-        ctx.method_25294(tw - shade, -tl, tw, 0, 0x30000000);
-        ctx.method_51448().popMatrix();
-        // four fingers curled around the right edge, touching each other
-        int fw = Math.round(11 * p), fh = Math.round(23 * p);
-        for (int i = 0; i < 4; i++) {
-            int fx = Math.round(bx + BODY_W * p - 4 * p), fy = Math.round(by + BODY_H * p - 182 * p) + i * fh;
-            int w = fw - (i == 3 ? Math.round(2 * p) : 0);
-            skinRect(ctx, tex, fx, fy, w, fh - Math.max(1, Math.round(p)), 36f, 60f + i, 4, 1, c);
-            ctx.method_25294(fx, fy + fh - Math.max(1, Math.round(p)) - shade, fx + w, fy + fh - Math.max(1, Math.round(p)), 0x40000000);
-            ctx.method_25294(fx + w - shade, fy, fx + w, fy + fh - Math.max(1, Math.round(p)), 0x26000000);
-        }
     }
 
     // ------------------------------------------------------------------ input

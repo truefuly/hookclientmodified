@@ -36,6 +36,12 @@ final class PhoneUi {
         GLYPHS.put("heart", new String[]{".11..11.", "11111111", "11111111", "11111111", ".111111.", "..1111..", "...11...", "........"});
         GLYPHS.put("star", new String[]{"...11...", "...11...", "11111111", ".111111.", "..1111..", ".11..11.", ".1....1.", "........"});
         GLYPHS.put("gear", new String[]{"...11...", ".111111.", ".11..11.", "111..111", "111..111", ".11..11.", ".111111.", "...11..."});
+        GLYPHS.put("bell", new String[]{"...11...", "..1111..", ".111111.", ".111111.", ".111111.", "11111111", "........", "...11..."});
+        GLYPHS.put("moon", new String[]{"..1111..", ".111....", "111.....", "111.....", "111.....", "1111...1", ".1111111", "..11111."});
+        GLYPHS.put("sun", new String[]{"1..11..1", ".1....1.", "..1111..", "1.1111.1", "1.1111.1", "..1111..", ".1....1.", "1..11..1"});
+        GLYPHS.put("info", new String[]{"...11...", "...11...", "........", "..111...", "...11...", "...11...", "...11...", "..1111.."});
+        GLYPHS.put("hand", new String[]{".1.1.1..", ".1.1.1..", ".1.1.1.1", ".1111111", "11111111", "1111111.", ".11111..", "..1111.."});
+        GLYPHS.put("font", new String[]{"..11....", ".1111...", "11..11..", "11..11..", "111111..", "11..11.1", "11..1111", "11...111"});
         GLYPHS.put("search", new String[]{".1111...", "1....1..", "1....1..", "1....1..", ".1111...", ".....11.", "......11", "........"});
     }
 
@@ -120,6 +126,29 @@ final class PhoneUi {
             set.accept(Math.max(0f, Math.min(1f, (s.mx - x) / w)));
         }
         s.hit(x - 6, y - 4, w + 12, 22, () -> {});
+    }
+
+    /** iOS style settings row: coloured icon tile, label, optional value and chevron. Height 24. */
+    static boolean row(PhoneScreen s, PhoneGfx g, float y, int tile, String glyph, String label, String value, Runnable open) {
+        boolean h = open != null && s.hit(8, y, PhoneGfx.W - 16, 24, open);
+        if (h) g.rect(8, y, PhoneGfx.W - 16, 24, s.sep());
+        g.round(14, y + 4, 16, 16, 4, tile);
+        glyph(g, glyph, 18, y + 8, 8, 0xFFFFFFFF);
+        float ty = y + 12 - g.th(0.68f) / 2;
+        g.text(label, 37, ty, s.fg(), 0.68f);
+        float right = PhoneGfx.W - 16;
+        if (open != null) {
+            glyph(g, "next", right - 5, y + 9, 6, s.sub());
+            right -= 10;
+        }
+        if (value != null) g.textR(g.fit(value, 60, 0.62f), right, y + 12 - g.th(0.62f) / 2, s.sub(), 0.62f);
+        return h;
+    }
+
+    /** Label on the left, any control on the right; returns the y of the control's centre line. */
+    static float labelCentre(PhoneScreen s, PhoneGfx g, float y, float h, String label, float x) {
+        g.text(label, x, y + h / 2 - g.th(0.68f) / 2, s.fg(), 0.68f);
+        return y + h / 2;
     }
 
     /** Grouped list section background (inset, rounded). */
