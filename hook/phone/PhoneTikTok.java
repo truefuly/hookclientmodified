@@ -127,6 +127,13 @@ final class PhoneTikTok {
         }
     }
 
+    private static volatile boolean closeRequested;
+
+    /** The app was left: TikTok shuts down completely (its worker closes the browser; the login stays saved). */
+    static void close() {
+        closeRequested = true;
+    }
+
     /** Called every frame the TikTok app is on screen. */
     static synchronized void shown() {
         shownAt = System.currentTimeMillis();
@@ -134,6 +141,7 @@ final class PhoneTikTok {
         if (worker == null || !worker.isAlive()) {
             if (problem != null && System.currentTimeMillis() - failedAt < 8000L) return;
             problem = null;
+            closeRequested = false;
             worker = new Thread(PhoneTikTok::run, "Hook Phone TikTok");
             worker.setDaemon(true);
             worker.start();
@@ -166,19 +174,18 @@ final class PhoneTikTok {
             Files.createDirectories(profile);
             Path portFile = profile.resolve("DevToolsActivePort");
             Files.deleteIfExists(portFile);
+            // windowless: the browser draws only into the phone, nothing opens on the desktop or the taskbar
             List<String> cmd = new ArrayList<>(List.of(browser,
+                "--headless=new",
                 "--user-data-dir=" + profile.toAbsolutePath(),
                 "--remote-debugging-address=127.0.0.1",
                 "--remote-debugging-port=0",
-                "--app=" + HOME,
-                "--window-size=" + (CSS_W + 16) + "," + (CSS_H + 40),
-                "--window-position=-4000,-4000",
+                "--window-size=" + CSS_W + "," + CSS_H,
                 "--no-first-run", "--no-default-browser-check", "--disable-sync",
                 "--autoplay-policy=no-user-gesture-required",
-                "--disable-features=CalculateNativeWinOcclusion",
-                "--disable-backgrounding-occluded-windows",
                 "--disable-renderer-backgrounding",
-                "--disable-background-timer-throttling"));
+                "--disable-background-timer-throttling",
+                "about:blank"));
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
             pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
@@ -208,7 +215,7 @@ final class PhoneTikTok {
                     HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/json/list")).timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
                     for (JsonElement el : JsonParser.parseString(r.body()).getAsJsonArray()) {
                         JsonObject t = el.getAsJsonObject();
-                        if ("page".equals(t.get("type").getAsString()) && t.has("webSocketDebuggerUrl") && t.get("url").getAsString().contains("tiktok")) {
+                        if ("page".equals(t.get("type").getAsString()) && t.has("webSocketDebuggerUrl")) {
                             wsUrl = t.get("webSocketDebuggerUrl").getAsString();
                             break;
                         }
@@ -271,12 +278,10 @@ final class PhoneTikTok {
             send("Emulation.setFocusEmulationEnabled", focus);
             ready = true;
             resume();
-            // freeze the page while the app is not on screen; close the browser after a long break
-            while (proc.isAlive() && socket != null) {
-                Thread.sleep(250L);
-                long idle = System.currentTimeMillis() - shownAt;
-                if (streaming && idle > 700L) pause();
-                if (idle > 10 * 60_000L) break;
+            // TikTok only lives while its app is on screen: leaving the app (or the phone) closes it completely
+            while (proc.isAlive() && socket != null && !closeRequested) {
+                Thread.sleep(150L);
+                if (System.currentTimeMillis() - shownAt > 1200L) break;
             }
         } catch (Throwable t) {
             if (problem == null) fail("TikTok stopped unexpectedly.");

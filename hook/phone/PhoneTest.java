@@ -89,6 +89,8 @@ public final class PhoneTest {
         if (clock == 1558) PhoneTikTok.touch("touchMove", 180, 250);
         if (clock == 1559) PhoneTikTok.touch("touchMove", 180, 120);
         if (clock == 1560) PhoneTikTok.touch("touchEnd", 180, 120);
+        if (clock == 1615 && s != null) s.closeApp();
+        if (clock == 1638) System.out.println("CARTTEST PHONE tiktok after close ready=" + PhoneTikTok.ready);
         if (clock == 1600) System.out.println("CARTTEST PHONE tiktok ready=" + PhoneTikTok.ready + " problem=" + PhoneTikTok.problem + " status=" + PhoneTikTok.status);
     }
 }

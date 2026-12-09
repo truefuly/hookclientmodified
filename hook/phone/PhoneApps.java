@@ -1732,6 +1732,11 @@ final class PhoneApps {
             return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= PhoneGfx.H;
         }
 
+        @Override
+        void closed() {
+            PhoneTikTok.close();
+        }
+
         private static double cssX(float x) {
             return Math.max(0, Math.min(PhoneTikTok.CSS_W - 1, x / PhoneGfx.W * PhoneTikTok.CSS_W));
         }
