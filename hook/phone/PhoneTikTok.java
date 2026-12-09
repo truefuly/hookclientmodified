@@ -45,7 +45,8 @@ final class PhoneTikTok {
 
     /** The app view is this many screen pixels wide right now. */
     static void viewPixels(int px) {
-        float d = Math.max(0.5f, Math.min(3.5f, Math.round(px / (float) CSS_W * 20f) / 20f));
+        // 1.75x the pixels it covers on screen (cap 4x): text and video stay crisp after the smooth downscale
+        float d = Math.max(1f, Math.min(4f, Math.round(px * 1.75f / CSS_W * 10f) / 10f));
         if (Math.abs(d - wantDpr) > 0.01f) {
             wantDpr = d;
             wantAt = System.currentTimeMillis();
@@ -113,7 +114,7 @@ final class PhoneTikTok {
     private static void screencast() {
         JsonObject sc = new JsonObject();
         sc.addProperty("format", "jpeg");
-        sc.addProperty("quality", 92);
+        sc.addProperty("quality", 95);
         sc.addProperty("maxWidth", Math.round(CSS_W * dpr));
         sc.addProperty("maxHeight", Math.round(CSS_H * dpr));
         sc.addProperty("everyNthFrame", 1);
@@ -615,7 +616,16 @@ final class PhoneTikTok {
             this.w = w;
             this.h = h;
             this.px = new int[w * h];
-            this.texture = new net.minecraft.class_1043(() -> "Hook phone TikTok", new net.minecraft.class_1011(w, h, false));
+            // smooth (linear) sampling: the page is rendered a bit bigger than it is shown and scaled down cleanly,
+            // instead of Minecraft's blocky nearest-pixel look
+            this.texture = new net.minecraft.class_1043(() -> "Hook phone TikTok", new net.minecraft.class_1011(w, h, false)) {
+                {
+                    try {
+                        this.field_63613 = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().method_75294(com.mojang.blaze3d.textures.FilterMode.LINEAR);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
             net.minecraft.class_2960 id = net.minecraft.class_2960.method_60655("hook", "phone_tiktok/" + System.nanoTime());
             net.minecraft.class_310.method_1551().method_1531().method_4616(id, this.texture);
             this.tex = new PhoneGfx.Tex(id, w, h);
