@@ -1886,7 +1886,7 @@ final class PhoneApps {
 
         @Override
         void press(PhoneScreen s, float x, float y) {
-            this.touching = inView(x, y) && PhoneTikTok.ready;
+            this.touching = inView(x, y) && PhoneTikTok.ready && !PhoneTikTok.wall; // the login prompt takes the taps
             if (!this.touching) return;
             this.tx = x;
             this.ty = y;
@@ -1945,6 +1945,18 @@ final class PhoneApps {
             if (t != null) {
                 PhoneTikTok.viewPixels(s.g.X(PhoneGfx.W) - s.g.X(0));
                 g.image(t, 0, TOP, PhoneGfx.W, VIEW_H);
+                if (PhoneTikTok.wall) {
+                    // TikTok stops the feed for guests after about two videos: say so and offer the login
+                    g.rect(0, TOP, PhoneGfx.W, VIEW_H, 0xB0000000);
+                    float cy = PhoneGfx.H / 2 - 44;
+                    g.round(14, cy, PhoneGfx.W - 28, 104, 12, 0xF21E1F26);
+                    g.textC("Log in to keep watching", PhoneGfx.W / 2, cy + 12, 0xFFFFFFFF, 0.72f);
+                    List<String> l = g.wrap("Without an account TikTok only shows a couple of videos. Log in once and the feed keeps going.", PhoneGfx.W - 50, 0.52f);
+                    for (int i = 0; i < l.size(); i++) g.textC(l.get(i), PhoneGfx.W / 2, cy + 28 + i * 8.5f, 0xAAFFFFFF, 0.52f);
+                    float by = cy + 34 + l.size() * 8.5f + 4;
+                    PhoneUi.button(s, g, 26, by, PhoneGfx.W - 52, 20, "Log in", 0xFFFE2C55, 0xFFFFFFFF, PhoneTikTok::openLogin);
+                    PhoneUi.button(s, g, 26, by + 24, PhoneGfx.W - 52, 16, "Not now", 0x00000000, 0xCCFFFFFF, PhoneTikTok::dismissWall);
+                }
                 return;
             }
             // splash, like an app starting

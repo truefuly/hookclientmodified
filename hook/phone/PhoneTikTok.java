@@ -182,7 +182,9 @@ final class PhoneTikTok {
 
     private static Path profile() {
         String base = System.getenv("LOCALAPPDATA");
-        return base == null ? Path.of(System.getProperty("user.home"), ".hookvisuals", "tiktok-window") : Path.of(base, "HookVisuals", "tiktok-window");
+        // self-tests use their own profile, so they never touch the user's saved TikTok login
+        String name = System.getProperty("hook.carttest") != null ? "tiktok-window-test" : "tiktok-window";
+        return base == null ? Path.of(System.getProperty("user.home"), ".hookvisuals", name) : Path.of(base, "HookVisuals", name);
     }
 
     /**
@@ -190,6 +192,7 @@ final class PhoneTikTok {
      * the phone is signed in afterwards. The phone's own picture is closed meanwhile (a profile can only be open once).
      */
     static void openLogin() {
+        dismissWall();
         if (loggingIn()) return;
         if (System.getProperty("hook.carttest") != null && System.getProperty("hook.tiktokLoginTest") == null) { // the self-test never opens windows on the desktop
             System.out.println("CARTTEST PHONE (would open the TikTok sign-in window)");
@@ -316,6 +319,7 @@ final class PhoneTikTok {
                 "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling",
                 "about:blank"));
+            if (System.getProperty("hook.carttest") != null) cmd.add(cmd.size() - 1, "--mute-audio"); // self-tests are silent
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
             pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
@@ -705,9 +709,27 @@ final class PhoneTikTok {
         OUT.execute(() -> {
             double x = CSS_W / 2.0, from = next ? CSS_H * 0.78 : CSS_H * 0.22, to = next ? CSS_H * 0.18 : CSS_H * 0.82;
             // pop-ups over the feed are closed first; if the swipe does not move the feed, it is scrolled one page directly
+            String before = currentVideo();
             JsonObject guard = new JsonObject();
             guard.addProperty("expression", FLICK_GUARD.replace("DIR", next ? "1" : "-1"));
             send("Runtime.evaluate", guard);
+            Thread check = new Thread(() -> {
+                try {
+                    Thread.sleep(1400L);
+                    String after = currentVideo();
+                    if (System.getProperty("hook.carttest") != null) System.out.println("CARTTEST PHONE flick " + tail(before) + " -> " + tail(after) + " stuck=" + stuckFlicks);
+                    // the same video still there, or no playable video at all (TikTok shows guests only stills after its limit)
+                    if (after != null && (after.isEmpty() || after.equals(before))) {
+                        if (++stuckFlicks >= 2) checkWall();
+                    } else {
+                        stuckFlicks = 0;
+                        wall = false;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }, "Hook Phone TikTok feed check");
+            check.setDaemon(true);
+            check.start();
             try {
                 touchNow("touchStart", x, from);
                 for (int i = 1; i <= 6; i++) {
@@ -736,6 +758,26 @@ final class PhoneTikTok {
         + "let el=v||document.querySelector('[data-e2e*=feed],[class*=eed]');while(el&&el!==document.body&&el!==document.documentElement){const cs=getComputedStyle(el);"
         + "if(/(auto|scroll)/.test(cs.overflowY)&&el.scrollHeight>el.clientHeight+20)break;el=el.parentElement}"
         + "const t=(!el||el===document.body||el===document.documentElement)?document.scrollingElement:el;t.scrollBy({top:DIR*t.clientHeight,behavior:'smooth'})},900)})()";
+
+    private static String tail(String v) {
+        return v == null ? "null" : v.isEmpty() ? "none" : v.substring(Math.max(0, v.length() - 10));
+    }
+
+    /** The video in the middle of the page right now ("" if none), or null if the page did not answer. */
+    private static String currentVideo() {
+        try {
+            JsonObject p = new JsonObject();
+            p.addProperty("expression", "(()=>{let b=null,bd=1e9;for(const v of document.querySelectorAll('video')){const r=v.getBoundingClientRect();if(r.height<120)continue;"
+                + "const d=Math.abs(r.top+r.height/2-innerHeight/2);if(d<bd){bd=d;b=v}}return b?(b.currentSrc||b.src||''):''})()");
+            p.addProperty("returnByValue", true);
+            JsonObject r = send("Runtime.evaluate", p).get(1500, TimeUnit.MILLISECONDS);
+            if (r == null || !r.has("result")) return null;
+            JsonObject res = r.getAsJsonObject("result");
+            return res.has("value") ? res.get("value").getAsString() : "";
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 
     private static void touchNow(String type, double x, double y) {
         JsonObject p = new JsonObject();
@@ -782,8 +824,48 @@ final class PhoneTikTok {
             + "if(/^(jetzt nicht|nicht jetzt|not now|maybe later|später|im browser fortfahren|weiter im browser|continue in browser|continue on web)$/i.test(t)&&b.offsetParent)b.click();"
             + "else if(/^(app öffnen|open app|get app|app holen|in der app öffnen|open in app)$/i.test(t)){const e=b.closest('button,a,div[role=button]')||b;e.style.visibility='hidden';}}"
             + "for(const e of document.querySelectorAll('[aria-label]')){if(/^(menü|menu|menü öffnen|open menu|hauptmenü|main menu)$/i.test(e.getAttribute('aria-label').trim()))e.style.visibility='hidden';}"
-            + APP_FEEL + ";");
-        send("Runtime.evaluate", p);
+            + APP_FEEL + ";"
+            // TikTok's "more videos in the app" sheet: closed (any language); it means the feed stops for guests
+            + "(()=>{const p=document.querySelector('[data-e2e=fyp-launch-popup]');if(!p)return '';"
+            + "const d=p.querySelector('[data-e2e=fyp-launch-popup-dismiss],[data-e2e=bottom-cta-cancel-btn]');if(d)d.click();return 'wall'})()");
+        p.addProperty("returnByValue", true);
+        send("Runtime.evaluate", p).thenAccept(r -> {
+            if (r != null && r.toString().contains("\"wall\"")) checkWall();
+        });
+    }
+
+    /**
+     * True while TikTok refuses more videos because nobody is logged in (it allows about two as a guest). The phone then
+     * offers to log in instead of a feed that silently stops.
+     */
+    static volatile boolean wall;
+    private static volatile long wallCheckedAt;
+    private static volatile int stuckFlicks;
+
+    /** Asks the browser whether a TikTok login exists; without one, the feed limit is shown on the phone. */
+    private static void checkWall() {
+        long now = System.currentTimeMillis();
+        if (now - wallCheckedAt < 1500L) return;
+        wallCheckedAt = now;
+        JsonObject q = new JsonObject();
+        JsonArray urls = new JsonArray();
+        urls.add("https://www.tiktok.com/");
+        q.add("urls", urls);
+        send("Network.getCookies", q).thenAccept(r -> {
+            boolean loggedIn = false;
+            if (r != null && r.has("cookies")) {
+                for (var c : r.getAsJsonArray("cookies")) {
+                    String n = c.getAsJsonObject().get("name").getAsString();
+                    if (n.equals("sessionid") || n.equals("sessionid_ss") || n.equals("sid_tt")) loggedIn = true;
+                }
+            }
+            if (!loggedIn) wall = true;
+        });
+    }
+
+    static void dismissWall() {
+        wall = false;
+        stuckFlicks = 0;
     }
 
     /** Finger input (the page is in phone mode): type is touchStart, touchMove or touchEnd. */
