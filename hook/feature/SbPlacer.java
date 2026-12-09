@@ -91,6 +91,32 @@ final class SbPlacer {
         return true;
     }
 
+    private static final double[] GRID = {-0.36, -0.18, 0.0, 0.18, 0.36};
+
+    /**
+     * The 5x5 grid of spots over a face (u, v in -0.36..0.36) and, first, where the current view line meets that
+     * face's plane (clamped inside the face): turning there is the shortest head movement.
+     */
+    static double[][] viewSpots(class_243 eye, float yaw, float pitch, class_2350 dir, double fx, double fy, double fz) {
+        double[][] out = new double[26][];
+        int n = 0;
+        double yr = Math.toRadians(yaw), pr = Math.toRadians(pitch);
+        double lx = -Math.sin(yr) * Math.cos(pr), ly = -Math.sin(pr), lz = Math.cos(yr) * Math.cos(pr);
+        double la = dir.method_10148() != 0 ? lx : dir.method_10164() != 0 ? ly : lz;
+        double pa = dir.method_10148() != 0 ? fx - eye.field_1352 : dir.method_10164() != 0 ? fy - eye.field_1351 : fz - eye.field_1350;
+        if (Math.abs(la) > 1.0E-4 && pa / la > 0) {
+            double t = pa / la;
+            double hx = eye.field_1352 + lx * t - fx, hy = eye.field_1351 + ly * t - fy, hz = eye.field_1350 + lz * t - fz;
+            double u, v;
+            if (dir.method_10164() != 0) { u = hx; v = hz; }
+            else if (dir.method_10148() != 0) { u = hz; v = hy; }
+            else { u = hx; v = hy; }
+            out[n++] = new double[]{Math.max(-0.36, Math.min(0.36, u)), Math.max(-0.36, Math.min(0.36, v))};
+        }
+        for (double u : GRID) for (double v : GRID) out[n++] = new double[]{u, v};
+        return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+    }
+
     static Solution find(class_310 mc, class_2338 target, class_2680 want, class_1747 item, class_243 eye, double reach) {
         class_638 w = mc.field_1687;
         class_746 pl = mc.field_1724;
@@ -105,11 +131,14 @@ final class SbPlacer {
             class_2680 ns = w.method_8320(nb);
             if (ns.method_26215() || ns.method_26218(w, nb).method_1110()) continue; // nothing to click on
             if (ns.method_45474()) continue; // grass, snow layers, liquids: get replaced instead of clicked
+            if (ns.method_26204() instanceof net.minecraft.class_2404) continue; // water / lava are never something to build against
             class_2350 side = dir.method_10153();
             double fx = cx + dir.method_10148() * 0.5, fy = cy + dir.method_10164() * 0.5, fz = cz + dir.method_10165() * 0.5;
-            // a grid of spots over the face: each one is a different, real way of looking at it
-            double[] g = {-0.36, -0.18, 0.0, 0.18, 0.36};
-            for (double u : g) for (double v : g) {
+            // a grid of spots over the face, plus the spot the crosshair would meet first on its way there (the least
+            // head movement): no need to look at the exact middle, anywhere that gives the right block is fine
+            double[][] uv = viewSpots(eye, curYaw, curPitch, dir, fx, fy, fz);
+            for (double[] q : uv) {
+                double u = q[0], v = q[1];
                 double ox, oy, oz;
                 if (dir.method_10164() != 0) { ox = u; oy = 0; oz = v; }
                 else if (dir.method_10148() != 0) { ox = 0; oy = v; oz = u; }
@@ -120,7 +149,7 @@ final class SbPlacer {
                 if ((eye.field_1352 - point.field_1352) * nx + (eye.field_1351 - point.field_1351) * ny + (eye.field_1350 - point.field_1350) * nz <= 0.02) continue;
                 if (eye.method_1025(point) > reach * reach) continue;
                 float[] rot = lookAt(eye, point);
-                double score = angle(rot[0], rot[1], curYaw, curPitch) + eye.method_1025(point) * 2.0 + (Math.abs(u) + Math.abs(v)) * 4.0;
+                double score = angle(rot[0], rot[1], curYaw, curPitch) + eye.method_1025(point) * 2.0 + (Math.abs(u) + Math.abs(v)) * 1.5;
                 if (best != null && score >= best.score) continue;
                 class_3965 r = ray(w, pl, eye, point);
                 if (r == null || !r.method_17777().equals(nb) || r.method_17780() != side) continue;

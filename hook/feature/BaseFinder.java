@@ -63,7 +63,7 @@ public final class BaseFinder {
         "powered_rail", "detector_rail", "activator_rail", "scaffolding", "crafter", "glass", "tinted_glass", "glass_pane",
         "flower_pot", "chiseled_bookshelf", "decorated_pot", "beehive", "cauldron", "water_cauldron", "lava_cauldron",
         "bell", "bookshelf", "redstone_wire", "hay_block", "shulker_box", "candle", "iron_door", "barrel", "chest",
-        "trapped_chest", "bamboo_block", "dried_kelp_block");
+        "trapped_chest", "bamboo_block", "dried_kelp_block", "dirt_path", "farmland");
     private static final String[] PLAYER_SUFFIX = {"_bed", "_concrete", "_concrete_powder", "_shulker_box", "_stained_glass",
         "_stained_glass_pane", "_glazed_terracotta", "_carpet", "_banner", "_candle"};
     /**
@@ -89,6 +89,11 @@ public final class BaseFinder {
         + "yellow_stained_glass_pane "
         // built in code
         + "iron_door soul_campfire water_cauldron").split(" ")));
+    static {
+        // a shovel path / hoed field outside a village: someone walked or farmed there (villages have them too: weak)
+        IN_STRUCTURES.add("dirt_path");
+        IN_STRUCTURES.add("farmland");
+    }
 
     private static final Set<String> STORAGE_BLOCKS = Set.of("chest", "trapped_chest", "barrel", "ender_chest", "shulker_box",
         "hopper", "dropper", "dispenser", "furnace", "blast_furnace", "smoker", "brewing_stand", "crafter", "chiseled_bookshelf", "decorated_pot");
@@ -815,7 +820,11 @@ public final class BaseFinder {
             if (!w) this.lines.add(new RenderUtils.ColoredLine(new class_243(x1, yy, z2), new class_243(x1, yy, z1), c, 2.0f));
         }
 
-        void tracer(class_243 to, Color c) {
+        void line(class_243 a, class_243 b, Color c) {
+            this.lines.add(new RenderUtils.ColoredLine(a, b, c, 1.6f));
+        }
+
+                void tracer(class_243 to, Color c) {
             class_4184 cam = RenderUtils.getCamera();
             if (cam == null) return;
             this.lines.add(new RenderUtils.ColoredLine(RenderUtils.getTracerStart(cam), to, c, 1.2f));

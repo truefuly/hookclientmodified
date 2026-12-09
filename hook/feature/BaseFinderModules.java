@@ -613,6 +613,14 @@ public final class BaseFinderModules {
         private final NumberSetting minLevel = new NumberSetting(EncryptedString.of("Min Light Level"), 6.0, 14.0, 8.0, 1.0);
         private final BooleanSetting undergroundOnly = new BooleanSetting(EncryptedString.of("Only Underground"), false);
         private final NumberSetting minUnderground = new NumberSetting(EncryptedString.of("Underground Lights Alert"), 1.0, 10.0, 2.0, 1.0);
+        // light level overlay (like light-overlay / spawn-proofing tools): every floor a monster could spawn on
+        private final BooleanSetting spawnSpots = new BooleanSetting(EncryptedString.of("Spawn Spots"), true);
+        private final BooleanSetting nightSpots = new BooleanSetting(EncryptedString.of("Night-Only Spots"), true);
+        private final NumberSetting spawnRange = new NumberSetting(EncryptedString.of("Spawn Spot Range"), 4.0, 32.0, 16.0, 1.0);
+        private final BooleanSetting numbers = new BooleanSetting(EncryptedString.of("Light Numbers"), true);
+        /** Scanned floor spots: {x, y, z, kind, block light, sky light} with kind 2 = spawns any time, 1 = only at night, 0 = safe. */
+        private volatile int[][] spots = new int[0][];
+        private int scanAt;
 
         public Light() {
             super("Light ESP", "Torches, lanterns, glowstone, sea lanterns, froglights, candles, bulbs... that players place, plus caves and dug-out rooms lit brighter than anything natural could. Lights and lit spots in natural structures (trial chambers, ancient cities, strongholds, mineshafts, villages, ruined portals...) are ignored.", 0xFFFFE066);
@@ -622,8 +630,15 @@ public final class BaseFinderModules {
             this.minLevel.setDescription(EncryptedString.of("Light level a spot needs to count. Lower finds lights further away (a torch is 14 and drops 1 per block)."));
             this.undergroundOnly.setDescription(EncryptedString.of("Only shows placed lights with no sky above them (caves, tunnels, hidden rooms)."));
             this.minUnderground.setDescription(EncryptedString.of("Placed lights without sky in one chunk before a chat alert."));
-            this.addSettings(this.color, this.sources, this.undergroundOnly, this.hidden, this.minLevel, this.minLit, this.minUnderground, this.range, this.fill, this.tracers, this.walls, this.alerts);
-            this.moreSettings(this.minLit, this.minUnderground, this.range, this.fill, this.walls);
+            this.spawnSpots.setDescription(EncryptedString.of("Light level overlay: marks every floor around you where monsters can spawn (since 1.18 only at block light 0). Red = spawns any time (dark caves, rooms), yellow = only at night (outside, open sky). Put a light near anything marked and it disappears."));
+            this.nightSpots.setDescription(EncryptedString.of("Also shows the yellow spots that are only dangerous at night."));
+            this.spawnRange.setDescription(EncryptedString.of("How far around you spawn spots are shown."));
+            hook.module.setting.SettingVisibility.set(this.nightSpots, this.spawnSpots::getValue);
+            hook.module.setting.SettingVisibility.set(this.spawnRange, this.spawnSpots::getValue);
+            this.numbers.setDescription(EncryptedString.of("Writes the block light on every floor close to you (like F3, but for every block at once): red 0 = mobs spawn, orange 1-7, green 8+ = safe for crops too."));
+            hook.module.setting.SettingVisibility.set(this.numbers, this.spawnSpots::getValue);
+            this.addSettings(this.spawnSpots, this.nightSpots, this.numbers, this.spawnRange, this.color, this.sources, this.undergroundOnly, this.hidden, this.minLevel, this.minLit, this.minUnderground, this.range, this.fill, this.tracers, this.walls, this.alerts);
+            this.moreSettings(this.spawnRange, this.minLit, this.minUnderground, this.range, this.fill, this.walls);
         }
 
         @Override
@@ -637,8 +652,61 @@ public final class BaseFinderModules {
             return BaseFinder.overworld() && (p.method_10264() < 40 || BaseFinder.skyLight(p) == 0);
         }
 
+        /**
+         * Vanilla monster spawn rules (1.18+): the block below lets mobs spawn on it with a full solid top, the spot and
+         * the one above have no collision and no fluid, and the block light is at most the dimension's limit (0 in the
+         * Overworld and the End). Sky light decides when: 7 or less = any time, more = only once the sun is down.
+         * The Nether has no day: there it is light 7 or less.
+         */
+        private void scanSpawnSpots() {
+            var w = this.mc.field_1687;
+            var p = this.mc.field_1724;
+            if (w == null || p == null || !this.spawnSpots.getValue()) { this.spots = new int[0][]; return; }
+            boolean nether = w.method_27983() == net.minecraft.class_1937.field_25180;
+            int r = this.spawnRange.getIntValue();
+            int px = p.method_24515().method_10263(), py = p.method_24515().method_10264(), pz = p.method_24515().method_10260();
+            java.util.List<int[]> out = new java.util.ArrayList<>();
+            class_2338.class_2339 at = new class_2338.class_2339(), below = new class_2338.class_2339(), above = new class_2338.class_2339();
+            for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+                if (dx * dx + dz * dz > r * r) continue;
+                for (int dy = -8; dy <= 4; dy++) {
+                    at.method_10103(px + dx, py + dy, pz + dz);
+                    var st = w.method_8320(at);
+                    if (!st.method_26220(w, at).method_1110() || !st.method_26227().method_15769()) continue;
+                    below.method_10103(px + dx, py + dy - 1, pz + dz);
+                    var bs = w.method_8320(below);
+                    if (!bs.method_26206(w, below, net.minecraft.class_2350.field_11036) || !bs.method_26170(w, below, net.minecraft.class_1299.field_6051)) continue;
+                    above.method_10103(px + dx, py + dy + 1, pz + dz);
+                    var as = w.method_8320(above);
+                    if (!as.method_26220(w, above).method_1110() || !as.method_26227().method_15769()) continue;
+                    int block = w.method_8314(net.minecraft.class_1944.field_9282, at);
+                    int kind;
+                    if (nether) kind = block <= 7 ? 2 : 0;
+                    else if (block > 0) kind = 0;
+                    else kind = w.method_8314(net.minecraft.class_1944.field_9284, at) <= 7 ? 2 : 1;
+                    boolean close = dx * dx + dz * dz <= 64 && Math.abs(dy) <= 3 && this.numbers.getValue() && this.seen(w, p, at);
+                    if (kind == 1 && !this.nightSpots.getValue()) kind = 0;
+                    if (kind > 0 || close)
+                        out.add(new int[]{at.method_10263(), at.method_10264(), at.method_10260(), kind, close ? block : -1, 0});
+                }
+            }
+            this.spots = out.toArray(new int[0][]);
+        }
+
+        /** The floor of that spot can be seen from the eyes (no light numbers through walls). */
+        private boolean seen(net.minecraft.class_638 w, net.minecraft.class_746 p, class_2338 at) {
+            class_243 eye = p.method_33571();
+            class_243 to = new class_243(at.method_10263() + 0.5, at.method_10264() + 0.05, at.method_10260() + 0.5);
+            var hit = w.method_17742(new net.minecraft.class_3959(eye, to, net.minecraft.class_3959.class_3960.field_17558, net.minecraft.class_3959.class_242.field_1348, p));
+            return hit == null || hit.method_17783() == net.minecraft.class_239.class_240.field_1333 || hit.method_17784().method_1025(to) < 0.3;
+        }
+
         @Override
         void check() {
+            if (this.mc.field_1724.field_6012 >= this.scanAt) {
+                this.scanAt = this.mc.field_1724.field_6012 + 5;
+                try { this.scanSpawnSpots(); } catch (Throwable t) { this.spots = new int[0][]; }
+            }
             if (this.mc.field_1724.field_6012 % 10 != 0) return;
             int level = this.minLevel.getIntValue();
             for (BaseFinder.ChunkData cd : BaseFinder.all()) {
@@ -692,6 +760,193 @@ public final class BaseFinderModules {
                         if (this.tracers.getValue()) d.tracer(class_243.method_24953(peak), pc);
                     }
                 }
+            }
+            d.render(event, this.walls.getValue());
+            this.renderSpawnSpots(event);
+        }
+
+        private final float[] scr = new float[2];
+
+        /** Self-test: "any=N night=N safe=N". */
+        String testSpots() {
+            int a = 0, n = 0, z = 0;
+            for (int[] s : this.spots) { if (s[3] == 2) a++; else if (s[3] == 1) n++; else z++; }
+            return "any=" + a + " night=" + n + " safe=" + z;
+        }
+
+        /** The block light number on each nearby floor, drawn on screen so it stays sharp and readable at any angle. */
+        @EventListener
+        public void onRender2D(hook.event.events.Render2DEvent event) {
+            int[][] list = this.spots;
+            if (list.length == 0 || !this.spawnSpots.getValue() || !this.numbers.getValue() || this.mc.field_1690.field_1842) return;
+            net.minecraft.class_1041 window = this.mc.method_22683();
+            int ww = window.method_4489(), wh = window.method_4506();
+            net.minecraft.class_332 ctx = event.context;
+            float gui = Math.max(1.0f, (float) window.method_4495());
+            ctx.method_51448().pushMatrix();
+            ctx.method_51448().scale(1.0f / gui, 1.0f / gui);
+            try {
+                MinecraftUiRenderer ui = new MinecraftUiRenderer(ctx, gui);
+                for (int[] s : list) {
+                    if (s[4] < 0) continue;
+                    double dist = hook.utils.RenderVisibility.cameraDistance(s[0] + 0.5, s[1] + 0.05, s[2] + 0.5);
+                    if (dist > 9.5) continue;
+                    if (!hook.utils.RenderVisibility.project(s[0] + 0.5, s[1] + 0.05, s[2] + 0.5, ww, wh, this.scr)) continue;
+                    if (this.scr[0] < 0 || this.scr[1] < 0 || this.scr[0] > ww || this.scr[1] > wh) continue;
+                    int light = s[4];
+                    int col = light == 0 ? (s[3] == 2 ? 0xFFFF5050 : 0xFFFFD640) : light < 8 ? 0xFFFFA040 : 0xFF7CF08A;
+                    // nearer numbers are bigger, far ones fade out instead of popping
+                    float fs = (float) (gui * Math.max(5.0, 9.0 - dist * 0.45));
+                    float a = (float) Math.max(0.0, Math.min(1.0, (9.5 - dist) / 2.0));
+                    ui.pushAlpha(a);
+                    String t = String.valueOf(light);
+                    ui.textCentered(t, this.scr[0] + gui * 0.5f, this.scr[1] - fs / 2 + gui * 0.5f, fs, 1, 0xC0000000);
+                    ui.textCentered(t, this.scr[0], this.scr[1] - fs / 2, fs, 1, col);
+                    ui.popAlpha();
+                }
+            } finally {
+                ctx.method_51448().popMatrix();
+            }
+        }
+
+        /** Flat tiles on the floor: red with a cross = monsters spawn any time, soft yellow = only at night. Never through walls. */
+        private void renderSpawnSpots(Render3DEvent event) {
+            int[][] list = this.spots;
+            if (list.length == 0 || !this.spawnSpots.getValue()) return;
+            BaseFinder.Draw d = new BaseFinder.Draw();
+            Color red = new Color(255, 64, 64, 220), yellow = new Color(255, 214, 64, 170);
+            // a slow breathing pulse so the overlay reads as "live" without flickering
+            double pulse = 0.75 + 0.25 * Math.sin(System.currentTimeMillis() / 420.0);
+            for (int[] s : list) {
+                if (s[3] == 0) continue;
+                double x = s[0], y = s[1] + 0.015, z = s[2];
+                boolean any = s[3] == 2;
+                Color c = any ? red : yellow;
+                double in = any ? 0.12 : 0.2;
+                d.box(x + in, y, z + in, x + 1 - in, y + 0.005, z + 1 - in, c, (int) ((any ? 70 : 35) * pulse));
+                if (any) {
+                    d.line(new class_243(x + in, y + 0.01, z + in), new class_243(x + 1 - in, y + 0.01, z + 1 - in), c);
+                    d.line(new class_243(x + 1 - in, y + 0.01, z + in), new class_243(x + in, y + 0.01, z + 1 - in), c);
+                }
+            }
+            d.render(event, false);
+        }
+    }
+
+    // =================================================================== 7b. Spawners
+    /**
+     * Spawners a player has been at. A spawner's timer only runs while a player is within 16 blocks; one nobody ever
+     * came near still has its starting value (20). So a spawner first seen from further away than that with another
+     * value was active before: someone was there (mob farms, XP grinders, dungeons people looted). Lit spawners
+     * (dungeons are dark) and spawners with farm blocks around them (water, signs, slabs, hoppers, trapdoors...) count too.
+     */
+    public static final class Spawners extends Esp {
+        private final BooleanSetting showAll = new BooleanSetting(EncryptedString.of("Show Untouched"), false);
+        /** pos -> verdict: 0 untouched, 1 lit / farm blocks, 2 timer ran (someone stood close). */
+        private final java.util.Map<Long, Integer> seen = new java.util.HashMap<>();
+        private final java.util.Map<Long, String> why = new java.util.HashMap<>();
+        private static java.lang.reflect.Field delayField;
+
+        public Spawners() {
+            super("Spawner Finder", "Mob spawners a player has been at: their timer only runs with someone within 16 blocks, so a spawner you see from further away that isn't at its starting value was used. Also spawners that are lit up or have farm blocks around them. Red = someone stood there, orange = lit / farm blocks.", 0xFFFF5A4A);
+            this.showAll.setDescription(EncryptedString.of("Also marks spawners nobody touched (grey) - handy to find dungeons."));
+            this.addSettings(this.color, this.showAll, this.range, this.fill, this.tracers, this.walls, this.alerts);
+            this.moreSettings(this.range, this.fill, this.walls);
+        }
+
+        @Override
+        public void onDisable() {
+            this.seen.clear();
+            this.why.clear();
+            super.onDisable();
+        }
+
+        /** Self-test: pos -> verdict / reason. */
+        String testSeen() {
+            StringBuilder b = new StringBuilder();
+            for (var e : this.seen.entrySet()) b.append(pos(class_2338.method_10092(e.getKey()))).append('=').append(e.getValue()).append(' ').append(this.why.getOrDefault(e.getKey(), "")).append("; ");
+            return b.toString();
+        }
+
+        private static int delay(net.minecraft.class_1917 logic) {
+            try {
+                if (delayField == null) {
+                    for (String n : new String[]{"field_9154", "spawnDelay"}) {
+                        try { delayField = net.minecraft.class_1917.class.getDeclaredField(n); break; } catch (NoSuchFieldException ignored) { }
+                    }
+                    if (delayField == null) return 20;
+                    delayField.setAccessible(true);
+                }
+                return delayField.getInt(logic);
+            } catch (Throwable t) {
+                return 20;
+            }
+        }
+
+        private static final java.util.Set<String> FARM = java.util.Set.of("water", "oak_sign", "oak_wall_sign", "hopper", "oak_trapdoor", "spruce_trapdoor", "iron_trapdoor",
+                "stone_slab", "smooth_stone_slab", "oak_slab", "glass", "chest", "magma_block", "soul_sand", "kelp", "campfire", "lantern", "torch", "wall_torch", "sea_lantern", "glowstone");
+
+        private int farmBlocks(net.minecraft.class_638 w, class_2338 sp) {
+            int n = 0;
+            class_2338.class_2339 m = new class_2338.class_2339();
+            for (int dx = -4; dx <= 4; dx++) for (int dy = -4; dy <= 4; dy++) for (int dz = -4; dz <= 4; dz++) {
+                m.method_10103(sp.method_10263() + dx, sp.method_10264() + dy, sp.method_10260() + dz);
+                String id = BaseFinder.id(w.method_8320(m).method_26204());
+                if (FARM.contains(id) || id.endsWith("_sign") || id.endsWith("_trapdoor")) n++;
+            }
+            return n;
+        }
+
+        @Override
+        void check() {
+            var w = this.mc.field_1687;
+            var p = this.mc.field_1724;
+            if (w == null || p == null || p.field_6012 % 20 != 0) return;
+            int pcx = p.method_31477() >> 4, pcz = p.method_31479() >> 4;
+            int rd = Math.min(12, this.mc.field_1690.method_42503().method_41753());
+            for (int cx = pcx - rd; cx <= pcx + rd; cx++) for (int cz = pcz - rd; cz <= pcz + rd; cz++) {
+                var chunk = w.method_8398().method_21730(cx, cz);
+                if (chunk == null) continue;
+                for (var be : chunk.method_12214().values()) {
+                    if (!(be instanceof net.minecraft.class_2636 sp)) continue;
+                    class_2338 pos = be.method_11016();
+                    long key = pos.method_10063();
+                    Integer old = this.seen.get(key);
+                    if (old != null && old == 2) continue;
+                    double d = Math.sqrt(BaseFinder.distSq(pos));
+                    int verdict = 0;
+                    String reason = null;
+                    // only a value seen from out of activation range tells about someone else
+                    int del = delay(sp.method_11390());
+                    if (old == null && d > 17.5 && del != 20) { verdict = 2; reason = "timer " + del + " (someone stood close)"; }
+                    if (verdict == 0) {
+                        int light = w.method_8314(net.minecraft.class_1944.field_9282, pos.method_10084());
+                        int farm = this.farmBlocks(w, pos);
+                        if (light >= 3) { verdict = 1; reason = "lit up (light " + light + ")"; }
+                        else if (farm >= 3) { verdict = 1; reason = farm + " farm blocks around it"; }
+                    }
+                    if (old == null || verdict > old) {
+                        this.seen.put(key, verdict);
+                        if (reason != null) this.why.put(key, reason);
+                        if (verdict > 0) this.alertOnce(key, "spawner at " + pos(pos) + ": " + reason);
+                    }
+                }
+            }
+        }
+
+        @EventListener
+        public void onRender3D(Render3DEvent event) {
+            BaseFinder.Draw d = new BaseFinder.Draw();
+            Color main = BaseFinder.col(this.color.getArgb(), 235);
+            Color warm = new Color(255, 160, 60, 220), grey = new Color(170, 170, 170, 150);
+            for (var e : this.seen.entrySet()) {
+                int v = e.getValue();
+                if (v == 0 && !this.showAll.getValue()) continue;
+                class_2338 p = class_2338.method_10092(e.getKey());
+                if (!this.inRange(p)) continue;
+                Color c = v == 2 ? main : v == 1 ? warm : grey;
+                d.block(p, c, this.fill.getIntValue());
+                if (this.tracers.getValue() && v > 0) d.tracer(class_243.method_24953(p), c);
             }
             d.render(event, this.walls.getValue());
         }

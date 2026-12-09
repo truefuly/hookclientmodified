@@ -63,6 +63,7 @@ final class SbWorld {
     static boolean floor(class_638 w, class_2338 p) {
         class_2680 s = w.method_8320(p);
         if (dangerous(s) || s.method_26204() == class_2246.field_16492) return false; // scaffolding: you sink through
+        if (s.method_26204() instanceof net.minecraft.class_2404) return false; // water / lava: never a floor
         var shape = s.method_26220(w, p);
         if (shape.method_1110()) return false;
         double top = shape.method_1105(net.minecraft.class_2350.class_2351.field_11052);

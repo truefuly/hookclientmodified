@@ -145,6 +145,7 @@ public final class ModuleManager {
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.AmethystEsp());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Growth());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Light());
+        this.in(Category.DONUT, new hook.feature.BaseFinderModules.Spawners());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Portals());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Signs());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.EntityClues());

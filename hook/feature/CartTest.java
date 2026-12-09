@@ -66,6 +66,7 @@ final class CartTest {
         if ("xbowhl".equals(ONLY)) { xbowHighlight(mc, p); return; }
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
+        if ("lightspot".equals(ONLY)) { lightSpot(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("badge".equals(ONLY)) { badge(mc, p); return; }
@@ -838,6 +839,43 @@ final class CartTest {
         if (clock == 405) { System.out.println("CARTTEST DONE lightesp"); mc.method_1592(); phase = 99; }
     }
 
+    /** -Dhook.carttest.only=lightspot: Light ESP spawn spots + numbers in a dark room with one torch, and Spawner Finder. */
+    private static void lightSpot(class_310 mc, net.minecraft.class_746 p) {
+        if (clock == 100) {
+            cmd("gamemode creative");
+            cmd("tp @s 9000 170 9000");
+            cmd("time set midnight");
+            cmd("weather clear");
+            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
+                if ((m instanceof BaseFinderModules.Light || m instanceof BaseFinderModules.Spawners) && !m.isEnabled()) m.setEnabled(true);
+                if (m instanceof SchematicBuilderModule && m.isEnabled()) m.setEnabled(false);
+            }
+        }
+        if (clock == 170) {
+            cmd("fill 8985 150 8985 9015 150 9015 stone");
+            cmd("fill 8985 151 8985 9015 160 9015 air");
+            cmd("fill 8992 151 8992 9002 155 9002 stone hollow");
+            cmd("setblock 8994 152 8994 torch");
+            cmd("setblock 9040 151 9000 spawner{Delay:300}");
+            cmd("setblock 9040 151 9010 spawner");
+            cmd("tp @s 8999.5 152 8999.5 135 40");
+        }
+        if (clock == 260) {
+            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
+                if (m instanceof BaseFinderModules.Light l) System.out.println("CARTTEST LIGHTSPOT room " + l.testSpots());
+                if (m instanceof BaseFinderModules.Spawners sp) System.out.println("CARTTEST SPAWNERS " + sp.testSeen());
+            }
+            shot(mc, "light_room");
+        }
+        if (clock == 280) cmd("tp @s 9000.5 151 8987.5 0 30");
+        if (clock == 350) {
+            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c())
+                if (m instanceof BaseFinderModules.Light l) System.out.println("CARTTEST LIGHTSPOT outside " + l.testSpots());
+            shot(mc, "light_outside");
+        }
+        if (clock == 365) { System.out.println("CARTTEST DONE lightspot"); mc.method_1592(); phase = 99; }
+    }
+
     /** -Dhook.carttest.only=esplook: the new ESP looks (glow players + mobs, item frames, soft storage, merged blocks). */
     private static void espLook(class_310 mc, net.minecraft.class_746 p) {
         if (clock == 100) {
@@ -1213,6 +1251,7 @@ final class CartTest {
             System.out.println("CARTTEST SB t=" + (clock - 300) / 20 + "s fps=" + mc.method_47599() + " " + (pr == null ? "-" : String.format(java.util.Locale.ROOT, "%d/%d %.1f%% eta=[%s] state=[%s]", pr.done(), pr.total(), pr.percent(), pr.eta(), pr.state()))
                     + " | " + sb.testStatus() + " pos=" + p.method_24515().method_23854() + " hp=" + p.method_6032() + " food=" + p.method_7344().method_7586());
             int pct = pr == null ? 0 : (int) pr.percent();
+            if ((clock - 300) % 2000 == 0 || pct >= 100 && sbLastPct < 100) System.out.println("CARTTEST SB time" + sb.testTimes());
             if (clock == 700 || clock == 1500 || clock == 2600 || pct >= 100 && sbLastPct < 100) shot(mc, "sb_" + (clock - 300) / 20);
             sbLastPct = pct;
             if (pr != null && pr.state().startsWith("Finished") || clock > 300 + 20 * (HOUSE ? 1200 : 540)) {

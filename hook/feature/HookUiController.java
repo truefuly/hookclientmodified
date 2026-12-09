@@ -892,6 +892,8 @@ public final class HookUiController {
         this.hitClip = null;
         var1.popClip();
         this.scrollbar(var1, var37 + var26 + this.d(4.0f), var38, var27, var40, this.pageMax, var29, this.pageScroll);
+        if (var7) this.drawRowTip(var1);
+        else this.tipRow = null;
     }
 
     private boolean isClient(Module var1) {
@@ -1099,7 +1101,135 @@ public final class HookUiController {
         }
     }
 
-    private void drawRow(UiRenderer var1, Module var2, Setting var3, float var4, float var5, float var6, float var7, boolean var8) {
+    /** A setting that is not at its default value. */
+    private static boolean changed(Setting s) {
+        try {
+            if (s instanceof BooleanSetting b) return b.getValue() != b.getDefaultValue();
+            if (s instanceof NumberSetting n) return Math.abs(n.getValue() - n.getDefaultValue()) > 1.0E-9;
+            if (s instanceof ModeSetting<?> m) return m.getModeIndex() != m.getOriginalValue();
+            if (s instanceof hook.module.setting.RgbSetting c) return c.getArgb() != c.getDefault();
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void resetOne(Setting s) {
+        if (s instanceof BooleanSetting b) b.setValue(b.getDefaultValue());
+        else if (s instanceof NumberSetting n) n.getValue(n.getDefaultValue());
+        else if (s instanceof ModeSetting<?> m) m.setModeIndex(m.getOriginalValue());
+        else if (s instanceof hook.module.setting.RgbSetting c) c.setArgb(c.getDefault());
+    }
+
+    /** Settings reset with their own button: when (for the short flash on the row). */
+    private final java.util.Map<Setting, Long> resetFlash = new java.util.WeakHashMap<>();
+    /** The row whose cut-off description is shown in full, and since when the mouse rests on it. */
+    private Setting tipRow;
+    private long tipSince;
+    private String tipText;
+    private float rowTipX, rowTipY, rowTipW;
+
+    /**
+     * One setting row plus what makes it easy to read: a "changed" dot with a one-click reset that glides the value
+     * back, a notch on sliders where the default sits, and the full description in a bubble when it is cut off.
+     */
+    private void drawRow(UiRenderer r, Module module, Setting st, float x, float y, float w, float h, boolean live) {
+        long flash = this.resetFlash.getOrDefault(st, 0L);
+        float fl = flash == 0L ? 0.0f : Math.max(0.0f, 1.0f - (System.currentTimeMillis() - flash) / 650.0f);
+        if (fl > 0.0f) r.glow(x + w / 2.0f, y + h / 2.0f, w * 0.45f, UiPalette.accent(0.16f * fl));
+        this.drawRowBody(r, module, st, x, y, w, h, live);
+        String key = "row:" + System.identityHashCode(st);
+        boolean ch = changed(st);
+        float ca = this.an(key + ":chg", ch ? 1.0f : 0.0f, 12.0f);
+        String name = st.getName() == null ? "" : st.getName().toString();
+        String desc = st.getDescription() == null ? "" : st.getDescription().toString();
+        float pad = this.d(20.0f);
+        float textMax = w - pad * 2.0f - this.d(300.0f) - this.d(12.0f);
+        // where the default is, on the slider track
+        if (st instanceof NumberSetting n && ca > 0.01f) {
+            float[] tr = this.tracks.get(n);
+            double range = n.getMax() - n.getMin();
+            if (tr != null && range > 0) {
+                float f = (float) UiEasing.clamp((float) ((n.getDefaultValue() - n.getMin()) / range), 0.0f, 1.0f);
+                float nx = tr[0] + tr[1] * f, ny = y + h / 2.0f;
+                r.round(nx - this.d(1.5f), ny - this.d(9.0f), this.d(3.0f), this.d(18.0f), this.d(1.5f), UiRenderer.white(0.38f * ca));
+            }
+        }
+        // changed: a dot and a small reset button right after the name
+        if (ca > 0.01f) {
+            float nameW = Math.min(textMax, r.textWidth(name, this.d(14.0f), 1));
+            float ty = desc.isEmpty() ? y + (h - this.d(14.0f)) / 2.0f - this.d(1.0f) : y + this.d(14.0f);
+            float bx = x + pad + nameW + this.d(9.0f), bs = this.d(18.0f), by = ty + this.d(7.0f) - bs / 2.0f;
+            boolean hot = live && this.hot(bx, by, bs + this.d(4.0f), bs);
+            float ha = this.an(key + ":rh", hot ? 1.0f : 0.0f, 16.0f);
+            r.pushAlpha(ca);
+            r.round(bx, by, bs, bs, bs / 2.0f, UiEasing.mix(UiPalette.accent(0.16f), UiPalette.accent(0.34f), ha));
+            float ic = this.d(12.0f);
+            r.icon(UiIcon.RESET, bx + (bs - ic) / 2.0f, by + (bs - ic) / 2.0f, ic, UiEasing.mix(UiPalette.accent(0.95f), TEXT, ha));
+            if (hot) r.text("Default", bx + bs + this.d(6.0f), by + (bs - this.d(10.5f)) / 2.0f, this.d(10.5f), 0, UiRenderer.white(0.55f * ha));
+            r.popAlpha();
+            if (live && ch) {
+                this.hit(bx - this.d(3.0f), by - this.d(3.0f), bs + this.d(6.0f), bs + this.d(6.0f), b -> {
+                    resetOne(st);
+                    this.resetFlash.put(st, System.currentTimeMillis());
+                    UiAudio.play(UiAudio.Cue.TICK);
+                });
+            }
+        }
+        // full description when the row is hovered a moment and its text is cut off
+        if (live && this.hot(x, y, w, h) && !desc.isEmpty() && r.textWidth(desc, this.d(11.5f), 0) > textMax) {
+            if (this.tipRow != st) { this.tipRow = st; this.tipSince = System.currentTimeMillis(); }
+            this.tipText = desc;
+            this.rowTipX = x + pad;
+            this.rowTipY = y + h - this.d(4.0f);
+            this.rowTipW = Math.min(w - pad * 2.0f, this.d(520.0f));
+        } else if (this.tipRow == st) {
+            this.tipRow = null;
+        }
+    }
+
+    /** Word-wrapped lines of text that fit in width. */
+    private static List<String> wrap(UiRenderer r, String text, float width, float size) {
+        List<String> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String t = line.length() == 0 ? word : line + " " + word;
+            if (line.length() > 0 && r.textWidth(t, size, 0) > width) {
+                out.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line = new StringBuilder(t);
+            }
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
+    }
+
+    /** The description bubble, drawn on top of everything on the page. */
+    private void drawRowTip(UiRenderer r) {
+        if (this.tipRow == null || this.tipText == null) return;
+        float t = (System.currentTimeMillis() - this.tipSince - 380L) / 160.0f;
+        float a = this.an("tip:" + System.identityHashCode(this.tipRow), t > 0 ? 1.0f : 0.0f, 14.0f);
+        if (a < 0.01f) return;
+        float fs = this.d(11.5f), lh = this.d(16.0f), px = this.d(12.0f), py = this.d(9.0f);
+        List<String> lines = wrap(r, this.tipText, this.rowTipW - px * 2.0f, fs);
+        float bh = lines.size() * lh + py * 2.0f;
+        float bw = 0.0f;
+        for (String l : lines) bw = Math.max(bw, r.textWidth(l, fs, 0));
+        bw += px * 2.0f;
+        float bx = this.rowTipX, by = this.rowTipY + (1.0f - a) * this.d(6.0f);
+        r.pushAlpha(a);
+        r.shadow(bx, by, bw, bh, this.d(10.0f), this.d(10.0f), UiRenderer.argb(0.5f, 0, 0, 0));
+        r.round(bx, by, bw, bh, this.d(10.0f), UiRenderer.argb(0.97f, 26, 27, 32));
+        r.outline(bx, by, bw, bh, this.d(10.0f), Math.max(1.0f, this.u * 0.9f), UiPalette.accent(0.35f));
+        float ly = by + py;
+        for (String l : lines) {
+            r.text(l, bx + px, ly + (lh - fs) / 2.0f, fs, 0, UiRenderer.white(0.86f));
+            ly += lh;
+        }
+        r.popAlpha();
+    }
+
+    private void drawRowBody(UiRenderer var1, Module var2, Setting var3, float var4, float var5, float var6, float var7, boolean var8) {
         String var9 = "row:" + System.identityHashCode(var3);
         boolean var10 = var8 && this.hot(var4, var5, var6, var7);
         float var11 = this.an(var9 + ":h", var10 ? 1.0f : 0.0f, 13.0f);

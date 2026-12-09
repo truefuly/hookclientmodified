@@ -57,7 +57,7 @@ import net.minecraft.class_746;
  */
 public final class SchematicBuilderModule extends Module {
     private final ItemSetting scaffold = new ItemSetting(EncryptedString.of("Scaffold Block"), class_1802.field_20412).onlyBlocks();
-    private final NumberSetting speed = new NumberSetting(EncryptedString.of("Blocks / Second"), 1.0, 10.0, 4.0, 0.5);
+    private final NumberSetting speed = new NumberSetting(EncryptedString.of("Max Blocks / Second"), 1.0, 20.0, 10.0, 0.5);
     private final BooleanSetting human = new BooleanSetting(EncryptedString.of("Human Movement"), true);
     /** Only actions a vanilla player could do (Grim & co): real crosshair clicks, mouse-step rotations, no fake turns. */
     private final BooleanSetting antiCheat = new BooleanSetting(EncryptedString.of("Anticheat Safe"), true);
@@ -182,8 +182,8 @@ public final class SchematicBuilderModule extends Module {
     public SchematicBuilderModule() {
         super(EncryptedString.of("Schematic Builder"), EncryptedString.of("Builds the Litematica schematic you have loaded: walks safely, bridges and pillars with your scaffold block, places every block facing the right way, takes materials from chests you marked and shows the progress with the time left."), -1, Category.MISC);
         this.scaffold.setDescription(EncryptedString.of("Block used to bridge gaps and build up (removed again when done)."));
-        this.speed.setDescription(EncryptedString.of("How fast blocks are placed. Lower looks more human."));
-        this.human.setDescription(EncryptedString.of("Smooth head turns, varied timing and short breaks like a real player."));
+        this.speed.setDescription(EncryptedString.of("Fastest it places blocks one after another (it never clicks before the crosshair is really on the spot)."));
+        this.human.setDescription(EncryptedString.of("Smooth head turns that speed up, glide and brake softly (off = straight snappy turns)."));
         this.breakWrong.setDescription(EncryptedString.of("Breaks blocks that are wrong (or face the wrong way) and places the right one."));
         this.clearArea.setDescription(EncryptedString.of("Also removes blocks inside the schematic where it wants air."));
         this.breakObstacles.setDescription(EncryptedString.of("May break soft blocks that are in the way (never chests, never next to liquids)."));
@@ -238,7 +238,7 @@ public final class SchematicBuilderModule extends Module {
     private final Map<String, Integer> moveCount = new HashMap<>();
 
     String testTimes() {
-        StringBuilder r = new StringBuilder(" walks=" + this.walkCount + " steps=" + this.walkSteps + " cut=" + this.walksCut + " moves=" + this.moveCount + " |");
+        StringBuilder r = new StringBuilder(" placed=" + this.placedTotal + " onTheWay=" + this.wayPlaced + java.util.Arrays.toString(this.wayStat) + " walks=" + this.walkCount + " steps=" + this.walkSteps + " cut=" + this.walksCut + " moves=" + this.moveCount + " |");
         this.timeSpent.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).filter(e -> e.getValue() >= 20).limit(14)
                 .forEach(e -> r.append(" [").append(e.getKey()).append("]=").append(e.getValue() / 20).append('s'));
         return r.toString();
@@ -677,13 +677,6 @@ public final class SchematicBuilderModule extends Module {
         this.avoid.values().removeIf(t -> t < now);
         this.missingUntil.values().removeIf(t -> t < now);
 
-        // human: a short break every now and then
-        if (this.human.getValue() && this.placedSincePause >= this.nextPauseAt) {
-            this.placedSincePause = 0;
-            this.nextPauseAt = 25 + this.rnd.nextInt(50);
-            this.waitTicks = 10 + this.rnd.nextInt(40);
-            return;
-        }
 
         if (this.tryMend(w, pl)) return;
         if (this.tryUnseal(w, pl)) return;
@@ -698,7 +691,7 @@ public final class SchematicBuilderModule extends Module {
             if (this.startRestock(w, pl)) return;
         }
 
-        List<Task> cands = this.candidates(pl, 70);
+        List<Task> cands = this.candidates(pl, 1000);
         if (cands.isEmpty()) {
             // everything left needs material we don't have
             for (Task t : this.tasks.values()) {
@@ -763,6 +756,8 @@ public final class SchematicBuilderModule extends Module {
             }
             // tried before and still impossible: put a helper block next to it (top slabs, upside-down stairs...)
             boolean plain = t.place && t.kind == SbFix.PLACE;
+            // we stand right where it goes: step off to a spot it can be placed from
+            if (plain && pl.method_5829().method_994(new class_238(t.pos)) && this.walkToWorkSpot(w, pl, t)) { this.status = "Walking"; return; }
             if (plain && this.failCount.getOrDefault(t.pos.method_10063(), 0) > 2 && this.tryHelper(w, pl, t)) return;
             if (plain && this.failCount.getOrDefault(t.pos.method_10063(), 0) == 0 && this.walkToWorkSpot(w, pl, t)) return;
             if (this.walkNear(w, pl, t.pos, t)) return;
@@ -1318,9 +1313,18 @@ public final class SchematicBuilderModule extends Module {
                     if (this.failCount.getOrDefault(l, 0) >= 6) continue; // given up on it
                     left++;
                     any = p;
+                    if (this.tickNo % 200 == 0) dbg("scaffold left " + p.method_23854() + " fails=" + this.failCount.getOrDefault(l, 0) + " underRoof=" + this.underRoof(sw, p));
                 }
                 if (left > 0) {
                     this.status = "Removing scaffolding";
+                    // up on our own pillar and nothing left to reach from here: dig the pillar down under our feet
+                    // (standing up there waiting for a path that can't come wasted minutes)
+                    class_2338 under = pl.method_24515().method_10074();
+                    if (pl.method_24828() && this.scaffoldPlaced.contains(under.method_10063()) && this.visibleFace(w, pl, under) != null) {
+                        this.failedUntil.remove(under.method_10063());
+                        this.startBreak(under, new Task(under, net.minecraft.class_2246.field_10124.method_9564(), false));
+                        return;
+                    }
                     this.waitTicks = 20;
                     if (++this.scaffoldWaits % 5 == 0 && this.newViewpoint(w, pl)) return;
                     return;
@@ -1343,6 +1347,11 @@ public final class SchematicBuilderModule extends Module {
                 if (d2 <= this.reach() * this.reach() && this.visibleFace(w, pl, best) != null) { this.startBreak(best, t); return; }
                 if (this.walkNear(w, pl, best, t)) return;
                 this.fail(best, 30_000L, "scafwalk");
+                class_2338 under = pl.method_24515().method_10074();
+                if (pl.method_24828() && this.scaffoldPlaced.contains(under.method_10063()) && this.visibleFace(w, pl, under) != null) {
+                    this.failedUntil.remove(under.method_10063());
+                    this.startBreak(under, new Task(under, net.minecraft.class_2246.field_10124.method_9564(), false));
+                }
                 return;
             }
         }
@@ -1537,14 +1546,18 @@ public final class SchematicBuilderModule extends Module {
                 var sh = have.method_26218(w, t.pos);
                 SbAcTest.intendedBox = sh.method_1110() ? new class_238(t.pos) : sh.method_1107().method_996(t.pos);
             }
-        } else {
-            this.keys(false, false, false, true); // sneak while placing: no opening chests / doors by accident
-            if (!pl.method_5715() && this.modeTicks < 6) return;
         }
         SbPlacer.Solution s = this.solution(t, (class_1747) item, pl.method_33571(), this.reach());
         if (s == null) {
             if (this.modeTicks > 3) { this.fail(t.pos, 8_000L, "nosolution"); this.toIdle(); }
             return;
+        }
+        if (t.kind != SbFix.GROW) {
+            // sneak only where a click would open / use the block (chests, doors, levers...): sneaking for every
+            // block cost a tick or more each time it was pressed again
+            boolean opens = SbWorld.usable(w, s.hit().method_17777());
+            this.keys(false, false, false, opens || this.forceSneakTicks > 0);
+            if (opens && !pl.method_5715() && this.modeTicks < 6) return;
         }
         class_2680 stepWant = this.solWant;
         int r;
@@ -1564,20 +1577,155 @@ public final class SchematicBuilderModule extends Module {
             return;
         }
         this.aimMiss = 0;
-        {
-            this.placedTotal++;
-            this.lastProgressMs = System.currentTimeMillis();
-            this.placedSincePause++;
-            this.stuckRetries = 0;
-            this.escape = false;
-            this.placedByMe.add(t.pos.method_10063());
-            if (this.lightPos.contains(t.pos.method_10063())) this.torchesPlaced++;
-            else if (!this.helperPos.contains(t.pos.method_10063()) && t.kind == SbFix.PLACE) { this.verify.put(t.pos.method_10063(), this.tickNo); this.verifyWant.put(t.pos.method_10063(), stepWant); }
-            if (this.helperPos.remove(t.pos.method_10063())) this.scaffoldPlaced.add(t.pos.method_10063());
-            this.touched(t.pos);
-            this.waitTicks = 1;
-            this.modeTicks = 0;
+        this.placedOk(t, stepWant);
+        this.modeTicks = 0;
+        this.chainNext(w, pl);
+    }
+
+    /** Bookkeeping after a block of the build went in. */
+    private void placedOk(Task t, class_2680 stepWant) {
+        this.placedTotal++;
+        this.lastProgressMs = System.currentTimeMillis();
+        this.stuckRetries = 0;
+        this.escape = false;
+        this.placedByMe.add(t.pos.method_10063());
+        if (this.lightPos.contains(t.pos.method_10063())) this.torchesPlaced++;
+        else if (!this.helperPos.contains(t.pos.method_10063()) && t.kind == SbFix.PLACE) { this.verify.put(t.pos.method_10063(), this.tickNo); this.verifyWant.put(t.pos.method_10063(), stepWant); }
+        if (this.helperPos.remove(t.pos.method_10063())) this.scaffoldPlaced.add(t.pos.method_10063());
+        this.touched(t.pos);
+    }
+
+    // ------------------------------------------------------------------ placing on the way
+
+    /** The block being placed while walking past it, and when the next search may start. */
+    private Task wayTask;
+    private long wayCooldown;
+    private int wayPlaced;
+    private final int[] wayStat = new int[4];
+
+    /**
+     * Walking somewhere and a block of the build is in reach on the way: turn to it and place it without stopping.
+     * The legs keep going to the path (W/A/S/D picked from where the head looks now), so the walk is not interrupted.
+     * Only plain blocks, only from the hotbar, never on the path itself or where we stand, and only in the lowest
+     * layers still open (so the bottom-up / inside-out plan stays intact). True = this tick was spent on it.
+     */
+    private boolean placeOnTheWay(class_638 w, class_746 pl, SbPath.Step s, double dx, double dz, boolean sneak) {
+        if (this.tickNo < this.wayCooldown || this.path == null) return false;
+        class_243 eye = pl.method_33571();
+        double r = this.reach();
+        Task t = this.wayTask;
+        SbPlacer.Solution sol = null;
+        if (t != null && this.tasks.get(t.pos.method_10063()) == t && this.wayOk(w, pl, t)) sol = this.solution(t, (class_1747) itemFor(t.want), eye, r);
+        if (sol == null || sol.score() >= 400.0) {
+            this.wayTask = null;
+            t = null;
+            if ((this.tickNo & 1) != 0) return false;
+            int floor = Integer.MAX_VALUE;
+            List<Task> near = new ArrayList<>();
+            for (Task o : this.tasks.values()) {
+                if (!o.place || o.kind != SbFix.PLACE) continue;
+                floor = Math.min(floor, o.pos.method_10264());
+                if (eye.method_1025(class_243.method_24953(o.pos)) <= r * r) near.add(o);
+            }
+            this.wayStat[0]++;
+            if (near.isEmpty()) return false;
+            this.wayStat[1]++;
+            final int fl = floor;
+            float cy = pl.method_36454(), cp = pl.method_36455();
+            near.removeIf(o -> o.pos.method_10264() > fl + 1);
+            near.sort((a, b) -> Double.compare(lookCost(eye, a.pos, cy, cp), lookCost(eye, b.pos, cy, cp)));
+            int tries = 0;
+            for (Task o : near) {
+                if (tries >= 4) break;
+                if (!this.wayOk(w, pl, o)) continue;
+                tries++;
+                this.wayStat[2]++;
+                SbPlacer.Solution so = this.solution(o, (class_1747) itemFor(o.want), eye, r);
+                if (so != null && so.score() < 400.0) { t = o; sol = so; this.wayStat[3]++; break; }
+            }
+            if (t == null) { this.wayCooldown = this.tickNo + 2; return false; }
+            this.wayTask = t;
         }
+        class_2680 stepWant = this.solWant;
+        class_1792 item = itemFor(t.want);
+        if (!this.hold(pl, item)) { this.wayTask = null; return false; }
+        // legs: towards the path, relative to where the head points
+        float moveYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        boolean opens = SbWorld.usable(w, sol.hit().method_17777());
+        this.strafeTo(class_3532.method_15393(moveYaw - pl.method_36454()), sneak || opens);
+        int res = this.aimAndPlace(w, pl, t.pos, stepWant, (class_1747) item, sol.yaw(), sol.pitch(), !opens || pl.method_5715());
+        if (res == 1) {
+            this.placedOk(t, stepWant);
+            this.wayPlaced++;
+            this.wayTask = null;
+        } else if (res < 0) {
+            this.wayTask = null;
+            this.wayCooldown = this.tickNo + 4;
+            this.fail(t.pos, 3_000L, "wayaim");
+        }
+        return true;
+    }
+
+    /** Degrees the head has to turn to look at the middle of p. */
+    private static double lookCost(class_243 eye, class_2338 p, float yaw, float pitch) {
+        float[] rot = SbPlacer.lookAt(eye, class_243.method_24953(p));
+        return Math.abs(class_3532.method_15393(rot[0] - yaw)) + Math.abs(rot[1] - pitch);
+    }
+
+    /** A block that may be placed in passing: its turn has come, we carry it in the hotbar, it is off the path. */
+    private boolean wayOk(class_638 w, class_746 pl, Task t) {
+        long k = t.pos.method_10063();
+        if (this.failedUntil.containsKey(k) || isWater(t.want)) return false;
+        class_1792 item = itemFor(t.want);
+        if (!(item instanceof class_1747) || this.missingUntil.containsKey(item)) return false;
+        boolean inHotbar = false;
+        class_1661 inv = pl.method_31548();
+        for (int i = 0; i < 9 && !inHotbar; i++) inHotbar = inv.method_5438(i).method_7909() == item;
+        if (!inHotbar) return false;
+        if (this.redstoneLast.getValue() && SbFix.redstoneLate(t.want) > 0) return false;
+        if (this.sealsPending(t.pos) || !this.placeableNow(w, t)) return false;
+        // never where we are or will walk (that would block our own way), nor right where our body is now
+        if (pl.method_5829().method_1014(0.1).method_994(new class_238(t.pos))) return false;
+        for (int i = Math.max(0, this.pathIdx - 1); i < this.path.size(); i++) {
+            class_2338 q = this.path.get(i).pos();
+            if (q.equals(t.pos) || q.method_10084().equals(t.pos) || q.method_10086(2).equals(t.pos)) return false;
+        }
+        return true;
+    }
+
+    /** Walk keys (W/A/S/D) that move towards {@code rel} degrees from where the head looks. */
+    private void strafeTo(float rel, boolean sneak) {
+        var o = this.mc.field_1690;
+        boolean fw = Math.abs(rel) < 67.5f, bk = Math.abs(rel) > 112.5f;
+        boolean right = rel > 22.5f && rel < 157.5f, left = rel < -22.5f && rel > -157.5f;
+        if (this.freezeTicks > 0) { fw = bk = right = left = false; }
+        o.field_1894.method_23481(fw);
+        o.field_1881.method_23481(bk);
+        o.field_1913.method_23481(left);
+        o.field_1849.method_23481(right);
+        o.field_1903.method_23481(false);
+        o.field_1867.method_23481(false);
+        o.field_1832.method_23481(sneak || this.forceSneakTicks > 0);
+    }
+
+    /**
+     * Right after a place: pick the next block in the same tick and start turning to it at once, so there is no dead
+     * tick between two blocks (the click already went out with the settled rotation; turning now is fine).
+     */
+    private void chainNext(class_638 w, class_746 pl) {
+        this.toIdleKeepKeys();
+        this.decide(w, pl);
+        if (this.mode == Mode.PLACE && this.task != null) this.tickPlace(w, pl);
+    }
+
+    /** Like {@link #toIdle} but without letting go of sneak (pressing it again costs a tick). */
+    private void toIdleKeepKeys() {
+        this.mode = Mode.IDLE;
+        this.modeTicks = 0;
+        this.task = null;
+        this.breakPos = null;
+        this.path = null;
+        this.arrived = null;
     }
 
     /**
@@ -1778,7 +1926,7 @@ public final class SchematicBuilderModule extends Module {
         this.touched(t.pos);
         dbg("interact " + t.kind + " at " + t.pos.method_23854() + " " + res + " have " + have);
         // the server decides some of these (note blocks, tools): wait for its answer before clicking again
-        this.interactReady = this.tickNo + 7 + (this.human.getValue() ? this.rnd.nextInt(4) : 0);
+        this.interactReady = this.tickNo + 6;
         this.modeTicks = 0;
     }
 
@@ -2292,7 +2440,7 @@ public final class SchematicBuilderModule extends Module {
     }
 
     /** Seconds the view takes to catch up (63%) - long enough to hide the 20-per-second steps, short enough to feel direct. */
-    private static final double CAMERA_SMOOTH = 0.04;
+    private static final double CAMERA_SMOOTH = 0.055;
     private float camY = Float.NaN, camP;
     private long camNs;
 
@@ -2337,11 +2485,7 @@ public final class SchematicBuilderModule extends Module {
     private int aimAndPlace(class_638 w, class_746 pl, class_2338 target, class_2680 want, class_1747 item, float yaw, float pitch, boolean mayClick) {
         boolean there = this.rotateTo(pl, yaw, pitch, 0.4f);
         if (!there || !settled(pl) || !mayClick) { if (!there) this.reactWait = -1; return 0; }
-        // a moment to notice it is on target before clicking (varies like a real reaction)
-        if (this.human.getValue()) {
-            if (this.reactWait < 0) this.reactWait = this.rnd.nextInt(3);
-            if (this.reactWait-- > 0) return 0;
-        }
+        if (this.lastClickTick == this.tickNo) return 0; // one click per tick, like one hand on one mouse
         class_3965 hit = this.crosshair(pl);
         if (hit == null) { dbg("aim: crosshair on nothing, target " + target.method_23854()); this.aimPrecise = true; this.aimTY = Float.NaN; return -1; }
         // clicking a chest, furnace, trapdoor, lever... without sneaking uses it instead of placing against it
@@ -2421,9 +2565,7 @@ public final class SchematicBuilderModule extends Module {
     }
 
     private int placeDelay() {
-        double base = 20.0 / Math.max(0.5, this.speed.getValue());
-        if (this.human.getValue()) base *= 0.75 + this.rnd.nextDouble() * 0.6;
-        return Math.max(1, (int) Math.round(base));
+        return Math.max(1, (int) Math.round(20.0 / Math.max(0.5, this.speed.getValue())));
     }
 
     /** A block next to it exists to click on (otherwise it simply isn't its turn yet). */
@@ -2431,7 +2573,7 @@ public final class SchematicBuilderModule extends Module {
         for (class_2350 d : class_2350.values()) {
             class_2338 n = p.method_10093(d);
             class_2680 s = w.method_8320(n);
-            if (!s.method_26215() && !s.method_45474() && !s.method_26218(w, n).method_1110()) return true;
+            if (!s.method_26215() && !s.method_45474() && !(s.method_26204() instanceof net.minecraft.class_2404) && !s.method_26218(w, n).method_1110()) return true;
         }
         return false;
     }
@@ -2664,7 +2806,7 @@ public final class SchematicBuilderModule extends Module {
             this.tasks.remove(p.method_10063());
             this.toIdle();
             if (t != null && t.place && !t.want.method_26215()) this.tasks.put(p.method_10063(), new Task(p, t.want, true));
-            this.waitTicks = this.human.getValue() ? 2 + this.rnd.nextInt(3) : 1;
+            this.waitTicks = 1;
             return;
         }
         if (this.modeTicks > 400 || SbWorld.lava(st)) { this.mc.field_1761.method_2925(); this.fail(p, 30_000L, "breaktimeout"); this.toIdle(); return; }
@@ -2886,8 +3028,13 @@ public final class SchematicBuilderModule extends Module {
         boolean last = this.pathIdx == this.path.size() - 1;
         // the last spot: close enough at 0.35 (what is in reach gets checked from the real eye afterwards);
         // creeping onto the exact middle while sneaking cost about a second at the end of every walk
-        if (horiz < (last ? (this.exactLast ? 0.2 : 0.35) : 0.6) && Math.abs(dy) < 0.75 && (ground || s.move() == SbPath.Move.DROP && dy < 0.2)) {
+        if (horiz < (last ? (this.exactLast ? 0.2 : 0.45) : 0.6) && Math.abs(dy) < 0.75 && (ground || s.move() == SbPath.Move.DROP && dy < 0.2)) {
             this.nextStep();
+            return;
+        }
+        boolean waySneak = this.edgeDanger(w, s.pos()) || last && horiz < 0.45 && ground;
+        if (s.move() == SbPath.Move.WALK && ground && !pl.method_5799() && this.status.startsWith("Walking") && this.placeOnTheWay(w, pl, s, dx, dz, waySneak)) {
+            this.progress(horiz + Math.abs(dy), w, pl, s);
             return;
         }
         float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
@@ -2902,9 +3049,13 @@ public final class SchematicBuilderModule extends Module {
         } else this.rotateTo(pl, yaw, 10.0f);
         boolean jump = s.move() == SbPath.Move.UP && ground && horiz < 1.6 && dy < 0.5 || pl.method_5799() && s.pos().method_10264() >= pl.method_23318() - 0.2;
         boolean sneak = this.edgeDanger(w, s.pos()) && s.move() != SbPath.Move.DROP && s.move() != SbPath.Move.UP
-                || last && horiz < 0.45 && ground; // don't run past the spot
-        boolean sprint = !sneak && this.path.size() - this.pathIdx > 5 && diff < 20 && !pl.method_5799();
-        this.keys(diff < 60, jump, sprint, sneak);
+                || last && this.exactLast && horiz < 0.45 && ground && s.move() != SbPath.Move.DROP; // sneaking can't step down
+        if (s.move() == SbPath.Move.DROP && this.forceSneakTicks > 0) this.forceSneakTicks = 0;
+        // coast into the last spot instead of sneaking up to it: let go of the key while the run still carries us
+        double speedNow = Math.hypot(pl.method_18798().field_1352, pl.method_18798().field_1350);
+        boolean coast = last && !this.exactLast && ground && horiz < 0.3 + speedNow * 1.3;
+        boolean sprint = !sneak && this.path.size() - this.pathIdx > 2 && diff < 25 && !pl.method_5799();
+        this.keys(diff < 60 && !coast, jump, sprint && !coast, sneak);
         this.progress(horiz + Math.abs(dy), w, pl, s);
     }
 
@@ -3194,7 +3345,7 @@ public final class SchematicBuilderModule extends Module {
         if (h instanceof class_1707 || h instanceof class_1733) {
             this.mode = Mode.TRANSFER;
             this.modeTicks = 0;
-            this.waitTicks = 4 + (this.human.getValue() ? this.rnd.nextInt(5) : 0);
+            this.waitTicks = 4;
             return;
         }
         if (this.modeTicks > 80 || !SbWorld.container(w.method_8320(this.chestPos))) {
@@ -3241,7 +3392,7 @@ public final class SchematicBuilderModule extends Module {
             if (n == null || n <= 0 || free <= keepFree) continue;
             this.mc.field_1761.method_2906(h.field_7763, i, 0, class_1713.field_7794, (class_1657) pl);
             this.wanted.put(st.method_7909(), n - st.method_7947());
-            this.waitTicks = this.human.getValue() ? 2 + this.rnd.nextInt(3) : 1;
+            this.waitTicks = 1;
             return;
         }
         // drop off junk when the inventory is nearly full
@@ -3256,7 +3407,7 @@ public final class SchematicBuilderModule extends Module {
                 class_1799 st = h.method_7611(i).method_7677();
                 if (st.method_7960() || useful.contains(st.method_7909()) || isTool(st) || isShulker(st) || st.method_7909() == class_1802.field_8288) continue;
                 this.mc.field_1761.method_2906(h.field_7763, i, 0, class_1713.field_7794, (class_1657) pl);
-                this.waitTicks = this.human.getValue() ? 2 + this.rnd.nextInt(3) : 1;
+                this.waitTicks = 1;
                 return;
             }
         }
@@ -3267,6 +3418,9 @@ public final class SchematicBuilderModule extends Module {
             for (Task t : this.tasks.values()) {
                 class_1792 it = t.place ? this.requiredItem(t) : null;
                 if (it != null) left.merge(it, 1, Integer::sum);
+                // kelp / sea grass: the water comes first, the plant after - both are still needed
+                class_1792 block = t.place && t.kind == SbFix.PLACE ? itemFor(t.want) : null;
+                if (block != null && block != it) left.merge(block, 1, Integer::sum);
             }
             left.merge(this.scaffoldItem(), 16, Integer::sum);
             class_1792 held = pl.method_6047().method_7909();
@@ -3275,8 +3429,10 @@ public final class SchematicBuilderModule extends Module {
                 if (st.method_7960() || isTool(st) || isShulker(st) || st.method_7909() == held || this.wanted.getOrDefault(st.method_7909(), 0) > 0) continue;
                 if (this.count(st.method_7909()) - st.method_7947() < left.getOrDefault(st.method_7909(), 0)) continue;
                 dbg("restock: inventory full, putting back spare " + st.method_7947() + "x " + st.method_7909());
+                // the chest has it now: remembered, so a later restock comes back here instead of giving up
+                seen.merge(st.method_7909(), st.method_7947(), Integer::sum);
                 this.mc.field_1761.method_2906(h.field_7763, i, 0, class_1713.field_7794, (class_1657) pl);
-                this.waitTicks = this.human.getValue() ? 2 + this.rnd.nextInt(3) : 1;
+                this.waitTicks = 1;
                 return;
             }
         }
@@ -3300,7 +3456,7 @@ public final class SchematicBuilderModule extends Module {
             if (pick >= 0 && this.shulkerRoomTries++ < 3) {
                 dbg("shulker: inventory full, putting " + most + " back so the box fits");
                 this.mc.field_1761.method_2906(h.field_7763, pick, 0, class_1713.field_7794, (class_1657) pl);
-                this.waitTicks = this.human.getValue() ? 2 + this.rnd.nextInt(3) : 1;
+                this.waitTicks = 1;
                 return;
             }
         }
@@ -3367,7 +3523,7 @@ public final class SchematicBuilderModule extends Module {
             int hb = this.freeHotbar(inv);
             this.inventorySwap(pl, i, hb);
             inv.method_61496(hb);
-            this.swapCooldown = this.human.getValue() ? 3 + this.rnd.nextInt(3) : 1;
+            this.swapCooldown = 1;
             return false;
         }
         return false;
@@ -3430,6 +3586,8 @@ public final class SchematicBuilderModule extends Module {
         }
         o.field_1894.method_23481(forward);
         o.field_1881.method_23481(false);
+        o.field_1913.method_23481(false);
+        o.field_1849.method_23481(false);
         o.field_1903.method_23481(jump);
         o.field_1867.method_23481(sprint);
         o.field_1832.method_23481(sneak);
@@ -3462,63 +3620,36 @@ public final class SchematicBuilderModule extends Module {
         float cy = pl.method_36454(), cp = pl.method_36455();
         float g = this.mouseStep();
         boolean human = this.human.getValue();
-        // every new thing to look at gets its own "hand": speed, curve, how far off it lands, maybe an overshoot.
-        // A target that only drifts (walking) keeps the current style so the head does not twitch.
-        if (Float.isNaN(this.aimTY) || Math.abs(class_3532.method_15393(yaw - this.aimTY)) > 6.0f || Math.abs(pitch - this.aimTP) > 6.0f) {
-            float far = (float) Math.hypot(class_3532.method_15393(yaw - cy), pitch - cp);
-            this.aimSpeed = 0.34f + this.rnd.nextFloat() * 0.22f;
-            this.aimCap = 26.0f + this.rnd.nextFloat() * 12.0f;
-            this.aimAccel = 0.5f + this.rnd.nextFloat() * 0.3f;
-            this.aimLag = 0.6f + this.rnd.nextFloat() * 0.4f;
-            this.aimCurve = (this.rnd.nextFloat() - 0.5f) * 0.3f;
-            // never exactly the planned spot: somewhere around it (the click is checked with the real crosshair)
-            float om = !human || this.aimPrecise ? 0.0f : tol <= 0.6f ? 0.55f : Math.min(1.6f, tol * 1.2f);
-            this.aimOffY = (this.rnd.nextFloat() * 2.0f - 1.0f) * om;
-            this.aimOffP = (this.rnd.nextFloat() * 2.0f - 1.0f) * om * 0.8f;
-            this.aimPrecise = false;
-            this.aimOvershoot = human && far > 20.0f && this.rnd.nextFloat() < 0.35f;
-            this.aimOSY = class_3532.method_15393(yaw - cy) * (0.03f + this.rnd.nextFloat() * 0.05f);
-            this.aimOSP = (pitch - cp) * (0.02f + this.rnd.nextFloat() * 0.04f);
-            this.aimHesitate = human && this.rnd.nextFloat() < 0.25f ? this.rnd.nextInt(3) : 0; // reaction time
-        }
         this.aimTY = yaw;
         this.aimTP = pitch;
-        float gy = yaw + this.aimOffY, gp = Math.max(-90.0f, Math.min(90.0f, pitch + this.aimOffP));
-        if (this.aimOvershoot) { gy += this.aimOSY; gp = Math.max(-90.0f, Math.min(90.0f, gp + this.aimOSP)); }
+        float gy = yaw, gp = pitch;
         float dy = class_3532.method_15393(gy - cy), dp = gp - cp;
         float dist = (float) Math.sqrt(dy * dy + dp * dp);
         float done = Math.max(tol, g * 0.75f);
-        if (this.aimOvershoot && dist < 1.5f) { this.aimOvershoot = false; return false; } // past it: correct back
-        if (!this.aimOvershoot && dist < done) return true;
+        if (dist < done) { this.aimVel = 0.0f; return true; }
         float my, mp;
         if (human) {
-            if (this.aimHesitate > 0) { this.aimHesitate--; this.aimVel *= 0.3f; return false; }
-            // a smooth hand: speeds up over a tick or two, glides, and slows down softly before the target
-            // (no instant full-speed jumps, no random jitter from tick to tick)
-            float f = this.aimSpeed * (0.92f + this.rnd.nextFloat() * 0.16f);
-            float want = Math.min(this.aimCap, Math.max(0.9f + this.rnd.nextFloat() * 0.5f, dist * f));
-            float vel = want > this.aimVel ? this.aimVel + (want - this.aimVel) * this.aimAccel : want;
-            float step = Math.min(dist, Math.max(0.6f, vel));
+            // one smooth hand movement: speeds up, glides and brakes evenly so it lands exactly on the target
+            // without a jerk at the end. The speed carries over when the target changes, so turns blend.
+            // gentle braking: the last part of every turn slows down evenly instead of stopping dead
+            float decel = 7.5f, accel = 10.0f, cap = 42.0f;
+            float brake = (float) Math.sqrt(2.0 * decel * dist);
+            float want = Math.min(cap, Math.min(brake, dist * 0.62f + 0.6f));
+            float vel = want > this.aimVel ? Math.min(want, this.aimVel + accel) : want;
+            float step = Math.min(dist, Math.max(g, vel));
             this.aimVel = step;
             float k = step / dist;
             my = dy * k;
-            mp = dp * k * (dist < 5.0f ? 1.0f : this.aimLag); // the wrist moves sideways first, up / down follows
-            if (dist > 6.0f) mp += Math.abs(dy * k) * this.aimCurve; // an arc, not a ruler-straight line
-            if (dist > 3.0f) {
-                // hand tremor as a slow wave, not noise
-                my += (float) Math.sin(this.tickNo * 0.83 + this.walkPhase[0]) * g * 1.5f;
-                mp += (float) Math.sin(this.tickNo * 0.61 + this.walkPhase[1]) * g * 1.0f;
-            }
+            mp = dp * k;
         } else {
             float k = Math.min(dist, 55.0f) / dist;
             my = dy * k;
             mp = dp * k;
-            if (this.antiCheat.getValue() && dist > 3.0f) { my += (this.rnd.nextInt(5) - 2) * g; mp += (this.rnd.nextInt(3) - 1) * g; }
         }
         // only whole mouse steps of the player's sensitivity, like real mouse input
         my = Math.round(my / g) * g;
         mp = Math.round(mp / g) * g;
-        if (my == 0.0f && mp == 0.0f) { this.aimOvershoot = false; return true; } // closer than one mouse step
+        if (my == 0.0f && mp == 0.0f) return true; // closer than one mouse step
         // never the very same first turn after two places in a row (Grim DuplicateRotPlace)
         if (this.afterPlace && Math.abs(my) > 2.0f && Math.abs(Math.abs(my) - this.lastAfterPlace) < 1.0E-3f) my += Math.signum(my) * g;
         if (this.afterPlace) { this.lastAfterPlace = Math.abs(my); this.afterPlace = false; }
@@ -3526,7 +3657,7 @@ public final class SchematicBuilderModule extends Module {
         pl.method_36456(cy + my);
         pl.method_36457(Math.max(-90.0f, Math.min(90.0f, cp + mp)));
         float ry = class_3532.method_15393(gy - pl.method_36454()), rp = gp - pl.method_36455();
-        return !this.aimOvershoot && Math.sqrt(ry * ry + rp * rp) < done;
+        return Math.sqrt(ry * ry + rp * rp) < done;
     }
 
     private float aimTY = Float.NaN, aimTP, aimOffY, aimOffP, aimSpeed, aimCap, aimLag, aimCurve, aimOSY, aimOSP;
