@@ -152,6 +152,7 @@ public final class PhoneTest {
             }
             if (clock == 1614) PhoneCall.state = PhoneCall.State.IDLE;
         }
+        if ((clock == 830 || clock == 835) && s != null) s.volume(-0.1f); // the volume pop-up in the ph_home2 shot
         if (clock == 1400) PhoneTikTok.touch("touchStart", 101, 561);
         if (clock == 1401) PhoneTikTok.touch("touchEnd", 101, 561);
         if (clock == 1420) PhoneTikTok.evalForTest("(()=>{const b=[...document.querySelectorAll('[aria-label],button,div[role=button]')].find(e=>/close|schlie/i.test(e.getAttribute('aria-label')||''));if(b)b.click();return !!b})()");

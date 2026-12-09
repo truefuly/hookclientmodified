@@ -39,6 +39,7 @@ public final class PhoneScreen extends class_437 {
     private float focusT = -1f;
     private boolean putAway;
     private long volumeAt, powerAt, volUpAt, volDownAt;
+    private float volShown = -1f;
 
     /** Takes the phone out (only when it is not out yet). */
     static PhoneScreen takeOut(boolean focused) {
@@ -750,17 +751,33 @@ public final class PhoneScreen extends class_437 {
 
     private void drawVolume(PhoneGfx g) {
         long age = System.currentTimeMillis() - this.volumeAt;
-        if (age > 1600L) return;
-        float a = age < 1300L ? 1f : 1f - (age - 1300L) / 300f;
-        int sa = g.alpha;
-        g.alpha = Math.round(255 * a);
-        float x = 7, y = 52, w = 11, h = 74;
+        if (age > 1800L) {
+            this.volShown = -1f;
+            return;
+        }
+        // a slim glass capsule beside the volume buttons: slides in, the white level glides to the new value,
+        // the speaker sits inside the level (dark on white, white once the level drops below it)
+        float in = ease(Math.min(1f, age / 180f));
+        float out = age > 1450L ? ease(Math.min(1f, (age - 1450L) / 350f)) : 0f;
         float v = this.data.settings.volume;
-        g.round(x, y, w, h, 5.5f, 0xCC2A2B33);
-        g.clip(x, y, w, h);
-        g.round(x, y + h * (1f - v), w, h * v + 6, 5.5f, 0xFFFFFFFF);
-        g.unclip();
-        PhoneUi.glyph(g, v <= 0f ? "micoff" : "bell", x + 1.5f, y + h + 4, 8, 0xFFFFFFFF);
+        if (this.volShown < 0f) this.volShown = v;
+        this.volShown += (v - this.volShown) * 0.35f;
+        if (Math.abs(v - this.volShown) < 0.002f) this.volShown = v;
+        int sa = g.alpha;
+        g.alpha = Math.round(sa * Math.max(0f, in - out));
+        float w = 13, h = 100, r = w / 2;
+        float x = 6 - 10 * (1f - in) - 10 * out, y = 46;
+        g.round(x - 1, y - 1, w + 2, h + 2, r + 1, 0x33000000);
+        g.round(x, y, w, h, r, 0xF51C1C20);
+        g.round(x + 0.5f, y + 0.5f, w - 1, h * 0.5f, r, 0x0FFFFFFF);
+        float fh = h * this.volShown;
+        if (fh > 0.3f) {
+            // rounded like the capsule at the bottom, flat on top until it reaches the top
+            g.round(x, y + h - fh, w, fh, Math.min(r, fh / 2f), 0xFFF2F2F5);
+            if (fh > 2 * r && fh < h - r) g.rect(x, y + h - fh, w, r, 0xFFF2F2F5);
+        }
+        float gs = 7, gx = x + (w - gs) / 2, gy = y + h - gs - 5;
+        PhoneUi.glyph(g, v <= 0.001f ? "mute" : "speaker", gx, gy, gs, fh > gs + 6 ? 0xFF1C1C20 : 0xFFF2F2F5);
         g.alpha = sa;
     }
 

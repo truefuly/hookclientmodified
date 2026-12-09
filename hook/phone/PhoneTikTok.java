@@ -871,7 +871,13 @@ final class PhoneTikTok {
         float v = PhoneData.get().settings.volume;
         JsonObject p = new JsonObject();
         // also keeps it looking like the app: TikTok's "get the app" nags are dismissed, "Open app" buttons hidden
-        p.addProperty("expression", "document.querySelectorAll('video,audio').forEach(m=>{m.volume=" + String.format(java.util.Locale.ROOT, "%.2f", v) + ";m.muted=" + (v <= 0.001f) + ";});"
+        p.addProperty("expression", "(()=>{window.__hkVol=" + String.format(java.util.Locale.ROOT, "%.2f", v) + ";if(!window.__hkVolHook){window.__hkVolHook=1;"
+            + "const P=HTMLMediaElement.prototype,dv=Object.getOwnPropertyDescriptor(P,'volume'),dm=Object.getOwnPropertyDescriptor(P,'muted');"
+            + "const ap=m=>{const x=window.__hkVol;if(x==null)return;try{if(Math.abs(dv.get.call(m)-x)>0.001)dv.set.call(m,Math.max(0,Math.min(1,x)));if(dm.get.call(m)!==(x<=0.001))dm.set.call(m,x<=0.001)}catch(e){}};"
+            + "Object.defineProperty(P,'volume',{configurable:true,get(){return this.__hkPv!=null?this.__hkPv:dv.get.call(this)},set(x){this.__hkPv=x;ap(this)}});"
+            + "Object.defineProperty(P,'muted',{configurable:true,get(){return this.__hkPm!=null?this.__hkPm:dm.get.call(this)},set(x){this.__hkPm=x;ap(this)}});"
+            + "for(const ev of ['play','playing','loadedmetadata','volumechange'])document.addEventListener(ev,e=>{if(e.target instanceof HTMLMediaElement)ap(e.target)},true);"
+            + "window.__hkApVol=()=>document.querySelectorAll('video,audio').forEach(ap)}window.__hkApVol()})();"
             + "for(const b of document.querySelectorAll('button,a,div[role=button],span')){const t=(b.textContent||'').trim();"
             + "if(/^(jetzt nicht|nicht jetzt|not now|maybe later|später|im browser fortfahren|weiter im browser|continue in browser|continue on web)$/i.test(t)&&b.offsetParent)b.click();"
             + "else if(/^(app öffnen|open app|get app|app holen|in der app öffnen|open in app)$/i.test(t)){const e=b.closest('button,a,div[role=button]')||b;e.style.visibility='hidden';}}"
