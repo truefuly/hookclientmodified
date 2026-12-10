@@ -199,8 +199,143 @@ public final class PhoneTest {
         if (clock == 900) System.out.println("CARTTEST PHONE after close app=" + (s == null ? "none" : String.valueOf(s.app)));
     }
 
+    private static PhoneData.Msg gmsg(String from, String text, long at) {
+        PhoneData.Msg m = new PhoneData.Msg();
+        m.id = Long.toHexString(at) + text.length();
+        m.mid = m.id;
+        m.mine = from == null;
+        m.from = from;
+        m.text = text;
+        m.at = at;
+        m.state = 1;
+        return m;
+    }
+
+    /** -Dhook.groupTest: group chats, voice messages, reactions, quick reply (phone and in game), new icons. */
+    private static void groups(class_310 mc, int clock, PhoneScreen s) {
+        String steve = "069a79f4-44e9-4726-a5be-fca90e38aaf5", alex = "853c80ef-3c37-49fd-aa49-938b674adae6", kai = "61699b2e-d327-4a01-9f1e-0ea8c3f06bc6";
+        String chat = "g:testgroup0001";
+        if (clock >= 60 && clock % 20 == 0) {
+            PhoneNet.meUuid = "00000000-0000-0000-0000-000000000001";
+            PhoneNet.meName = "LoaderTest";
+            PhoneNet.friends = java.util.List.of(new PhoneNet.Friend(steve, "Steve", new byte[0], 0, true, false, false), new PhoneNet.Friend(alex, "Alex", new byte[0], 0, false, false, false));
+        }
+        if (clock == 60) {
+            PhoneModule.ensureOn();
+            PhoneData d = PhoneData.get();
+            d.settings.installed.clear();
+            for (PhoneApps.Info i : PhoneApps.APPS) if (i.store()) d.settings.installed.add(i.id());
+            d.names.put(steve, "Steve");
+            d.names.put(alex, "Alex");
+            d.names.put(kai, "Kai");
+            d.settings.volume = 0f; // silent test (voice playback does not go through the game sound)
+            PhoneData.Group gr = new PhoneData.Group();
+            gr.id = "testgroup0001";
+            gr.name = "Base builders";
+            gr.owner = steve;
+            gr.members.addAll(java.util.List.of(PhoneNet.meUuid, steve, alex, kai));
+            gr.at = System.currentTimeMillis();
+            d.groups.put(gr.id, gr);
+            long t = System.currentTimeMillis() - 600_000L;
+            PhoneData.Msg n = gmsg(null, "Steve created the group", t);
+            n.mine = false;
+            n.kind = "notice";
+            d.add(chat, n);
+            d.add(chat, gmsg(steve, "Who is online tonight? I want to finish the wall", t + 1000));
+            PhoneData.Msg a1 = gmsg(alex, "Me! Bring the stone bricks", t + 5000);
+            a1.reacts = new java.util.LinkedHashMap<>(java.util.Map.of("me", "like", steve, "like"));
+            d.add(chat, a1);
+            d.add(chat, gmsg(alex, "and some lanterns too", t + 7000));
+            PhoneData.Msg m1 = gmsg(null, "On my way, 5 minutes", t + 60_000);
+            m1.reacts = new java.util.LinkedHashMap<>(java.util.Map.of(steve, "heart", alex, "fire", kai, "heart"));
+            d.add(chat, m1);
+            byte[] ul = new byte[8000 * 6];
+            for (int i = 0; i < ul.length; i++) {
+                double env = Math.abs(Math.sin(i / 8000.0 * 2.3)) * (0.3 + 0.7 * Math.abs(Math.sin(i / 1300.0)));
+                ul[i] = PhoneCall.MuLaw.encode((short) (Math.sin(i * 0.19) * 12000 * env));
+            }
+            PhoneData.Msg v = gmsg(kai, "", t + 90_000);
+            v.kind = "voice";
+            v.voice = PhoneVoice.save(ul);
+            v.secs = 6;
+            d.add(chat, v);
+            PhoneData.Msg v2 = gmsg(null, "", t + 120_000);
+            v2.kind = "voice";
+            v2.voice = PhoneVoice.save(ul);
+            v2.secs = 6;
+            v2.reacts = new java.util.LinkedHashMap<>(java.util.Map.of(alex, "haha"));
+            d.add(chat, v2);
+            d.add(steve, gmsg(steve, "Did you see the new phone icons?", t + 30_000));
+            PhoneApps.Home.page = 0;
+            mc.method_1507(new PhoneScreen());
+        }
+        if (clock == 100) System.out.println("CARTTEST PHONE group voices=" + PhoneData.get().chat(chat).size() + " grp=" + (PhoneData.get().group(chat) != null));
+        if (clock == 120 && s != null) s.launch(PhoneApps.create("messages"), 90, 100);
+        if (clock == 160 && s != null && s.app instanceof PhoneApps.Messages m) m.openChat(s, chat);
+        if (clock == 200 && s != null && s.app instanceof PhoneApps.Messages m) {
+            java.util.List<PhoneData.Msg> c = PhoneData.get().chat(chat);
+            m.reactFor = c.get(c.size() - 4);
+        }
+        if (clock == 240 && s != null && s.app instanceof PhoneApps.Messages m) {
+            m.reactFor = null;
+            java.util.List<PhoneData.Msg> c = PhoneData.get().chat(chat);
+            PhoneVoice.toggle(c.get(c.size() - 2).voice);
+        }
+        if (clock == 280 && s != null && s.app instanceof PhoneApps.Messages m) {
+            PhoneVoice.stopPlay();
+            m.info = true;
+        }
+        if (clock == 320 && s != null && s.app instanceof PhoneApps.Messages m) {
+            m.info = false;
+            m.chat = null;
+            s.focus = null;
+            s.closeApp();
+            PhoneNet.banners.add(new PhoneNet.Banner(steve, "Steve", "Are you coming to the base? We need more torches", "text", System.currentTimeMillis(), steve));
+        }
+        if (clock == 345 && s != null) {
+            s.startReply();
+            if (s.replyField != null) s.replyField.set("Yes, I'm on my way!");
+        }
+        if (clock == 400 && s != null) {
+            s.closeReply();
+            s.close();
+        }
+        if (clock == 420) PhoneNet.banners.add(new PhoneNet.Banner(alex, "Base builders", "Alex: Who has the key to the storage room?", "text", System.currentTimeMillis(), chat));
+        if (clock == 465) {
+            PhoneNet.Banner b = PhoneHud.shown();
+            System.out.println("CARTTEST PHONE hud banner=" + (b == null ? "none" : b.chat() + " replyable=" + b.replyable()));
+            if (b != null) PhoneReply.Box.open(b);
+        }
+        if (clock == 470 && mc.field_1755 instanceof PhoneReply.Box box) box.type("I have it, coming");
+        if (clock == 510) mc.method_1507(null);
+        if (clock == 520) {
+            PhoneCall.peer = steve;
+            PhoneCall.video = false;
+            PhoneCall.stateAt = System.currentTimeMillis();
+            PhoneCall.state = PhoneCall.State.INCOMING;
+        }
+        if (clock == 560) PhoneCall.state = PhoneCall.State.IDLE;
+        if (clock == 570) mc.method_1507(new PhoneScreen());
+        if (clock == 590 && s != null) {
+            PhoneApps.Messages m = new PhoneApps.Messages();
+            m.creating = true;
+            m.picked.add(steve);
+            m.groupName.set("Nether trip");
+            s.launch(m, 90, 100);
+        }
+        if (clock == 640 && s != null) {
+            PhoneApps.Messages m = new PhoneApps.Messages();
+            s.launch(m, 90, 100);
+            m.openChat(s, steve);
+        }
+    }
+
     public static void tick(class_310 mc, int clock) {
         PhoneScreen s = screen();
+        if (System.getProperty("hook.groupTest") != null) {
+            groups(mc, clock, s);
+            return;
+        }
         if (System.getProperty("hook.chessTest") != null) {
             chess(mc, clock, s);
             return;

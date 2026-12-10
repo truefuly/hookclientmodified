@@ -848,6 +848,13 @@ final class CartTest {
             cmd("weather clear");
         }
         hook.phone.PhoneTest.tick(mc, clock);
+        if (System.getProperty("hook.groupTest") != null) {
+            int[] gat = {110, 150, 195, 235, 270, 310, 338, 375, 440, 490, 540, 620, 680};
+            String[] gnames = {"gt_home", "gt_list", "gt_chat", "gt_react", "gt_voice", "gt_info", "gt_banner_phone", "gt_reply_phone", "gt_banner_hud", "gt_reply_hud", "gt_call", "gt_newgroup", "gt_dm"};
+            for (int i = 0; i < gat.length; i++) if (clock == gat[i]) shot(mc, gnames[i]);
+            if (clock == 700) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
+            return;
+        }
         if (System.getProperty("hook.chessTest") != null) {
             int[] cat = {100, 140, 200, 310, 350, 390, 440, 600, 810, 910};
             String[] cnames = {"cs_home1", "cs_home2", "cs_lobby", "cs_board", "cs_friend", "cs_invite", "cs_chat", "cs_netflix", "cs_netflix2", "cs_closed"};

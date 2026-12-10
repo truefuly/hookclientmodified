@@ -41,16 +41,16 @@ final class PhoneInstall {
     record File(String asset, String app, String name, String sha256) {}
 
     private static final List<File> FILES = List.of(
-        new File("icon_game.png", "beeline", "icon.png", "5f7171c95d9da8652af461739e5e4491f6a53c2b8b1d258a1cbbc20c0f60bb31"),
-        new File("icon_tiktok.png", "tiktok", "icon.png", "03b7a1a2ed935977647f7b346ac942465612725fecc79f0a8af1ac58d93510ae"),
-        new File("icon_youtube.png", "youtube", "icon.png", "bac0e11d1ab96676714f577c7fad119f287ea1cbf681377b9d6e129186113e68"),
-        new File("icon_whatsapp.png", "whatsapp", "icon.png", "a918c22fe6451f5285b8558307e06ed85a17b8230d62b8043806b67f7bab66d3"),
-        new File("icon_calc.png", "calc", "icon.png", "d8a96a53fc317ecfb4ed3b987da25a7089a3491b4c8d56e6b3c7d8ced620383f"),
-        new File("icon_notes.png", "notes", "icon.png", "b043ba6c564fc788dac82ba7edb75a045b7b980b76954c0f9ee67741f56f0b59"),
-        new File("icon_world.png", "world", "icon.png", "8a926bb22879490e190d763d80b4458d45fc9375fe972d888fa40735ab74447a"),
-        new File("icon_maps.png", "maps", "icon.png", "1a66fcc8bf6d45a302d725805d26e130a10c110d38a6b43e28528cbbd760d0b9"),
-        new File("icon_netflix.png", "netflix", "icon.png", "49ae80033a218bb9a5f90fd45728e56a5b169a2f1d8ac721721c78c2ebd640b6"),
-        new File("icon_chess.png", "chess", "icon.png", "ec68d9f63ea133b1d5cb40b32a6c26482babc19d8ce407df8159edb6f05cff99")
+        new File("icon_game.png", "beeline", "icon_v2.png", "95a055ad9f1eb1178fc19c9ed039bab2e7f32b39b851cb95c62eccab57093c0c"),
+        new File("icon_tiktok.png", "tiktok", "icon_v2.png", "4afe7b049d5d3b9165bf8014d4bba67cd2fee711567e1365697391e4e78dc4c4"),
+        new File("icon_youtube.png", "youtube", "icon_v2.png", "525e4f0b5538f6afcd524447f536a2129d26a0f96f0c247349c0179ba78166f3"),
+        new File("icon_whatsapp.png", "whatsapp", "icon_v2.png", "41e76dedf2e7fabbe13133a9114c188455bdb9f9d6cac9134eaa8af9699cdf45"),
+        new File("icon_calc.png", "calc", "icon_v2.png", "e5a475ec62b9786c0bf46cdc4969d86af9ff14729dbce8b58d753c8e7c361223"),
+        new File("icon_notes.png", "notes", "icon_v2.png", "6fc2585fcb8db0774c83463447993b05e1ac87c1fc924330e6b9d65cfb7a3269"),
+        new File("icon_world.png", "world", "icon_v2.png", "8fe4ad29f3c1b98186b0f2e7b6a838c59509baaf7933930662f7ff90b90875b1"),
+        new File("icon_maps.png", "maps", "icon_v2.png", "6ece31de55009abb0d6826b13b8d889f13f0e2db56706ffe50633f2493158864"),
+        new File("icon_netflix.png", "netflix", "icon_v2.png", "cb23dd62542769b5fd4737514a2579d671d31d160055473be5fb5fd257e089e4"),
+        new File("icon_chess.png", "chess", "icon_v2.png", "821c35d0956ab6686201162ef35e5b6436ace7eceea17f96062978d192533577")
     );
 
     private static final int MAX_BYTES = 256 * 1024, MAX_SIDE = 512;
@@ -101,7 +101,7 @@ final class PhoneInstall {
         if (bytes != null && ok(f, bytes)) {
             BufferedImage img = image(bytes);
             if (img != null) {
-                t = PhoneGfx.upload("phone_app/" + f.app + "_" + f.name.replaceAll("[^a-z0-9_]", "_"), img);
+                t = PhoneGfx.keepSource(PhoneGfx.upload("phone_app/" + f.app + "_" + f.name.replaceAll("[^a-z0-9_]", "_"), img), img);
                 TEX.put(asset, t);
                 return t;
             }
@@ -118,17 +118,23 @@ final class PhoneInstall {
 
     private static PhoneGfx.Tex placeholder() {
         if (placeholder == null) {
-            BufferedImage img = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
-            for (int y = 0; y < 24; y++) {
-                for (int x = 0; x < 24; x++) {
-                    boolean corner = (x < 2 || x > 21) && (y < 2 || y > 21);
-                    img.setRGB(x, y, corner ? 0 : 0xFF3A3B43);
-                }
-            }
-            // a small down arrow: "downloading"
-            for (int y = 7; y < 14; y++) for (int x = 11; x < 13; x++) img.setRGB(x, y, 0xFFB8B8C0);
-            for (int i = 0; i < 4; i++) for (int x = 8 + i; x < 16 - i; x++) img.setRGB(x, 13 + i, 0xFFB8B8C0);
-            placeholder = PhoneGfx.upload("phone_app/placeholder", img);
+            // a grey icon with a small down arrow: "downloading" (drawn smooth, like the real icons)
+            BufferedImage img = new BufferedImage(192, 192, BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D gr = img.createGraphics();
+            gr.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            gr.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE);
+            gr.setColor(new java.awt.Color(0x3A3B43));
+            gr.fill(new java.awt.geom.RoundRectangle2D.Float(0, 0, 192, 192, 86, 86));
+            gr.setColor(new java.awt.Color(0xB8B8C0));
+            gr.setStroke(new java.awt.BasicStroke(13f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+            gr.draw(new java.awt.geom.Line2D.Float(96, 58, 96, 126));
+            java.awt.geom.Path2D.Float ar = new java.awt.geom.Path2D.Float();
+            ar.moveTo(68, 100);
+            ar.lineTo(96, 128);
+            ar.lineTo(124, 100);
+            gr.draw(ar);
+            gr.dispose();
+            placeholder = PhoneGfx.keepSource(PhoneGfx.upload("phone_app/placeholder", img), img);
         }
         return placeholder;
     }

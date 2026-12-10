@@ -771,6 +771,8 @@ final class PhoneChess {
     /** Draws a piece in a box of {@code size} points. */
     static void piece(PhoneGfx g, int pc, float x, float y, float size) {
         if (pc == 0) return;
+        // smooth vector pieces at their exact size on screen (the pixel art below is only a fallback)
+        if (g.vec("pc" + pc, x, y, size, 0xFFFFFFFF)) return;
         String[] art = ART[Math.abs(pc)];
         boolean white = pc > 0;
         int body = white ? 0xFFF7F1E3 : 0xFF34302E, line = white ? 0xFF3A2F28 : 0xFF0D0B0A;

@@ -339,15 +339,34 @@ final class PhoneApps {
         final PhoneUi.Field input = new PhoneUi.Field("Message", null);
         private int lastCount = -1;
         private Path viewing;
+        /** New group: its name and who is picked. */
+        boolean creating;
+        final PhoneUi.Field groupName = new PhoneUi.Field("Group name", null);
+        final java.util.LinkedHashSet<String> picked = new java.util.LinkedHashSet<>();
+        /** Group info page (and its "add people" picker). */
+        boolean info, adding, confirmLeave;
+        final PhoneUi.Field rename = new PhoneUi.Field("Group name", null);
+        /** The message whose reaction bar is open. */
+        PhoneData.Msg reactFor;
+        private String recNote;
+        private long recNoteAt;
 
         Messages() {
             this.input.max = 1500;
             this.input.submit = v -> send();
+            this.groupName.max = 40;
+            this.rename.max = 40;
         }
 
         @Override
         void opened(PhoneScreen s) {
             if (this.chat != null) s.focus = this.input;
+        }
+
+        @Override
+        void closed() {
+            if (PhoneVoice.recording) PhoneVoice.cancel();
+            PhoneVoice.stopPlay();
         }
 
         private void send() {
@@ -361,12 +380,36 @@ final class PhoneApps {
 
         @Override
         boolean back(PhoneScreen s) {
+            if (this.reactFor != null) {
+                this.reactFor = null;
+                return true;
+            }
+            if (PhoneVoice.recording) {
+                PhoneVoice.cancel();
+                return true;
+            }
             if (this.viewing != null) {
                 this.viewing = null;
                 return true;
             }
             if (this.pickPhoto) {
                 this.pickPhoto = false;
+                return true;
+            }
+            if (this.adding) {
+                this.adding = false;
+                this.picked.clear();
+                return true;
+            }
+            if (this.info) {
+                this.info = false;
+                this.confirmLeave = false;
+                s.focus = this.input;
+                return true;
+            }
+            if (this.creating) {
+                this.creating = false;
+                s.focus = null;
                 return true;
             }
             if (this.picking) {
@@ -377,6 +420,7 @@ final class PhoneApps {
                 this.chat = null;
                 s.focus = null;
                 this.sc.off = 0;
+                PhoneVoice.stopPlay();
                 return true;
             }
             return false;
@@ -389,8 +433,17 @@ final class PhoneApps {
                 Gallery.viewer(s, g, this.viewing, () -> this.viewing = null);
                 return;
             }
+            if (this.chat != null && this.info) {
+                if (this.adding) addPeople(s, g);
+                else groupInfo(s, g);
+                return;
+            }
             if (this.chat != null) {
                 chat(s, g);
+                return;
+            }
+            if (this.creating) {
+                newGroup(s, g);
                 return;
             }
             if (this.picking) {
@@ -399,33 +452,50 @@ final class PhoneApps {
             }
             this.sc.update(s.dt, contentH(), PhoneGfx.H - 20);
             this.sc.top = -1;
-            float y0 = 20 - this.sc.off;
             g.clip(0, 18, PhoneGfx.W, PhoneGfx.H - 18);
             float y = PhoneUi.largeTitle(s, g, "Messages", 0) - this.sc.off;
-            PhoneUi.iconButton(s, g, "plus", PhoneGfx.W - 20, 26 - this.sc.off, 9, s.accent(), () -> this.picking = true);
+            PhoneUi.iconButton(s, g, "edit", PhoneGfx.W - 21, 25 - this.sc.off, 11, s.accent(), () -> this.picking = true);
             List<String> order = conversations();
             if (order.isEmpty()) {
                 g.textC("No messages yet", PhoneGfx.W / 2, y + 40, s.sub(), 0.8f);
-                g.textC("Tap + to write a friend", PhoneGfx.W / 2, y + 54, s.sub(), 0.65f);
+                g.textC("Tap the pencil to write a friend", PhoneGfx.W / 2, y + 54, s.sub(), 0.65f);
             }
             for (String u : order) {
-                List<PhoneData.Msg> c = s.data.chat(u);
+                List<PhoneData.Msg> c;
+                synchronized (s.data) {
+                    c = new ArrayList<>(s.data.chat(u));
+                }
                 PhoneData.Msg last = c.isEmpty() ? null : c.get(c.size() - 1);
                 boolean h = s.hit(0, y, PhoneGfx.W, 38, () -> openChat(s, u));
                 if (h) g.rect(0, y, PhoneGfx.W, 38, s.sep());
                 int unread = s.data.unread(u);
                 if (unread > 0) g.circle(5, y + 19, 2.6f, s.accent());
-                g.head(u, s.data.name(u), 11, y + 7, 24);
+                avatar(s, g, u, 11, y + 7, 24);
                 g.text(g.fit(s.data.name(u), 100, 0.85f), 41, y + 7, s.fg(), 0.85f);
                 if (last != null) {
                     g.textR(PhoneUi.ago(last.at), PhoneGfx.W - 8, y + 8, s.sub(), 0.6f);
-                    g.text(g.fit(preview(last), PhoneGfx.W - 52, 0.68f), 41, y + 21, unread > 0 ? s.fg() : s.sub(), 0.68f);
+                    String pv = preview(last);
+                    if (PhoneData.isGroup(u) && !last.mine && last.from != null && !"notice".equals(last.kind)) pv = s.data.name(last.from) + ": " + pv;
+                    g.text(g.fit(pv, PhoneGfx.W - 52, 0.68f), 41, y + 21, unread > 0 ? s.fg() : s.sub(), 0.68f);
                 }
                 PhoneUi.rowSep(s, g, 41, y + 37.5f);
                 y += 38;
             }
             g.unclip();
             g.rect(0, 0, PhoneGfx.W, 18, s.bg());
+        }
+
+        /** A friend's face, or for a group a round badge with the group symbol in its own colour. */
+        static void avatar(PhoneScreen s, PhoneGfx g, String chat, float x, float y, float size) {
+            if (PhoneData.isGroup(chat)) {
+                int hash = s.data.name(chat).hashCode() ^ chat.hashCode();
+                int c1 = 0xFF000000 | (java.awt.Color.HSBtoRGB((hash & 0xFF) / 255f, 0.55f, 0.85f) & 0xFFFFFF);
+                g.circle(x + size / 2, y + size / 2, size / 2, c1);
+                g.circle(x + size / 2, y + size / 2 - size * 0.08f, size * 0.42f, 0x22FFFFFF);
+                PhoneUi.glyph(g, "group", x + size * 0.2f, y + size * 0.2f, size * 0.6f, 0xFFFFFFFF);
+            } else {
+                g.headRound(chat, s.data.name(chat), x, y, size);
+            }
         }
 
         private float contentH() {
@@ -436,7 +506,11 @@ final class PhoneApps {
             PhoneData d = PhoneData.get();
             List<String> out = new ArrayList<>();
             synchronized (d) {
-                for (var e : d.chats.entrySet()) if (!e.getValue().isEmpty()) out.add(e.getKey());
+                for (var e : d.chats.entrySet()) {
+                    if (e.getValue().isEmpty()) continue;
+                    if (PhoneData.isGroup(e.getKey()) && d.group(e.getKey()) == null) continue;
+                    out.add(e.getKey());
+                }
             }
             out.sort((a, b) -> Long.compare(lastAt(b), lastAt(a)));
             return out;
@@ -452,15 +526,19 @@ final class PhoneApps {
                 case "image" -> "Photo";
                 case "missed" -> "Missed call";
                 case "waypoint" -> "Waypoint";
+                case "voice" -> "Voice message (" + PhoneVoice.clock(m.secs) + ")";
                 case "chess" -> m.mine ? "Chess invite" : "Wants to play chess";
                 default -> m.text.replace('\n', ' ');
             };
-            return (m.mine ? "You: " : "") + p;
+            return (m.mine && !"notice".equals(m.kind) ? "You: " : "") + p;
         }
 
         void openChat(PhoneScreen s, String u) {
             this.chat = u;
             this.picking = false;
+            this.creating = false;
+            this.info = false;
+            this.reactFor = null;
             this.lastCount = -1;
             s.focus = this.input;
         }
@@ -473,21 +551,184 @@ final class PhoneApps {
                 PhoneUi.button(s, g, 40, 100, 100, 20, "Open Contacts", s.accent(), 0xFFFFFFFF, () -> s.launch(create("contacts"), 90, 110));
                 return;
             }
+            // a new group first, then every friend
+            boolean hg = s.hit(0, y, PhoneGfx.W, 30, () -> {
+                this.creating = true;
+                this.picked.clear();
+                this.groupName.set("");
+                s.focus = this.groupName;
+            });
+            if (hg) g.rect(0, y, PhoneGfx.W, 30, s.sep());
+            g.circle(20, y + 15, 10, s.accent());
+            PhoneUi.glyph(g, "group", 14, y + 9, 12, 0xFFFFFFFF);
+            g.text("New group", 36, y + 15 - g.th(0.8f) / 2, s.accent(), 0.8f);
+            PhoneUi.rowSep(s, g, 36, y + 29.5f);
+            y += 30;
             for (PhoneNet.Friend f : PhoneNet.friends) {
                 boolean h = s.hit(0, y, PhoneGfx.W, 30, () -> openChat(s, f.uuid()));
                 if (h) g.rect(0, y, PhoneGfx.W, 30, s.sep());
-                g.head(f.uuid(), f.name(), 10, y + 5, 20);
-                g.text(f.name(), 36, y + 10, s.fg(), 0.8f);
-                if (f.online()) g.textR("online", PhoneGfx.W - 10, y + 11, 0xFF34C759, 0.6f);
+                g.headRound(f.uuid(), f.name(), 10, y + 5, 20);
+                g.text(f.name(), 36, y + 15 - g.th(0.8f) / 2, s.fg(), 0.8f);
+                if (f.online()) g.textR("online", PhoneGfx.W - 10, y + 15 - g.th(0.6f) / 2, 0xFF34C759, 0.6f);
                 y += 30;
             }
         }
+
+        /** New group: a name and up to 11 friends. */
+        private void newGroup(PhoneScreen s, PhoneGfx g) {
+            PhoneUi.navBar(s, g, "New group", "Back", () -> back(s));
+            boolean can = !this.picked.isEmpty();
+            float cw = g.tw("Create", 0.8f);
+            boolean hc = can && s.hit(PhoneGfx.W - cw - 14, 14, cw + 12, 22, () -> {
+                String c = PhoneNet.createGroup(this.groupName.value(), new ArrayList<>(this.picked));
+                if (c != null) openChat(s, c);
+            });
+            g.text("Create", PhoneGfx.W - cw - 8, 21.5f, can ? (hc ? PhoneGfx.mix(s.accent(), 0xFFFFFFFF, 0.3f) : s.accent()) : s.sub(), 0.8f);
+            float y = 44;
+            this.groupName.render(s, g, 10, y, PhoneGfx.W - 20, 22, 0.75f);
+            y += 30;
+            g.text("ADD FRIENDS  " + this.picked.size() + " / " + (PhoneNet.GROUP_MAX - 1), 12, y, s.sub(), 0.55f);
+            y += 10;
+            float listTop = y;
+            this.sc.update(s.dt, PhoneNet.friends.size() * 28 + 8, PhoneGfx.H - listTop - 8);
+            this.sc.top = listTop;
+            g.clip(0, listTop, PhoneGfx.W, PhoneGfx.H - listTop - 8);
+            y -= this.sc.off;
+            for (PhoneNet.Friend f : PhoneNet.friends) {
+                boolean on = this.picked.contains(f.uuid());
+                boolean h = s.hit(0, y, PhoneGfx.W, 28, () -> {
+                    if (!this.picked.remove(f.uuid()) && this.picked.size() < PhoneNet.GROUP_MAX - 1) this.picked.add(f.uuid());
+                });
+                if (h) g.rect(0, y, PhoneGfx.W, 28, s.sep());
+                g.headRound(f.uuid(), f.name(), 10, y + 4, 20);
+                g.text(f.name(), 36, y + 14 - g.th(0.8f) / 2, s.fg(), 0.8f);
+                checkCircle(s, g, PhoneGfx.W - 22, y + 7, on);
+                y += 28;
+            }
+            g.unclip();
+            if (PhoneNet.friends.isEmpty()) g.textC("Add friends in Contacts first", PhoneGfx.W / 2, listTop + 30, s.sub(), 0.65f);
+        }
+
+        private static void checkCircle(PhoneScreen s, PhoneGfx g, float x, float y, boolean on) {
+            if (on) {
+                g.circle(x + 7, y + 7, 7, s.accent());
+                PhoneUi.glyph(g, "check", x + 3, y + 3, 8, 0xFFFFFFFF);
+            } else {
+                g.ring(x, y, 14, 14, 7, 0.8f, s.dark() ? 0x66FFFFFF : 0x55000000);
+            }
+        }
+
+        /** Group info: its name, who is in it, add people, leave. */
+        private void groupInfo(PhoneScreen s, PhoneGfx g) {
+            PhoneData.Group gr = s.data.group(this.chat);
+            PhoneUi.navBar(s, g, "Group info", "Chat", () -> back(s));
+            if (gr == null) {
+                this.info = false;
+                return;
+            }
+            List<String> members;
+            synchronized (s.data) {
+                members = new ArrayList<>(gr.members);
+            }
+            float y = 44;
+            avatar(s, g, this.chat, PhoneGfx.W / 2 - 20, y, 40);
+            y += 46;
+            if (s.focus != this.rename && !this.rename.value().equals(gr.name) && this.rename.value().isEmpty()) this.rename.set(gr.name);
+            this.rename.submit = v -> {
+                PhoneNet.renameGroup(this.chat, v);
+                s.focus = null;
+            };
+            this.rename.render(s, g, 10, y, PhoneGfx.W - 62, 22, 0.75f);
+            boolean changed = !this.rename.value().isBlank() && !this.rename.value().trim().equals(gr.name);
+            PhoneUi.button(s, g, PhoneGfx.W - 48, y + 1, 38, 20, "Save", changed ? s.accent() : (s.dark() ? 0xFF3A3B43 : 0xFFD0D0D6), 0xFFFFFFFF, () -> {
+                if (changed) {
+                    PhoneNet.renameGroup(this.chat, this.rename.value());
+                    s.focus = null;
+                }
+            });
+            y += 30;
+            g.text(members.size() + " MEMBERS", 12, y, s.sub(), 0.55f);
+            y += 10;
+            float listTop = y, bottomH = 58;
+            this.sc.update(s.dt, members.size() * 26 + 6, PhoneGfx.H - listTop - bottomH);
+            this.sc.top = listTop;
+            g.clip(0, listTop, PhoneGfx.W, PhoneGfx.H - listTop - bottomH);
+            float ly = y - this.sc.off;
+            for (String u : members) {
+                boolean me = u.equals(PhoneNet.meUuid);
+                g.headRound(u, me ? PhoneNet.meName : s.data.name(u), 10, ly + 3, 20);
+                g.text(g.fit(me ? "You" : s.data.name(u), PhoneGfx.W - 110, 0.75f), 36, ly + 13 - g.th(0.75f) / 2, s.fg(), 0.75f);
+                String tag = me ? "" : u.equals(gr.owner) ? "Creator" : PhoneNet.friend(u) == null ? "Not your friend" : "";
+                if (u.equals(gr.owner) && me) tag = "Creator";
+                if (!tag.isEmpty()) g.textR(tag, PhoneGfx.W - 10, ly + 13 - g.th(0.55f) / 2, PhoneNet.friend(u) == null && !me && !u.equals(gr.owner) ? 0xFFFF9F0A : s.sub(), 0.55f);
+                PhoneUi.rowSep(s, g, 36, ly + 25.5f);
+                ly += 26;
+            }
+            g.unclip();
+            float by = PhoneGfx.H - bottomH + 6;
+            boolean full = members.size() >= PhoneNet.GROUP_MAX;
+            PhoneUi.button(s, g, 10, by, PhoneGfx.W - 20, 20, full ? "Group is full (" + PhoneNet.GROUP_MAX + ")" : "Add people", full ? (s.dark() ? 0xFF3A3B43 : 0xFFD0D0D6) : s.accent(), 0xFFFFFFFF, () -> {
+                if (!full) {
+                    this.adding = true;
+                    this.picked.clear();
+                }
+            });
+            if (this.confirmLeave) {
+                PhoneUi.button(s, g, 10, by + 24, (PhoneGfx.W - 26) / 2, 20, "Cancel", s.dark() ? 0xFF3A3B43 : 0xFFD0D0D6, s.fg(), () -> this.confirmLeave = false);
+                PhoneUi.button(s, g, 16 + (PhoneGfx.W - 26) / 2, by + 24, (PhoneGfx.W - 26) / 2, 20, "Leave", 0xFFFF3B30, 0xFFFFFFFF, () -> {
+                    PhoneNet.leaveGroup(this.chat);
+                    this.info = false;
+                    this.confirmLeave = false;
+                    this.chat = null;
+                    s.focus = null;
+                });
+            } else {
+                PhoneUi.button(s, g, 10, by + 24, PhoneGfx.W - 20, 20, "Leave group", s.dark() ? 0xFF2C1A1C : 0xFFFFE5E3, 0xFFFF453A, () -> this.confirmLeave = true);
+            }
+        }
+
+        private void addPeople(PhoneScreen s, PhoneGfx g) {
+            PhoneData.Group gr = s.data.group(this.chat);
+            PhoneUi.navBar(s, g, "Add people", "Back", () -> back(s));
+            if (gr == null) return;
+            int room = PhoneNet.GROUP_MAX - gr.members.size();
+            boolean can = !this.picked.isEmpty();
+            float cw = g.tw("Add", 0.8f);
+            boolean hc = can && s.hit(PhoneGfx.W - cw - 14, 14, cw + 12, 22, () -> {
+                PhoneNet.addToGroup(this.chat, new ArrayList<>(this.picked));
+                this.adding = false;
+                this.picked.clear();
+            });
+            g.text("Add", PhoneGfx.W - cw - 8, 21.5f, can ? (hc ? PhoneGfx.mix(s.accent(), 0xFFFFFFFF, 0.3f) : s.accent()) : s.sub(), 0.8f);
+            float y = 44;
+            int n = 0;
+            for (PhoneNet.Friend f : PhoneNet.friends) {
+                if (gr.members.contains(f.uuid())) continue;
+                n++;
+                boolean on = this.picked.contains(f.uuid());
+                boolean h = s.hit(0, y, PhoneGfx.W, 28, () -> {
+                    if (!this.picked.remove(f.uuid()) && this.picked.size() < room) this.picked.add(f.uuid());
+                });
+                if (h) g.rect(0, y, PhoneGfx.W, 28, s.sep());
+                g.headRound(f.uuid(), f.name(), 10, y + 4, 20);
+                g.text(f.name(), 36, y + 14 - g.th(0.8f) / 2, s.fg(), 0.8f);
+                checkCircle(s, g, PhoneGfx.W - 22, y + 7, on);
+                y += 28;
+            }
+            if (n == 0) g.textC("All your friends are in it", PhoneGfx.W / 2, 80, s.sub(), 0.7f);
+        }
+
+        // ------------------------------------------------------------------ the chat
+
+        private static final float REACT_H = 11;
 
         private void chat(PhoneScreen s, PhoneGfx g) {
             String u = this.chat;
             PhoneData d = s.data;
             d.markRead(u);
-            PhoneNet.Friend f = PhoneNet.friend(u);
+            boolean group = PhoneData.isGroup(u);
+            PhoneData.Group gr = d.group(u);
+            PhoneNet.Friend f = group ? null : PhoneNet.friend(u);
             List<PhoneData.Msg> msgs;
             synchronized (d) {
                 msgs = new ArrayList<>(d.chat(u));
@@ -496,12 +737,17 @@ final class PhoneApps {
             float top = 52, bottom = PhoneGfx.H - inputH - 6;
             // measure
             float maxW = PhoneGfx.W * 0.68f;
+            float indent = group ? 17 : 0;
             List<float[]> boxes = new ArrayList<>();
             List<List<String>> lines = new ArrayList<>();
             float y = 6;
             long prev = 0;
+            String prevFrom = null;
             for (PhoneData.Msg m : msgs) {
-                if (m.at - prev > 15 * 60_000L) y += 14;
+                if (m.at - prev > 15 * 60_000L) {
+                    y += 14;
+                    prevFrom = null;
+                }
                 prev = m.at;
                 List<String> ls;
                 float w, h;
@@ -517,20 +763,30 @@ final class PhoneApps {
                     ls = List.of();
                     w = maxW;
                     h = 48;
+                } else if ("voice".equals(m.kind)) {
+                    ls = List.of();
+                    w = Math.min(maxW, 104 + Math.min(20, m.secs));
+                    h = 28;
                 } else if ("notice".equals(m.kind) || "missed".equals(m.kind)) {
                     ls = g.wrap(m.kind.equals("missed") ? (m.mine ? "You missed their call" : "Missed call") : m.text, PhoneGfx.W - 40, 0.6f);
                     w = PhoneGfx.W - 30;
                     h = ls.size() * (g.th(0.6f) + 2) + 6;
                 } else {
-                    ls = g.wrap(m.text, maxW - 12, 0.75f);
+                    ls = g.wrap(m.text, maxW - 12 - indent, 0.75f);
                     float tw = 0;
                     for (String l : ls) tw = Math.max(tw, g.tw(l, 0.75f));
                     w = tw + 12;
                     h = ls.size() * (g.th(0.75f) + 2.5f) + 7;
                 }
-                boxes.add(new float[]{y, w, h});
+                boolean notice = "notice".equals(m.kind) || "missed".equals(m.kind);
+                // in groups: the writer's name over the first of their messages in a row
+                float label = group && !m.mine && !notice && m.from != null && !m.from.equals(prevFrom) ? 10 : 0;
+                prevFrom = notice ? null : m.mine ? "me" : m.from;
+                y += label;
+                float rh = m.reacts != null && !m.reacts.isEmpty() ? REACT_H : 0;
+                boxes.add(new float[]{y, w, h, label, rh});
                 lines.add(ls);
-                y += h + 3;
+                y += h + 3 + rh;
             }
             float content = y + 14;
             if (msgs.size() != this.lastCount) {
@@ -545,13 +801,14 @@ final class PhoneApps {
             prev = 0;
             int lastMine = -1;
             for (int i = 0; i < msgs.size(); i++) if (msgs.get(i).mine) lastMine = i;
+            float[] reactBox = null;
             for (int i = 0; i < msgs.size(); i++) {
                 PhoneData.Msg m = msgs.get(i);
                 float[] b = boxes.get(i);
                 float by = oy + b[0];
-                if (m.at - prev > 15 * 60_000L) g.textC(stamp(m.at), PhoneGfx.W / 2, by - 11, s.sub(), 0.55f);
+                if (m.at - prev > 15 * 60_000L) g.textC(stamp(m.at), PhoneGfx.W / 2, by - b[3] - 11, s.sub(), 0.55f);
                 prev = m.at;
-                if (by > bottom + 10 || by + b[2] < top - 10) continue;
+                if (by > bottom + 10 || by + b[2] + b[4] < top - 10) continue;
                 if ("notice".equals(m.kind) || "missed".equals(m.kind)) {
                     float ly = by + 3;
                     for (String l : lines.get(i)) {
@@ -560,7 +817,13 @@ final class PhoneApps {
                     }
                     continue;
                 }
-                float bx = m.mine ? PhoneGfx.W - 8 - b[1] : 8;
+                float bx = m.mine ? PhoneGfx.W - 8 - b[1] : 8 + (group ? indent : 0);
+                if (group && !m.mine && m.from != null) {
+                    if (b[3] > 0) g.text(g.fit(d.name(m.from), PhoneGfx.W - 40, 0.55f), bx + 3, by - 8.5f, nameColour(m.from), 0.55f);
+                    // the writer's face beside the last bubble of their run
+                    boolean lastOfRun = i + 1 >= msgs.size() || boxes.get(i + 1)[3] > 0 || msgs.get(i + 1).mine || !m.from.equals(msgs.get(i + 1).from);
+                    if (lastOfRun) g.headRound(m.from, d.name(m.from), 6, by + b[2] - 13, 13);
+                }
                 int bc = m.mine ? ("score".equals(m.kind) ? 0xFFFF9F0A : s.accent()) : (s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE);
                 int tc = m.mine ? 0xFFFFFFFF : s.fg();
                 if ("waypoint".equals(m.kind) && m.wp != null) {
@@ -574,6 +837,8 @@ final class PhoneApps {
                     if (t != null) g.cover(t, bx, by, b[1], b[2], 0xFFFFFFFF);
                     else g.textC("Photo", bx + b[1] / 2, by + b[2] / 2 - 3, tc, 0.65f);
                     if (file != null) s.hit(bx, by, b[1], b[2], () -> this.viewing = file);
+                } else if ("voice".equals(m.kind)) {
+                    voiceBubble(s, g, m, bx, by, b[1], b[2], bc, tc);
                 } else {
                     g.round(bx, by, b[1], b[2], 7, bc);
                     float ly = by + 4;
@@ -581,35 +846,68 @@ final class PhoneApps {
                         g.text(l, bx + 6, ly, tc, 0.75f);
                         ly += g.th(0.75f) + 2.5f;
                     }
+                    s.hit(bx, by, b[1], b[2], () -> this.reactFor = this.reactFor == m ? null : m);
                 }
+                // hover: a small smiley beside the bubble opens the reactions
+                boolean mineSide = m.mine;
+                float smx = mineSide ? bx - 15 : bx + b[1] + 3;
+                if (m.key() != null && (s.over(bx, by, b[1], b[2]) || s.over(smx - 2, by, 16, b[2]) || this.reactFor == m)) {
+                    boolean hs = s.hit(smx - 2, by + b[2] / 2 - 7, 16, 14, () -> this.reactFor = this.reactFor == m ? null : m);
+                    PhoneUi.glyph(g, "smile", smx, by + b[2] / 2 - 5.5f, 11, hs || this.reactFor == m ? s.accent() : PhoneGfx.alpha(s.sub(), 0.8f));
+                }
+                if (b[4] > 0) reactions(s, g, m, bx, by + b[2], b[1]);
+                if (this.reactFor == m) reactBox = new float[]{bx, by, b[1], b[2]};
                 if (i == lastMine || m.state == 2) {
                     String st = switch (m.state) {
                         case 0 -> "Sending...";
                         case 2 -> "Not delivered - tap to retry";
                         default -> "Delivered";
                     };
-                    float sy = by + b[2] + 1.5f;
+                    float sy = by + b[2] + 1.5f + b[4];
                     g.textR(st, PhoneGfx.W - 9, sy, m.state == 2 ? 0xFFFF453A : s.sub(), 0.5f);
                     if (m.state == 2) s.hit(PhoneGfx.W - 120, sy - 2, 112, 10, () -> PhoneNet.retry(u, m));
                 }
             }
-            if (msgs.isEmpty()) {
-                g.textC("Say hi to " + d.name(u), PhoneGfx.W / 2, top + 40, s.sub(), 0.7f);
-                PhoneUi.glyph(g, "lock", PhoneGfx.W / 2 - 4, top + 56, 8, s.sub());
-                g.textC("Messages are end-to-end encrypted.", PhoneGfx.W / 2, top + 68, s.sub(), 0.55f);
-                g.textC("Only you and " + d.name(u) + " can read them.", PhoneGfx.W / 2, top + 78, s.sub(), 0.55f);
+            if (msgs.isEmpty() || msgs.size() == 1 && "notice".equals(msgs.get(0).kind) && group) {
+                float ty = top + (msgs.isEmpty() ? 40 : 60);
+                g.textC(group ? "Say hi to everyone" : "Say hi to " + d.name(u), PhoneGfx.W / 2, ty, s.sub(), 0.7f);
+                PhoneUi.glyph(g, "lock", PhoneGfx.W / 2 - 4, ty + 16, 8, s.sub());
+                g.textC("Messages are end-to-end encrypted.", PhoneGfx.W / 2, ty + 28, s.sub(), 0.55f);
+                g.textC(group ? "Only the members can read them." : "Only you and " + d.name(u) + " can read them.", PhoneGfx.W / 2, ty + 38, s.sub(), 0.55f);
             }
             g.unclip();
+            // the reaction bar over everything
+            if (this.reactFor != null && reactBox != null) reactionBar(s, g, u, reactBox, top);
+            else if (reactBox == null) this.reactFor = null;
             // header
             g.rect(0, 0, PhoneGfx.W, 50, s.dark() ? 0xF0141519 : 0xF2F7F7FA);
             g.rect(0, 50, PhoneGfx.W, 0.6f, s.sep());
             boolean hb = s.hit(0, 16, 30, 30, () -> back(s));
-            PhoneUi.glyph(g, "back", 7, 26, 8, hb ? PhoneGfx.mix(s.accent(), 0xFFFFFFFF, 0.3f) : s.accent());
-            g.head(u, d.name(u), PhoneGfx.W / 2 - 9, 17, 18);
-            if (f != null && f.online()) g.circle(PhoneGfx.W / 2 + 8, 34, 2.6f, 0xFF34C759);
-            g.textC(g.fit(d.name(u), 110, 0.62f), PhoneGfx.W / 2, 38, s.fg(), 0.62f);
-            PhoneUi.iconButton(s, g, "video", PhoneGfx.W - 22, 24, 10, s.accent(), () -> startCall(s, u, true));
-            PhoneUi.iconButton(s, g, "phone", PhoneGfx.W - 42, 24, 9, s.accent(), () -> startCall(s, u, false));
+            PhoneUi.glyph(g, "back", 6, 25, 10, hb ? PhoneGfx.mix(s.accent(), 0xFFFFFFFF, 0.3f) : s.accent());
+            if (group) {
+                boolean hi = s.hit(PhoneGfx.W / 2 - 50, 15, 100, 34, () -> {
+                    this.info = true;
+                    this.reactFor = null;
+                    this.rename.set(gr == null ? "" : gr.name);
+                    s.focus = null;
+                });
+                avatar(s, g, u, PhoneGfx.W / 2 - 9, 17, 18);
+                String sub = gr == null ? "" : gr.members.size() + " members";
+                g.textC(g.fit(d.name(u), 110, 0.62f), PhoneGfx.W / 2, 38, hi ? s.accent() : s.fg(), 0.62f);
+                PhoneUi.iconButton(s, g, "info", PhoneGfx.W - 22, 24, 11, s.accent(), () -> {
+                    this.info = true;
+                    this.reactFor = null;
+                    this.rename.set(gr == null ? "" : gr.name);
+                    s.focus = null;
+                });
+                g.textR(sub, PhoneGfx.W - 30, 27, s.sub(), 0.5f);
+            } else {
+                g.headRound(u, d.name(u), PhoneGfx.W / 2 - 9, 17, 18);
+                if (f != null && f.online()) g.circle(PhoneGfx.W / 2 + 8, 34, 2.6f, 0xFF34C759);
+                g.textC(g.fit(d.name(u), 110, 0.62f), PhoneGfx.W / 2, 38, s.fg(), 0.62f);
+                PhoneUi.iconButton(s, g, "video", PhoneGfx.W - 23, 23, 12, s.accent(), () -> startCall(s, u, true));
+                PhoneUi.iconButton(s, g, "phone", PhoneGfx.W - 43, 23, 11, s.accent(), () -> startCall(s, u, false));
+            }
             if (f != null && f.keyChanged()) {
                 g.rect(0, 51, PhoneGfx.W, 12, 0xFFFFCC00);
                 g.textC("Security code changed - check in Contacts", PhoneGfx.W / 2, 53, 0xFF222222, 0.5f);
@@ -622,17 +920,179 @@ final class PhoneApps {
             // input bar
             float iy = PhoneGfx.H - inputH;
             g.rect(0, iy - 4, PhoneGfx.W, inputH + 4, s.dark() ? 0xF0141519 : 0xF2F7F7FA);
-            PhoneUi.iconButton(s, g, "photo", 8, iy + 8, 10, s.accent(), () -> this.pickPhoto = !this.pickPhoto);
-            if (f == null) {
-                g.textC("You are no longer friends", PhoneGfx.W / 2, iy + 10, s.sub(), 0.65f);
+            g.rect(0, iy - 4, PhoneGfx.W, 0.5f, s.sep());
+            boolean canWrite = group ? gr != null : f != null;
+            if (!canWrite) {
+                g.textC(group ? "You are not in this group anymore" : "You are no longer friends", PhoneGfx.W / 2, iy + 10, s.sub(), 0.65f);
+            } else if (PhoneVoice.recording || PhoneVoice.full) {
+                recordBar(s, g, u, iy);
             } else {
-                this.input.render(s, g, 24, iy + 2, PhoneGfx.W - 50, 22, 0.75f);
-                boolean can = !this.input.value().isBlank();
-                boolean h = s.hit(PhoneGfx.W - 24, iy + 3, 20, 20, this::send);
-                g.circle(PhoneGfx.W - 14, iy + 13, 9, can ? (h ? PhoneGfx.mix(s.accent(), 0xFFFFFFFF, 0.2f) : s.accent()) : (s.dark() ? 0xFF3A3B43 : 0xFFD0D0D6));
-                PhoneUi.glyph(g, "send", PhoneGfx.W - 18, iy + 9, 8, 0xFFFFFFFF);
+                PhoneUi.iconButton(s, g, "photo", 7, iy + 7, 12, s.accent(), () -> this.pickPhoto = !this.pickPhoto);
+                this.input.render(s, g, 25, iy + 2, PhoneGfx.W - 51, 22, 0.75f);
+                boolean typed = !this.input.value().isBlank();
+                float cx = PhoneGfx.W - 14, cy = iy + 13;
+                if (typed) {
+                    boolean h = s.hit(PhoneGfx.W - 24, iy + 3, 20, 20, this::send);
+                    g.circle(cx, cy, 9, h ? PhoneGfx.mix(s.accent(), 0xFFFFFFFF, 0.2f) : s.accent());
+                    PhoneUi.glyph(g, "send", cx - 5, cy - 5, 10, 0xFFFFFFFF);
+                } else {
+                    // nothing typed: the button records a voice message
+                    boolean h = s.hit(PhoneGfx.W - 24, iy + 3, 20, 20, () -> {
+                        if (PhoneCall.busy()) note("Not during a call");
+                        else if (!PhoneVoice.start()) note("Can't record right now");
+                        else {
+                            PhoneVoice.stopPlay();
+                            s.focus = null;
+                        }
+                    });
+                    g.circle(cx, cy, 9, h ? (s.dark() ? 0xFF3A3B43 : 0xFFD8D8DE) : 0x00000000);
+                    PhoneUi.glyph(g, "mic", cx - 6, cy - 6, 12, s.accent());
+                }
+                if (this.recNote != null && System.currentTimeMillis() - this.recNoteAt < 2500L) {
+                    float nw = g.tw(this.recNote, 0.55f) + 12;
+                    g.round(PhoneGfx.W / 2 - nw / 2, iy - 18, nw, 12, 3, 0xEE1C1D24);
+                    g.textC(this.recNote, PhoneGfx.W / 2, iy - 12 - g.th(0.55f) / 2, 0xFFFFFFFF, 0.55f);
+                }
+            }
+            if (PhoneVoice.problem != null && !PhoneVoice.recording) {
+                note(PhoneVoice.problem);
+                PhoneVoice.problem = null;
             }
             if (this.pickPhoto) photoSheet(s, g, u);
+        }
+
+        private void note(String text) {
+            this.recNote = text;
+            this.recNoteAt = System.currentTimeMillis();
+        }
+
+        /** Recording: a red dot, the time, the live waveform; trash throws it away, the arrow sends it. */
+        private void recordBar(PhoneScreen s, PhoneGfx g, String chat, float iy) {
+            float secs = PhoneVoice.recSeconds();
+            if (PhoneVoice.full) {
+                sendRecording(chat);
+                return;
+            }
+            boolean ht = s.hit(3, iy + 3, 20, 20, PhoneVoice::cancel);
+            PhoneUi.glyph(g, "trash", 7, iy + 6, 12, ht ? 0xFFFF6B5E : 0xFFFF453A);
+            g.round(25, iy + 2, PhoneGfx.W - 51, 22, 11, s.dark() ? 0xFF22232A : 0xFFFFFFFF);
+            float blink = (System.currentTimeMillis() / 500L) % 2 == 0 ? 1f : 0.35f;
+            g.circle(33, iy + 13, 3, PhoneGfx.alpha(0xFFFF3B30, blink));
+            g.text(PhoneVoice.clock(secs), 40, iy + 13 - g.th(0.68f) / 2, s.fg(), 0.68f);
+            float wx = 40 + g.tw("0:00", 0.68f) + 6, ww = PhoneGfx.W - 51 + 25 - wx - 6;
+            int n = Math.max(8, (int) (ww / 2.6f));
+            synchronized (PhoneVoice.live) {
+                for (int i = 0; i < n && i < PhoneVoice.live.length; i++) {
+                    float lv = PhoneVoice.live[PhoneVoice.live.length - 1 - i];
+                    float bh = 2 + lv * 13;
+                    g.round(wx + ww - (i + 1) * 2.6f, iy + 13 - bh / 2, 1.5f, bh, 0.75f, PhoneGfx.alpha(s.accent(), 0.5f + lv * 0.5f));
+                }
+            }
+            float cx = PhoneGfx.W - 14, cy = iy + 13;
+            boolean h = s.hit(PhoneGfx.W - 24, iy + 3, 20, 20, () -> sendRecording(chat));
+            g.circle(cx, cy, 9, h ? PhoneGfx.mix(s.accent(), 0xFFFFFFFF, 0.2f) : s.accent());
+            PhoneUi.glyph(g, "send", cx - 5, cy - 5, 10, 0xFFFFFFFF);
+            if (secs > PhoneVoice.MAX_SECS - 5) g.textC("Max " + PhoneVoice.MAX_SECS + " seconds", PhoneGfx.W / 2, iy - 10, s.sub(), 0.5f);
+        }
+
+        private void sendRecording(String chat) {
+            byte[] snd = PhoneVoice.finish();
+            if (snd == null) {
+                note("Hold on a bit longer - too short");
+                return;
+            }
+            PhoneNet.sendVoice(chat, snd);
+            PhoneSounds.tap();
+            this.lastCount = -1;
+        }
+
+        /** A voice message: play / pause, its waveform (filling up while it plays) and its length. */
+        private void voiceBubble(PhoneScreen s, PhoneGfx g, PhoneData.Msg m, float x, float y, float w, float h, int bc, int tc) {
+            g.round(x, y, w, h, 7, bc);
+            boolean playing = m.voice != null && m.voice.equals(PhoneVoice.playing);
+            float cx = x + 14, cy = y + h / 2;
+            boolean hp = s.hit(x, y, 28, h, () -> PhoneVoice.toggle(m.voice));
+            int btn = m.mine ? 0xFFFFFFFF : s.accent();
+            g.circle(cx, cy, 9, hp ? PhoneGfx.mix(btn, m.mine ? s.accent() : 0xFFFFFFFF, 0.2f) : btn);
+            PhoneUi.glyph(g, playing ? "pause" : "play", cx - 4.5f + (playing ? 0 : 0.8f), cy - 4.5f, 9, m.mine ? s.accent() : 0xFFFFFFFF);
+            float wx = x + 28, ww = w - 28 - 30;
+            int n = Math.max(8, (int) (ww / 2.6f));
+            float[] bars = m.voice == null ? new float[n] : PhoneVoice.bars(m.voice, n);
+            float pos = playing ? PhoneVoice.playPos : 0f;
+            for (int i = 0; i < n; i++) {
+                float bh = 2 + bars[i] * 12;
+                boolean done = playing && (i + 0.5f) / n <= pos;
+                int c = done ? tc : PhoneGfx.alpha(tc, 0.45f);
+                g.round(wx + i * 2.6f, cy - bh / 2, 1.5f, bh, 0.75f, c);
+            }
+            s.hit(wx, y, ww, h, () -> this.reactFor = this.reactFor == m ? null : m);
+            String t = playing ? PhoneVoice.clock(m.secs * PhoneVoice.playPos) : PhoneVoice.clock(m.secs);
+            g.textR(t, x + w - 6, cy - g.th(0.55f) / 2, PhoneGfx.alpha(tc, 0.85f), 0.55f);
+        }
+
+        /** The reactions under a bubble: a small pill with each kind once and how many. */
+        private void reactions(PhoneScreen s, PhoneGfx g, PhoneData.Msg m, float bx, float bottomY, float bw) {
+            java.util.Map<String, Integer> count = new java.util.LinkedHashMap<>();
+            java.util.Map<String, String> r;
+            synchronized (s.data) {
+                r = m.reacts == null ? java.util.Map.of() : new java.util.LinkedHashMap<>(m.reacts);
+            }
+            for (String e : r.values()) count.merge(e, 1, Integer::sum);
+            if (count.isEmpty()) return;
+            int total = r.size();
+            float iw = 9, pw = count.size() * (iw + 1) + 6 + (total > 1 ? g.tw(String.valueOf(total), 0.5f) + 3 : 0), ph = 12;
+            float px = m.mine ? bx + bw - pw - 2 : bx + 2, py = bottomY - 3;
+            g.round(px, py, pw, ph, 6, s.dark() ? 0xFF26272F : 0xFFFFFFFF);
+            g.ring(px, py, pw, ph, 6, 0.6f, s.bg());
+            float x = px + 3;
+            for (String e : count.keySet()) {
+                PhoneUi.glyph(g, "r_" + e, x, py + 1.5f, iw, 0xFFFFFFFF);
+                x += iw + 1;
+            }
+            if (total > 1) g.text(String.valueOf(total), x + 1, py + 6 - g.th(0.5f) / 2, s.sub(), 0.5f);
+            // tap the pill: who reacted how (as a short note)
+            s.hit(px, py, pw, ph, () -> {
+                List<String> who = new ArrayList<>();
+                for (var e : r.entrySet()) who.add(("me".equals(e.getKey()) ? "You" : s.data.name(e.getKey())));
+                note(String.join(", ", who));
+            });
+        }
+
+        /** Six reactions over the picked message; yours is ringed, picking it again takes it away. */
+        private void reactionBar(PhoneScreen s, PhoneGfx g, String chat, float[] box, float top) {
+            PhoneData.Msg m = this.reactFor;
+            s.hit(0, 0, PhoneGfx.W, PhoneGfx.H, () -> this.reactFor = null);
+            List<String> all = PhoneNet.REACTIONS;
+            float cell = 19, bw = all.size() * cell + 8, bh = 25;
+            boolean mine = m.mine;
+            float x = mine ? box[0] + box[2] - bw : box[0];
+            x = Math.max(4, Math.min(PhoneGfx.W - 4 - bw, x));
+            float y = box[1] - bh - 4;
+            if (y < top + 2) y = box[1] + box[3] + 4;
+            g.round(x + 1, y + 2, bw, bh, 12.5f, 0x40000000);
+            g.round(x, y, bw, bh, 12.5f, s.dark() ? 0xFF2A2B33 : 0xFFFFFFFF);
+            g.ring(x, y, bw, bh, 12.5f, 0.5f, s.dark() ? 0x22FFFFFF : 0x18000000);
+            String current;
+            synchronized (s.data) {
+                current = m.reacts == null ? null : m.reacts.get("me");
+            }
+            for (int i = 0; i < all.size(); i++) {
+                String e = all.get(i);
+                float cx = x + 4 + i * cell + cell / 2, cy = y + bh / 2;
+                boolean h = s.hit(cx - cell / 2, y, cell, bh, () -> {
+                    PhoneNet.react(chat, m, e);
+                    this.reactFor = null;
+                    PhoneSounds.tap();
+                });
+                if (e.equals(current)) g.circle(cx, cy, 8.5f, PhoneGfx.alpha(s.accent(), 0.35f));
+                float sz = h ? 15 : 13;
+                PhoneUi.glyph(g, "r_" + e, cx - sz / 2, cy - sz / 2, sz, 0xFFFFFFFF);
+            }
+        }
+
+        private static int nameColour(String uuid) {
+            int hash = uuid.hashCode();
+            return 0xFF000000 | (java.awt.Color.HSBtoRGB((hash & 0xFF) / 255f, 0.55f, 0.95f) & 0xFFFFFF);
         }
 
         /** A shared waypoint: pin, name, place, and an Add button that puts it into Maps. */

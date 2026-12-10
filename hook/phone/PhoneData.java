@@ -38,6 +38,23 @@ public final class PhoneData {
         public String game;           // a chess game id, kind "chess"
         public long at;
         public int state;             // 0 sending, 1 sent, 2 failed, 3 read
+        public String mid;            // the writer's own id of the message (the same on every phone: groups, reactions)
+        public String from;           // group chats: who wrote it
+        public String voice;          // a voice message file (see PhoneVoice), kind "voice"
+        public int secs;              // its length
+        public Map<String, String> reacts; // who reacted how ("me" = you)
+
+        /** The id other phones know this message by. */
+        public String key() {
+            return this.mid != null ? this.mid : this.id;
+        }
+    }
+
+    /** A group chat. Its chat is stored under "g:" + id. */
+    public static final class Group {
+        public String id, name, owner;
+        public List<String> members = new ArrayList<>(); // everyone in it, you included
+        public long at;
     }
 
     public static final class Call {
@@ -84,7 +101,16 @@ public final class PhoneData {
     public List<String> notes = new ArrayList<>();
     public int gameBest;
     public List<PhoneChess.Game> chess = new ArrayList<>();
+    public Map<String, Group> groups = new LinkedHashMap<>();
     public transient volatile boolean dirty;
+
+    static boolean isGroup(String chat) {
+        return chat != null && chat.startsWith("g:");
+    }
+
+    public synchronized Group group(String chat) {
+        return isGroup(chat) ? this.groups.get(chat.substring(2)) : null;
+    }
 
     public static synchronized PhoneData get() {
         if (instance == null) instance = load();
@@ -139,6 +165,12 @@ public final class PhoneData {
         if (d.calls == null) d.calls = new ArrayList<>();
         if (d.notes == null) d.notes = new ArrayList<>();
         if (d.chess == null) d.chess = new ArrayList<>();
+        if (d.groups == null) d.groups = new LinkedHashMap<>();
+        d.groups.values().removeIf(gr -> gr == null || gr.id == null);
+        for (Group gr : d.groups.values()) {
+            if (gr.members == null) gr.members = new ArrayList<>();
+            if (gr.name == null) gr.name = "Group";
+        }
         d.chess.removeIf(java.util.Objects::isNull);
         for (PhoneChess.Game g : d.chess) if (g.moves == null) g.moves = new ArrayList<>();
         return d;
@@ -164,6 +196,8 @@ public final class PhoneData {
     public synchronized void add(String uuid, Msg m) {
         List<Msg> c = this.chat(uuid);
         if (m.id != null) for (Msg o : c) if (m.id.equals(o.id)) return;
+        // a group message can arrive twice (sent again after a failure): the writer's id finds it
+        if (m.mid != null && !m.mine) for (Msg o : c) if (m.mid.equals(o.mid) && java.util.Objects.equals(m.from, o.from)) return;
         c.add(m);
         while (c.size() > 1500) c.remove(0);
         this.changed();
@@ -191,6 +225,13 @@ public final class PhoneData {
         }
     }
 
+    /** A message of a chat by the id every phone knows it by. */
+    public synchronized Msg find(String chat, String key) {
+        if (key == null) return null;
+        for (Msg m : this.chat(chat)) if (key.equals(m.key())) return m;
+        return null;
+    }
+
     public synchronized void logCall(Call c) {
         this.calls.add(0, c);
         while (this.calls.size() > 200) this.calls.remove(this.calls.size() - 1);
@@ -198,6 +239,10 @@ public final class PhoneData {
     }
 
     public String name(String uuid) {
+        if (isGroup(uuid)) {
+            Group gr = this.groups.get(uuid.substring(2));
+            return gr == null ? "Group" : gr.name;
+        }
         String n = this.names.get(uuid);
         return n == null ? uuid.substring(0, 8) : n;
     }

@@ -79,17 +79,129 @@ final class PhoneGfx {
 
     void roundPx(int x1, int y1, int x2, int y2, int rad, int c) {
         if (x2 <= x1 || y2 <= y1) return;
+        rad = Math.min(rad, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
         if (rad <= 0) {
             this.ctx.method_25294(x1, y1, x2, y2, c);
             return;
         }
+        // anti-aliased corners: every edge pixel gets exactly the share of it that lies inside the curve
+        float[][] cv = corner(rad);
+        int a0 = c >>> 24, rgb = c & 0xFFFFFF;
         this.ctx.method_25294(x1, y1 + rad, x2, y2 - rad, c);
         for (int i = 0; i < rad; i++) {
-            double dy = rad - i - 0.5;
-            int inset = (int) Math.round(rad - Math.sqrt(Math.max(0, rad * rad - dy * dy)));
-            this.ctx.method_25294(x1 + inset, y1 + i, x2 - inset, y1 + i + 1, c);
-            this.ctx.method_25294(x1 + inset, y2 - i - 1, x2 - inset, y2 - i, c);
+            float[] row = cv[i];
+            int full = rad;
+            for (int j = 0; j < rad; j++) if (row[j] >= 0.996f) {
+                full = j;
+                break;
+            }
+            this.ctx.method_25294(x1 + full, y1 + i, x2 - full, y1 + i + 1, c);
+            this.ctx.method_25294(x1 + full, y2 - 1 - i, x2 - full, y2 - i, c);
+            for (int j = 0; j < full; j++) {
+                int al = Math.round(a0 * row[j]);
+                if (al <= 0) continue;
+                int cc = al << 24 | rgb;
+                this.ctx.method_25294(x1 + j, y1 + i, x1 + j + 1, y1 + i + 1, cc);
+                this.ctx.method_25294(x2 - 1 - j, y1 + i, x2 - j, y1 + i + 1, cc);
+                this.ctx.method_25294(x1 + j, y2 - 1 - i, x1 + j + 1, y2 - i, cc);
+                this.ctx.method_25294(x2 - 1 - j, y2 - 1 - i, x2 - j, y2 - i, cc);
+            }
         }
+    }
+
+    /** A thin rounded outline (hairline borders), anti-aliased like {@link #round}. */
+    void ring(float x, float y, float w, float h, float r, float t, int c) {
+        int x1 = X(x), y1 = Y(y), x2 = X(x + w), y2 = Y(y + h);
+        int th = Math.max(1, Math.round(t * this.p));
+        int rad = Math.min(Math.round(r * this.p), Math.min((x2 - x1) / 2, (y2 - y1) / 2));
+        c = a(c);
+        if (x2 - x1 <= 2 * th || y2 - y1 <= 2 * th) return;
+        int a0 = c >>> 24, rgb = c & 0xFFFFFF;
+        int top = Math.max(rad, th);
+        this.ctx.method_25294(x1 + Math.max(rad, th), y1, x2 - Math.max(rad, th), y1 + th, c);
+        this.ctx.method_25294(x1 + Math.max(rad, th), y2 - th, x2 - Math.max(rad, th), y2, c);
+        this.ctx.method_25294(x1, y1 + top, x1 + th, y2 - top, c);
+        this.ctx.method_25294(x2 - th, y1 + top, x2, y2 - top, c);
+        if (rad <= th) {
+            this.ctx.method_25294(x1, y1, x1 + top, y1 + th, c);
+            this.ctx.method_25294(x2 - top, y1, x2, y1 + th, c);
+            this.ctx.method_25294(x1, y2 - th, x1 + top, y2, c);
+            this.ctx.method_25294(x2 - top, y2 - th, x2, y2, c);
+            this.ctx.method_25294(x1, y1 + th, x1 + th, y1 + top, c);
+            this.ctx.method_25294(x2 - th, y1 + th, x2, y1 + top, c);
+            this.ctx.method_25294(x1, y2 - top, x1 + th, y2 - th, c);
+            this.ctx.method_25294(x2 - th, y2 - top, x2, y2 - th, c);
+            return;
+        }
+        float[][] cv = ringCorner(rad, th);
+        for (int i = 0; i < rad; i++) {
+            for (int j = 0; j < rad; j++) {
+                int al = Math.round(a0 * cv[i][j]);
+                if (al <= 0) continue;
+                int cc = al << 24 | rgb;
+                this.ctx.method_25294(x1 + j, y1 + i, x1 + j + 1, y1 + i + 1, cc);
+                this.ctx.method_25294(x2 - 1 - j, y1 + i, x2 - j, y1 + i + 1, cc);
+                this.ctx.method_25294(x1 + j, y2 - 1 - i, x1 + j + 1, y2 - i, cc);
+                this.ctx.method_25294(x2 - 1 - j, y2 - 1 - i, x2 - j, y2 - i, cc);
+            }
+        }
+    }
+
+    /** Covers the outside of rounded corners with a colour: square things (the screen) get round corners. */
+    void cornerMaskPx(int x1, int y1, int x2, int y2, int rad, int c) {
+        if (rad <= 0) return;
+        float[][] cv = corner(rad);
+        int a0 = c >>> 24, rgb = c & 0xFFFFFF;
+        for (int i = 0; i < rad; i++) {
+            for (int j = 0; j < rad; j++) {
+                float k = 1f - cv[i][j];
+                if (k <= 0.004f) break;
+                int cc = Math.round(a0 * k) << 24 | rgb;
+                this.ctx.method_25294(x1 + j, y1 + i, x1 + j + 1, y1 + i + 1, cc);
+                this.ctx.method_25294(x2 - 1 - j, y1 + i, x2 - j, y1 + i + 1, cc);
+                this.ctx.method_25294(x1 + j, y2 - 1 - i, x1 + j + 1, y2 - i, cc);
+                this.ctx.method_25294(x2 - 1 - j, y2 - 1 - i, x2 - j, y2 - i, cc);
+            }
+        }
+    }
+
+    private static final Map<Integer, float[][]> CORNERS = new ConcurrentHashMap<>();
+    private static final Map<Long, float[][]> RINGS = new ConcurrentHashMap<>();
+
+    /** How much of each pixel of a top-left corner square lies inside the quarter circle (centre at rad, rad). */
+    static float[][] corner(int rad) {
+        return CORNERS.computeIfAbsent(rad, r -> {
+            float[][] out = new float[r][r];
+            for (int i = 0; i < r; i++) for (int j = 0; j < r; j++) out[i][j] = cover(r, r, r, j, i);
+            return out;
+        });
+    }
+
+    private static float[][] ringCorner(int rad, int th) {
+        return RINGS.computeIfAbsent((long) rad << 16 | th, k -> {
+            float[][] out = new float[rad][rad];
+            int in = rad - th;
+            for (int i = 0; i < rad; i++) for (int j = 0; j < rad; j++) {
+                float o = cover(rad, rad, rad, j, i);
+                float n = in <= 0 ? 0f : cover(rad, rad, in, j, i);
+                out[i][j] = Math.max(0f, o - n);
+            }
+            return out;
+        });
+    }
+
+    /** Share of pixel (px, py) inside the circle at (cx, cy) with radius r, 8 x 8 samples. */
+    private static float cover(float cx, float cy, float r, int px, int py) {
+        int n = 0;
+        float r2 = r * r;
+        for (int sy = 0; sy < 8; sy++) {
+            float dy = py + (sy + 0.5f) / 8f - cy;
+            for (int sx = 0; sx < 8; sx++) {
+                float dx = px + (sx + 0.5f) / 8f - cx;
+                if (dx * dx + dy * dy <= r2) n++;
+            }
+        }
+        return n / 64f;
     }
 
     /** Chunky "Minecraft pixel" rounded rectangle: the corners step in blocks of {@code block} pixels. */
@@ -114,9 +226,9 @@ final class PhoneGfx {
      * in half steps, so text grows with the phone (focused, full screen) instead of jumping a whole step smaller.
      */
     float k(float size) {
+        // whole screen pixels per font pixel only: half steps made some letter pixels wider than others
         float raw = this.p * 1.1f * size * this.ts;
-        if (raw < 1.75f || this.crisp) return Math.max(1, Math.round(raw));
-        return Math.max(2f, Math.round(raw * 2f) / 2f);
+        return Math.max(1, Math.round(raw));
     }
 
     /** Text height in points. */
@@ -210,7 +322,9 @@ final class PhoneGfx {
             try (InputStream in = PhoneGfx.class.getResourceAsStream("/assets/hook/phone/" + n)) {
                 if (in == null) return null;
                 BufferedImage img = ImageIO.read(in);
-                return upload("phone/" + n.replaceAll("[^a-z0-9_]", "_"), img);
+                Tex t = upload("phone/" + n.replaceAll("[^a-z0-9_]", "_"), img);
+                // icons are drawn much smaller than they are: exact-size copies keep them perfectly clean
+                return n.endsWith(".png") ? keepSource(t, img) : t;
             } catch (Throwable t) {
                 return null;
             }
@@ -218,14 +332,157 @@ final class PhoneGfx {
     }
 
     static Tex upload(String path, BufferedImage img) {
+        // skins stay blocky like in the game; every other picture is sampled smoothly
+        return upload(path, img, !path.startsWith("phone_head/"));
+    }
+
+    static Tex upload(String path, BufferedImage img, boolean smooth) {
         int w = img.getWidth(), h = img.getHeight();
         class_1011 image = new class_1011(w, h, false);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) image.method_61941(x, y, img.getRGB(x, y));
         }
         class_2960 id = class_2960.method_60655("hook", path);
-        class_310.method_1551().method_1531().method_4616(id, new class_1043(() -> "Hook phone " + path, image));
+        class_1043 tex = smooth ? new class_1043(() -> "Hook phone " + path, image) {
+            {
+                try {
+                    this.field_63613 = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().method_75294(com.mojang.blaze3d.textures.FilterMode.LINEAR);
+                } catch (Throwable ignored) {
+                }
+            }
+        } : new class_1043(() -> "Hook phone " + path, image);
+        class_310.method_1551().method_1531().method_4616(id, tex);
         return new Tex(id, w, h);
+    }
+
+    // ------------------------------------------------------------------ exact-size pictures
+
+    /** Sources of pictures that are drawn smaller than they are (app icons): kept to make exact-size copies. */
+    private static final Map<class_2960, BufferedImage> SOURCES = new ConcurrentHashMap<>();
+    private static final LinkedHashMap<String, Tex> FITTED = new LinkedHashMap<>(64, 0.75f, true);
+    private static long budgetAt;
+    private static int budget;
+
+    /** Remembers a picture's pixels so it can be drawn at its exact size on screen, sharp and without jaggies. */
+    static Tex keepSource(Tex t, BufferedImage img) {
+        if (t != null && img != null && img.getWidth() <= 1024 && img.getHeight() <= 1024) SOURCES.put(t.id, img);
+        return t;
+    }
+
+    static void dropSource(Tex t) {
+        if (t == null) return;
+        SOURCES.remove(t.id);
+        synchronized (FITTED) {
+            String pre = t.id + "@";
+            var it = FITTED.entrySet().iterator();
+            while (it.hasNext()) {
+                var e = it.next();
+                if (!e.getKey().startsWith(pre)) continue;
+                class_310.method_1551().method_1531().method_4615(e.getValue().id);
+                it.remove();
+            }
+        }
+    }
+
+    /** New textures made per moment: sizes change every frame while the phone grows, that must not flood the GPU. */
+    static boolean spend() {
+        long now = System.nanoTime();
+        if (now - budgetAt > 40_000_000L) {
+            budgetAt = now;
+            budget = 10;
+        }
+        if (budget <= 0) return false;
+        budget--;
+        return true;
+    }
+
+    /** The picture resampled to exactly w x h pixels (high quality, premultiplied area filter), or null. */
+    private static Tex fitted(Tex t, int w, int h) {
+        BufferedImage src = SOURCES.get(t.id);
+        if (src == null || w <= 0 || h <= 0 || w > 1024 || h > 1024 || (w == t.w && h == t.h)) return null;
+        String key = t.id + "@" + w + "x" + h;
+        synchronized (FITTED) {
+            Tex f = FITTED.get(key);
+            if (f != null || FITTED.containsKey(key)) return f;
+        }
+        if (!spend()) return null;
+        Tex f = upload("phone_fit/" + (dynId++), resample(src, w, h));
+        synchronized (FITTED) {
+            FITTED.put(key, f);
+            while (FITTED.size() > 260) {
+                String eldest = FITTED.keySet().iterator().next();
+                Tex old = FITTED.remove(eldest);
+                if (old != null) class_310.method_1551().method_1531().method_4615(old.id);
+            }
+        }
+        return f;
+    }
+
+    /** Area-average downscale (bilinear when enlarging), with premultiplied alpha so edges never get dark fringes. */
+    static BufferedImage resample(BufferedImage src, int w, int h) {
+        int sw = src.getWidth(), sh = src.getHeight();
+        int[] in = src.getRGB(0, 0, sw, sh, null, 0, sw);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        int[] o = new int[w * h];
+        double fx = sw / (double) w, fy = sh / (double) h;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                double a = 0, r = 0, g = 0, b = 0, wsum = 0;
+                if (fx >= 1 && fy >= 1) {
+                    double x0 = x * fx, x1 = x0 + fx, y0 = y * fy, y1 = y0 + fy;
+                    for (int sy = (int) y0; sy < Math.min(sh, (int) Math.ceil(y1)); sy++) {
+                        double wy = Math.min(y1, sy + 1) - Math.max(y0, sy);
+                        for (int sx = (int) x0; sx < Math.min(sw, (int) Math.ceil(x1)); sx++) {
+                            double wgt = wy * (Math.min(x1, sx + 1) - Math.max(x0, sx));
+                            if (wgt <= 0) continue;
+                            int c = in[sy * sw + sx];
+                            double al = (c >>> 24) / 255.0;
+                            a += al * wgt;
+                            r += (c >> 16 & 255) * al * wgt;
+                            g += (c >> 8 & 255) * al * wgt;
+                            b += (c & 255) * al * wgt;
+                            wsum += wgt;
+                        }
+                    }
+                } else {
+                    double sx = (x + 0.5) * fx - 0.5, sy = (y + 0.5) * fy - 0.5;
+                    int ix = (int) Math.floor(sx), iy = (int) Math.floor(sy);
+                    double tx = sx - ix, ty = sy - iy;
+                    for (int k = 0; k < 4; k++) {
+                        int px = Math.max(0, Math.min(sw - 1, ix + (k & 1))), py = Math.max(0, Math.min(sh - 1, iy + (k >> 1)));
+                        double wgt = ((k & 1) == 0 ? 1 - tx : tx) * ((k >> 1) == 0 ? 1 - ty : ty);
+                        int c = in[py * sw + px];
+                        double al = (c >>> 24) / 255.0;
+                        a += al * wgt;
+                        r += (c >> 16 & 255) * al * wgt;
+                        g += (c >> 8 & 255) * al * wgt;
+                        b += (c & 255) * al * wgt;
+                        wsum += wgt;
+                    }
+                }
+                if (wsum <= 0 || a <= 0) continue;
+                int A = (int) Math.round(a / wsum * 255);
+                o[y * w + x] = Math.min(255, A) << 24 | Math.min(255, (int) Math.round(r / a)) << 16 | Math.min(255, (int) Math.round(g / a)) << 8 | Math.min(255, (int) Math.round(b / a));
+            }
+        }
+        out.setRGB(0, 0, w, h, o, 0, w);
+        return out;
+    }
+
+    // ------------------------------------------------------------------ vector icons
+
+    /**
+     * A vector icon (see {@link PhoneVec}) drawn at exactly its size in screen pixels, tinted with {@code color}.
+     * Returns false for names it does not know.
+     */
+    boolean vec(String name, float x, float y, float size, int color) {
+        if (!PhoneVec.has(name)) return false;
+        int x1 = X(x), y1 = Y(y), s = Math.max(2, Math.max(X(x + size) - x1, Y(y + size) - y1));
+        Tex t = PhoneVec.tex(name, s);
+        if (t == null) return true;
+        int tint = PhoneVec.ownColours(name) ? (color & 0xFF000000) | 0xFFFFFF : color;
+        this.ctx.method_25293(class_10799.field_56883, t.id, x1, y1, 0f, 0f, s, s, t.w, t.h, t.w, t.h, a(tint));
+        return true;
     }
 
     /** A photo file as a texture (downscaled, cached, loaded in the background). */
@@ -301,6 +558,11 @@ final class PhoneGfx {
     void image(Tex t, float x, float y, float w, float h) {
         if (t == null) return;
         int x1 = X(x), y1 = Y(y), x2 = X(x + w), y2 = Y(y + h);
+        Tex f = fitted(t, x2 - x1, y2 - y1);
+        if (f != null) {
+            this.ctx.method_25293(class_10799.field_56883, f.id, x1, y1, 0f, 0f, f.w, f.h, f.w, f.h, f.w, f.h, a(0xFFFFFFFF));
+            return;
+        }
         this.ctx.method_25293(class_10799.field_56883, t.id, x1, y1, 0f, 0f, x2 - x1, y2 - y1, t.w, t.h, t.w, t.h, a(0xFFFFFFFF));
     }
 

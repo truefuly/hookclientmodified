@@ -908,7 +908,7 @@ final class PhoneWhatsApp {
                     if (title.isBlank() && body.isBlank()) continue;
                     if (callFrom != null && (body.toLowerCase().contains("anruf") || body.toLowerCase().contains("call"))) continue; // the call pop-up shows it
                     if (!pd.settings.previews) body = "New message";
-                    PhoneNet.banners.add(new PhoneNet.Banner(null, title.isBlank() ? "WhatsApp" : title, body, "whatsapp", System.currentTimeMillis()));
+                    PhoneNet.banners.add(new PhoneNet.Banner(null, title.isBlank() ? "WhatsApp" : title, body, "whatsapp", System.currentTimeMillis(), title.isBlank() ? null : title));
                     while (PhoneNet.banners.size() > 6) PhoneNet.banners.poll();
                     if (!quiet && pd.settings.sounds) PhoneSounds.message();
                 }
@@ -1137,6 +1137,68 @@ final class PhoneWhatsApp {
         return true;
     }
 
+
+    /** Opens a chat by its name (as the notification called it) and puts the cursor in its message box. */
+    private static final String OPEN_CHAT = "(async(T)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const want=norm(T);"
+        + "const head=()=>{const h=document.querySelector('#main header');if(!h)return '';const s=h.querySelector('span[title]')||h.querySelector('span[dir=auto]');return norm(s?(s.getAttribute('title')||s.textContent):'')};"
+        + "const box=()=>document.querySelector('#main footer [contenteditable=\"true\"]');const wait=ms=>new Promise(r=>setTimeout(r,ms));"
+        + "const same=()=>{const h=head();return h===want||(h.length>2&&h.startsWith(want))};"
+        + "if(document.querySelector('#main')&&same()&&box()){box().focus();return 'open:ready'}"
+        + "const find=()=>[...document.querySelectorAll('#pane-side span[title]')].find(s=>norm(s.getAttribute('title'))===want);"
+        + "const click=el=>{const row=el.closest('[role=listitem],[role=row],[role=gridcell]')||el;for(const t of ['mousedown','mouseup','click'])row.dispatchEvent(new MouseEvent(t,{bubbles:true,cancelable:true,view:window}))};"
+        + "let s=find(),searched=false;"
+        + "if(!s){const sb=document.querySelector('#side [contenteditable=\"true\"]');if(sb){sb.focus();document.execCommand('selectAll',false,null);document.execCommand('insertText',false,T);searched=true;for(let i=0;i<30&&!(s=find());i++)await wait(100)}}"
+        + "if(!s)return (searched?'searched':'closed')+':nochat';click(s);"
+        + "for(let i=0;i<40;i++){await wait(100);const b=box();if(b&&same()){b.focus();return (searched?'searched':'closed')+':ready'}}"
+        + "return (searched?'searched':'closed')+':nobox'})";
+
+    /**
+     * A quick reply from the pop-up: opens that chat in the hidden WhatsApp page, types the text and presses Enter,
+     * then leaves WhatsApp as it was. Only a chat whose name matches the notification exactly is used, never a guess.
+     */
+    static void reply(String chatName, String text, java.util.function.Consumer<Boolean> done) {
+        if (!ready || !linked || chatName == null || chatName.isBlank() || text == null || text.isBlank()) {
+            done.accept(false);
+            return;
+        }
+        Thread t = new Thread(() -> {
+            boolean ok = false;
+            try {
+                JsonObject p = new JsonObject();
+                p.addProperty("expression", OPEN_CHAT + "(" + new com.google.gson.JsonPrimitive(chatName) + ")");
+                p.addProperty("awaitPromise", true);
+                p.addProperty("returnByValue", true);
+                JsonObject r = send("Runtime.evaluate", p).get(10, TimeUnit.SECONDS);
+                String v = r == null ? "" : r.getAsJsonObject("result").get("value").getAsString();
+                if (v.endsWith(":ready")) {
+                    JsonObject ins = new JsonObject();
+                    ins.addProperty("text", text.length() > 2000 ? text.substring(0, 2000) : text);
+                    send("Input.insertText", ins).get(4, TimeUnit.SECONDS);
+                    Thread.sleep(120);
+                    for (String type : new String[]{"keyDown", "keyUp"}) {
+                        JsonObject k = new JsonObject();
+                        k.addProperty("type", type);
+                        k.addProperty("key", "Enter");
+                        k.addProperty("code", "Enter");
+                        k.addProperty("windowsVirtualKeyCode", 13);
+                        if (type.equals("keyDown")) k.addProperty("text", "\r");
+                        send("Input.dispatchKeyEvent", k).get(4, TimeUnit.SECONDS);
+                    }
+                    ok = true;
+                    Thread.sleep(450);
+                }
+                // leave WhatsApp as it was: clear the search, close the chat unless you are looking at it
+                if (v.startsWith("searched")) run("(()=>{const sb=document.querySelector('#side [contenteditable=\"true\"]');if(sb){sb.focus();document.execCommand('selectAll',false,null);document.execCommand('delete',false,null);sb.blur()}})()");
+                PhoneScreen ps = PhoneScreen.current;
+                boolean looking = ps != null && ps.app instanceof PhoneApps.WhatsApp;
+                if (!v.startsWith("open") && !looking && ok) key(256);
+            } catch (Throwable ignored) {
+            }
+            done.accept(ok);
+        }, "Hook Phone WhatsApp reply");
+        t.setDaemon(true);
+        t.start();
+    }
 
     /** Goes one page back inside WhatsApp (in the background). */
     static void back() {

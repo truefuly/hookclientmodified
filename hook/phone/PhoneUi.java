@@ -53,6 +53,7 @@ final class PhoneUi {
     }
 
     static void glyph(PhoneGfx g, String name, float x, float y, float size, int color) {
+        if (g.vec(name, x, y, size, color)) return; // a smooth vector icon at its exact pixel size
         String[] rows = GLYPHS.get(name);
         if (rows == null) return;
         float px = size / 8f;

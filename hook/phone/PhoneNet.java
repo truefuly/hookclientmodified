@@ -35,7 +35,21 @@ import net.minecraft.class_310;
 public final class PhoneNet {
     public record Friend(String uuid, String name, byte[] pub, long keyAt, boolean online, boolean held, boolean keyChanged) {}
     public record Request(String uuid, String name, long at) {}
-    public record Banner(String uuid, String title, String text, String kind, long at) {}
+    /** A pop-up. {@code chat} is where a quick reply goes (a friend, a group "g:...", a WhatsApp chat name). */
+    public record Banner(String uuid, String title, String text, String kind, long at, String chat) {
+        public Banner(String uuid, String title, String text, String kind, long at) {
+            this(uuid, title, text, kind, at, uuid);
+        }
+
+        /** Answerable straight from the pop-up. */
+        boolean replyable() {
+            if ("whatsapp".equals(this.kind)) return this.chat != null && !this.chat.isBlank() && !"WhatsApp".equals(this.chat);
+            return this.chat != null && switch (this.kind) {
+                case "text", "image", "score", "waypoint", "voice", "react" -> true;
+                default -> false;
+            };
+        }
+    }
 
     static volatile String status = "Offline";
     static volatile boolean online;
@@ -303,6 +317,7 @@ public final class PhoneNet {
         m.at = at;
         m.mine = false;
         m.state = 1;
+        String chat = from;
         try {
             if (f == null) throw new IllegalStateException("not a friend");
             byte[] plain = PhoneCrypto.open(identity().getPrivate(), f.pub, from, meUuid, mail.get("ct").getAsString());
@@ -316,11 +331,41 @@ public final class PhoneNet {
                 }
                 return;
             }
+            String mid = p.has("mid") ? p.get("mid").getAsString() : null;
+            if (mid != null && !mid.matches("[a-z0-9]{8,40}")) mid = null;
+            m.mid = mid;
+            // group chats: the message says which group; only members of it are listened to
+            if (p.has("g") && p.get("g").isJsonObject()) {
+                chat = groupOf(from, p.getAsJsonObject("g"), kind);
+                if (chat == null || kind.startsWith("g")) {
+                    synchronized (ack) {
+                        ack.add(id);
+                    }
+                    return;
+                }
+                m.from = from;
+            }
+            if ("react".equals(kind)) {
+                reacted(chat, from, p);
+                synchronized (ack) {
+                    ack.add(id);
+                }
+                return;
+            }
             m.kind = switch (kind) {
-                case "image", "missed", "score", "text", "waypoint" -> kind;
+                case "image", "missed", "score", "text", "waypoint", "voice" -> kind;
                 default -> "text";
             };
             m.text = p.has("text") ? clip(p.get("text").getAsString(), 2000) : "";
+            if ("voice".equals(m.kind)) {
+                byte[] snd = p.has("voice") ? Base64.getDecoder().decode(p.get("voice").getAsString()) : null;
+                m.voice = PhoneVoice.save(snd);
+                m.secs = p.has("secs") ? Math.max(1, Math.min(PhoneVoice.MAX_SECS + 1, p.get("secs").getAsInt())) : 1;
+                if (m.voice == null) {
+                    m.kind = "text";
+                    m.text = "[voice message could not be played]";
+                }
+            }
             if ("waypoint".equals(m.kind)) {
                 PhoneMaps.Waypoint w = p.has("wp") ? PhoneMaps.fromJson(p.get("wp").toString()) : null;
                 if (w == null) m.kind = "text";
@@ -338,11 +383,256 @@ public final class PhoneNet {
             m.kind = "notice";
             m.text = "A message could not be decrypted (their security code changed).";
         }
-        d.add(from, m);
+        d.add(chat, m);
         synchronized (ack) {
             ack.add(id);
         }
-        if (!"notice".equals(m.kind)) notify(from, m);
+        if (!"notice".equals(m.kind)) notify(chat, from, m);
+    }
+
+    // ------------------------------------------------------------------ groups
+
+    private static final java.util.regex.Pattern MEMBER = java.util.regex.Pattern.compile("[0-9a-fA-F-]{32,36}");
+    static final int GROUP_MAX = 12;
+
+    /**
+     * Checks and applies the group part of a message. A group is created by a message from one of its members that
+     * names you as a member; after that, only its members are heard. Returns the chat ("g:" + id), or null.
+     */
+    private static String groupOf(String from, JsonObject g, String kind) {
+        String gid = g.has("id") ? g.get("id").getAsString() : "";
+        if (!gid.matches("[a-z0-9]{8,32}")) return null;
+        String name = clip(g.has("n") ? g.get("n").getAsString() : "Group", 40).trim();
+        if (name.isEmpty()) name = "Group";
+        List<String> members = new ArrayList<>();
+        if (g.has("m") && g.get("m").isJsonArray()) {
+            for (JsonElement e : g.getAsJsonArray("m")) {
+                String u = e.getAsString();
+                if (MEMBER.matcher(u).matches() && !members.contains(u) && members.size() < GROUP_MAX) members.add(u);
+            }
+        }
+        PhoneData d = PhoneData.get();
+        String me = meUuid;
+        String chat = "g:" + gid;
+        String notice = null;
+        synchronized (d) {
+            // the names of members you are not friends with (only shown, never trusted for anything)
+            if (g.has("nm") && g.get("nm").isJsonObject()) {
+                for (var e : g.getAsJsonObject("nm").entrySet()) {
+                    if (members.contains(e.getKey()) && friend(e.getKey()) == null && !d.names.containsKey(e.getKey())) d.names.put(e.getKey(), clip(e.getValue().getAsString(), 16));
+                }
+            }
+            PhoneData.Group gr = d.groups.get(gid);
+            String who = d.name(from);
+            if (gr == null) {
+                if (me == null || !members.contains(me) || !members.contains(from) || "gleave".equals(kind)) return null;
+                gr = new PhoneData.Group();
+                gr.id = gid;
+                gr.name = name;
+                gr.owner = from;
+                gr.members = members;
+                gr.at = System.currentTimeMillis();
+                d.groups.put(gid, gr);
+                notice = who + " added you to \"" + name + "\"";
+            } else {
+                if (!gr.members.contains(from)) return null;
+                switch (kind) {
+                    case "gname" -> {
+                        if (!name.equals(gr.name)) notice = who + " named the group \"" + name + "\"";
+                        gr.name = name;
+                    }
+                    case "gadd" -> {
+                        List<String> added = new ArrayList<>();
+                        for (String u : members) if (!gr.members.contains(u) && gr.members.size() < GROUP_MAX) {
+                            gr.members.add(u);
+                            added.add(d.name(u));
+                        }
+                        if (!added.isEmpty()) notice = who + " added " + String.join(", ", added);
+                    }
+                    case "gleave" -> {
+                        gr.members.remove(from);
+                        notice = who + " left the group";
+                    }
+                    default -> {
+                    }
+                }
+            }
+            d.changed();
+        }
+        if (notice != null) {
+            PhoneData.Msg n = new PhoneData.Msg();
+            n.kind = "notice";
+            n.text = notice;
+            n.at = System.currentTimeMillis();
+            d.add(chat, n);
+        }
+        return chat;
+    }
+
+    private static JsonObject groupJson(PhoneData.Group gr) {
+        PhoneData d = PhoneData.get();
+        JsonObject o = new JsonObject();
+        o.addProperty("id", gr.id);
+        o.addProperty("n", gr.name);
+        JsonArray m = new JsonArray();
+        JsonObject nm = new JsonObject();
+        synchronized (d) {
+            for (String u : gr.members) {
+                m.add(u);
+                nm.addProperty(u, u.equals(meUuid) && meName != null ? meName : d.name(u));
+            }
+        }
+        o.add("m", m);
+        o.add("nm", nm);
+        return o;
+    }
+
+    static String newId() {
+        byte[] r = new byte[9];
+        PhoneCrypto.RNG.nextBytes(r);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : r) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    /** Starts a group with friends. Returns its chat ("g:" + id), or null. */
+    static String createGroup(String name, List<String> friendsIn) {
+        if (meUuid == null) return null;
+        PhoneData d = PhoneData.get();
+        PhoneData.Group gr = new PhoneData.Group();
+        gr.id = newId();
+        gr.name = name == null || name.isBlank() ? "Group" : clip(name.trim(), 40);
+        gr.owner = meUuid;
+        gr.members.add(meUuid);
+        for (String u : friendsIn) if (!gr.members.contains(u) && gr.members.size() < GROUP_MAX) gr.members.add(u);
+        gr.at = System.currentTimeMillis();
+        synchronized (d) {
+            d.groups.put(gr.id, gr);
+            d.changed();
+        }
+        String chat = "g:" + gr.id;
+        PhoneData.Msg n = new PhoneData.Msg();
+        n.kind = "notice";
+        n.text = "You created \"" + gr.name + "\"";
+        n.at = System.currentTimeMillis();
+        d.add(chat, n);
+        JsonObject p = new JsonObject();
+        p.addProperty("k", "gnew");
+        deliver(chat, p, null);
+        return chat;
+    }
+
+    static void renameGroup(String chat, String name) {
+        PhoneData d = PhoneData.get();
+        PhoneData.Group gr = d.group(chat);
+        if (gr == null || name == null || name.isBlank()) return;
+        gr.name = clip(name.trim(), 40);
+        d.changed();
+        PhoneData.Msg n = new PhoneData.Msg();
+        n.kind = "notice";
+        n.text = "You named the group \"" + gr.name + "\"";
+        n.at = System.currentTimeMillis();
+        d.add(chat, n);
+        JsonObject p = new JsonObject();
+        p.addProperty("k", "gname");
+        deliver(chat, p, null);
+    }
+
+    static void addToGroup(String chat, List<String> add) {
+        PhoneData d = PhoneData.get();
+        PhoneData.Group gr = d.group(chat);
+        if (gr == null) return;
+        List<String> names = new ArrayList<>();
+        synchronized (d) {
+            for (String u : add) if (!gr.members.contains(u) && gr.members.size() < GROUP_MAX) {
+                gr.members.add(u);
+                names.add(d.name(u));
+            }
+            d.changed();
+        }
+        if (names.isEmpty()) return;
+        PhoneData.Msg n = new PhoneData.Msg();
+        n.kind = "notice";
+        n.text = "You added " + String.join(", ", names);
+        n.at = System.currentTimeMillis();
+        d.add(chat, n);
+        JsonObject p = new JsonObject();
+        p.addProperty("k", "gadd");
+        deliver(chat, p, null);
+    }
+
+    /** Leaves a group: the others are told, then it is gone from this phone. */
+    static void leaveGroup(String chat) {
+        PhoneData d = PhoneData.get();
+        PhoneData.Group gr = d.group(chat);
+        if (gr == null) return;
+        JsonObject p = new JsonObject();
+        p.addProperty("k", "gleave");
+        action(() -> {
+            deliverNow(chat, p, null);
+            synchronized (d) {
+                d.groups.remove(gr.id);
+                List<PhoneData.Msg> msgs = d.chats.remove(chat);
+                if (msgs != null) for (PhoneData.Msg m : msgs) if (m.voice != null) PhoneVoice.delete(m.voice);
+                d.readUpTo.remove(chat);
+                d.changed();
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ reactions
+
+    static final List<String> REACTIONS = List.of("heart", "like", "haha", "wow", "sad", "fire");
+
+    private static void reacted(String chat, String from, JsonObject p) {
+        String ref = p.has("ref") ? p.get("ref").getAsString() : null;
+        String e = p.has("e") ? p.get("e").getAsString() : "";
+        if (!e.isEmpty() && !REACTIONS.contains(e)) return;
+        PhoneData d = PhoneData.get();
+        PhoneData.Msg target;
+        synchronized (d) {
+            target = d.find(chat, ref);
+            if (target == null) return;
+            if (target.reacts == null) target.reacts = new java.util.LinkedHashMap<>();
+            if (e.isEmpty()) target.reacts.remove(from);
+            else target.reacts.put(from, e);
+            d.changed();
+        }
+        if (!e.isEmpty() && target.mine && !PhoneScreen.viewingChat(chat)) {
+            String what = switch (e) {
+                case "heart" -> "Loved";
+                case "like" -> "Liked";
+                case "haha" -> "Laughed at";
+                case "wow" -> "Was amazed by";
+                case "sad" -> "Felt sad about";
+                default -> "Says fire to";
+            };
+            String q = PhoneApps.Messages.preview(target).replaceFirst("^You: ", "");
+            String text = what + " \"" + (q.length() > 40 ? q.substring(0, 40) + "…" : q) + "\"";
+            String title = PhoneData.isGroup(chat) ? d.name(from) + " · " + d.name(chat) : d.name(from);
+            banners.add(new Banner(from, title, d.settings.previews ? text : "Reacted to your message", "react", System.currentTimeMillis(), chat));
+            while (banners.size() > 6) banners.poll();
+            if (d.settings.sounds && !d.settings.dnd) PhoneSounds.message();
+        }
+    }
+
+    /** Puts your reaction on a message (the same one again takes it away) and tells the chat. */
+    static void react(String chat, PhoneData.Msg target, String e) {
+        if (target == null || target.key() == null) return;
+        PhoneData d = PhoneData.get();
+        String now;
+        synchronized (d) {
+            if (target.reacts == null) target.reacts = new java.util.LinkedHashMap<>();
+            now = e.equals(target.reacts.get("me")) ? "" : e;
+            if (now.isEmpty()) target.reacts.remove("me");
+            else target.reacts.put("me", now);
+            d.changed();
+        }
+        JsonObject p = new JsonObject();
+        p.addProperty("k", "react");
+        p.addProperty("ref", target.key());
+        p.addProperty("e", now);
+        deliver(chat, p, null);
     }
 
     private static String clip(String s, int max) {
@@ -351,18 +641,25 @@ public final class PhoneNet {
     }
 
     static void notify(String from, PhoneData.Msg m) {
+        notify(from, from, m);
+    }
+
+    static void notify(String chat, String from, PhoneData.Msg m) {
         PhoneData d = PhoneData.get();
-        if (PhoneScreen.viewingChat(from)) return;
+        if (PhoneScreen.viewingChat(chat)) return;
+        boolean group = PhoneData.isGroup(chat);
         String text = switch (m.kind) {
-            case "image" -> "Sent you a photo";
+            case "image" -> group ? "Sent a photo" : "Sent you a photo";
             case "missed" -> "Tried to call you";
             case "score" -> m.text;
-            case "waypoint" -> "Sent you a waypoint";
+            case "waypoint" -> group ? "Sent a waypoint" : "Sent you a waypoint";
             case "chess" -> "Wants to play chess";
+            case "voice" -> "Voice message (" + PhoneVoice.clock(m.secs) + ")";
             default -> m.text;
         };
         if (!d.settings.previews) text = "New message";
-        banners.add(new Banner(from, d.name(from), text, m.kind, System.currentTimeMillis()));
+        else if (group) text = d.name(from) + ": " + text;
+        banners.add(new Banner(from, d.name(chat), text, m.kind, System.currentTimeMillis(), chat));
         while (banners.size() > 6) banners.poll();
         if (d.settings.sounds && !d.settings.dnd) PhoneSounds.message();
     }
@@ -538,7 +835,28 @@ public final class PhoneNet {
         m.text = text;
         m.at = System.currentTimeMillis();
         m.state = 0;
+        m.mid = newId();
         return m;
+    }
+
+    /** Sends a voice message (mu-law sound from PhoneVoice). */
+    static void sendVoice(String to, byte[] ulaw) {
+        String name = PhoneVoice.save(ulaw);
+        if (name == null) return;
+        PhoneData.Msg m = local("voice", "");
+        m.voice = name;
+        m.secs = Math.max(1, Math.round(ulaw.length / (float) PhoneVoice.RATE));
+        PhoneData.get().add(to, m);
+        deliver(to, voicePayload(m, ulaw), m);
+    }
+
+    private static JsonObject voicePayload(PhoneData.Msg m, byte[] ulaw) {
+        JsonObject p = new JsonObject();
+        p.addProperty("k", "voice");
+        p.addProperty("text", "Voice message (" + PhoneVoice.clock(m.secs) + ")"); // what older phones show
+        p.addProperty("voice", Base64.getEncoder().encodeToString(ulaw));
+        p.addProperty("secs", m.secs);
+        return p;
     }
 
     private static void deliver(String to, JsonObject payload, PhoneData.Msg m) {
@@ -546,6 +864,39 @@ public final class PhoneNet {
     }
 
     private static void deliverNow(String to, JsonObject payload, PhoneData.Msg m) {
+        if (m != null && m.mid != null) payload.addProperty("mid", m.mid);
+        if (PhoneData.isGroup(to)) {
+            // a group: the same message sealed for every member separately (the server never sees who is in it)
+            PhoneData.Group gr = PhoneData.get().group(to);
+            boolean ok = gr != null;
+            if (gr != null) {
+                payload.add("g", groupJson(gr));
+                List<String> members;
+                synchronized (PhoneData.get()) {
+                    members = new ArrayList<>(gr.members);
+                }
+                for (String u : members) {
+                    if (u.equals(meUuid)) continue;
+                    Friend f = friend(u);
+                    if (f == null) continue; // not your friend: your phone cannot write to them
+                    try {
+                        String ct = PhoneCrypto.seal(identity().getPrivate(), f.pub, meUuid, u, payload.toString().getBytes(StandardCharsets.UTF_8));
+                        JsonObject b = new JsonObject();
+                        b.addProperty("to", u);
+                        b.addProperty("ct", ct);
+                        post("/v1/ph/send", b, true);
+                    } catch (Exception e) {
+                        ok = false;
+                    }
+                }
+            }
+            if (m != null) {
+                if (m.id == null) m.id = m.mid;
+                m.state = ok ? 1 : 2;
+            }
+            PhoneData.get().changed();
+            return;
+        }
         try {
             Friend f = friend(to);
             if (f == null) throw new IllegalStateException("not a friend");
@@ -582,6 +933,15 @@ public final class PhoneNet {
                 });
                 return;
             }
+        }
+        if ("voice".equals(m.kind)) {
+            byte[] snd = PhoneVoice.read(m.voice);
+            if (snd == null) {
+                m.state = 2;
+                return;
+            }
+            deliver(to, voicePayload(m, snd), m);
+            return;
         }
         JsonObject p = new JsonObject();
         p.addProperty("k", m.kind);

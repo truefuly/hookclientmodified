@@ -36,6 +36,7 @@ public final class PhoneModule extends Module {
     final BooleanSetting wheelTikTok = new BooleanSetting(EncryptedString.of("Scroll TikTok Unfocused"), true);
     final BindSetting declineKey = new BindSetting(EncryptedString.of("Decline Call Key"), 78, false); // N
     final BooleanSetting showOthers = new BooleanSetting(EncryptedString.of("Show Others' Phones"), true);
+    final BindSetting replyKey = new BindSetting(EncryptedString.of("Quick Reply Key"), 257, false); // Enter
 
     public PhoneModule() {
         super(EncryptedString.of("Phone"), EncryptedString.of("A real phone in your hand: messages, FaceTime and friends with other HookVisuals players (end-to-end encrypted), camera, gallery, App Store and more. Press the key to take it out."), -1, Category.MISC);
@@ -49,7 +50,8 @@ public final class PhoneModule extends Module {
         this.wheelTikTok.setDescription(EncryptedString.of("At the side with TikTok open, the mouse wheel goes to the next / previous video"));
         this.declineKey.setDescription(EncryptedString.of("Declines an incoming call while you play (the open key answers it)"));
         this.showOthers.setDescription(EncryptedString.of("Draw the phone in the hand of other HookVisuals players while they use theirs"));
-        this.addSettings(this.openKey, this.focusKey, this.openFocused, this.focusSize, this.photoKey, this.clickPhoto, this.flipKey, this.wheelTikTok, this.declineKey, this.showOthers);
+        this.replyKey.setDescription(EncryptedString.of("While a message pop-up shows: answer it right there, without opening the phone (also WhatsApp)"));
+        this.addSettings(this.openKey, this.focusKey, this.openFocused, this.focusSize, this.replyKey, this.photoKey, this.clickPhoto, this.flipKey, this.wheelTikTok, this.declineKey, this.showOthers);
         instance = this;
     }
 
@@ -174,6 +176,19 @@ public final class PhoneModule extends Module {
             PhoneCall.decline();
             e.cancel();
             return;
+        }
+        // quick reply: the pop-up that shows right now gets a text box (in game), or the phone's own pop-up does
+        if (isKey(this.replyKey, code) && PhoneCall.state != PhoneCall.State.INCOMING) {
+            PhoneNet.Banner b = s == null || s.isLand() ? PhoneHud.shown() : s.bannerShowing();
+            if (b != null && b.replyable()) {
+                if (s == null || s.isLand()) PhoneReply.Box.open(b);
+                else {
+                    s.setFocused(true);
+                    s.startReply();
+                }
+                e.cancel();
+                return;
+            }
         }
         if (s == null || s.focused) return;
         // video keys (Settings > Keybinds): play / pause, skip, next, mute, sideways

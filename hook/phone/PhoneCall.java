@@ -34,7 +34,7 @@ public final class PhoneCall {
     private static long nextCapture;
     static volatile String micProblem;
 
-    private static final AudioFormat FORMAT = new AudioFormat(16000f, 16, 1, true, false);
+    static final AudioFormat FORMAT = new AudioFormat(16000f, 16, 1, true, false);
 
     private PhoneCall() {
     }
@@ -403,7 +403,7 @@ public final class PhoneCall {
     }
 
     /** The chosen microphone (Settings > Audio), or Windows' default when none is chosen or it is gone. */
-    private static TargetDataLine micLine() throws Exception {
+    static TargetDataLine micLine() throws Exception {
         javax.sound.sampled.Mixer.Info mi = find(PhoneData.get().settings.micDevice);
         if (mi != null) {
             try {
@@ -415,7 +415,7 @@ public final class PhoneCall {
     }
 
     /** The chosen headphones / speakers, or Windows' default. */
-    private static SourceDataLine speakerLine() throws Exception {
+    static SourceDataLine speakerLine() throws Exception {
         javax.sound.sampled.Mixer.Info mi = find(PhoneData.get().settings.speakerDevice);
         if (mi != null) {
             try {

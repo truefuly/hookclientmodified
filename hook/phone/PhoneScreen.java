@@ -437,6 +437,7 @@ public final class PhoneScreen extends class_437 {
             drawArm(ctx, bx, by, p);
             drawBody(ctx, bx, by, p);
             drawScreen(ctx);
+            screenCorners(ctx, p);
         } finally {
             ctx.method_51448().popMatrix();
         }
@@ -498,6 +499,7 @@ public final class PhoneScreen extends class_437 {
                 yt.renderLand(this, g);
                 drawVolume(g);
                 landHomeBar(g);
+                g.cornerMaskPx(g.X(0), g.Y(0), g.X(PhoneGfx.H), g.Y(PhoneGfx.W), Math.round(SCREEN_RADIUS * P), BEZEL);
                 g.unclip();
             } else if (this.landT >= 1f && this.app instanceof PhoneApps.Netflix nf) {
                 PhoneGfx g = this.g;
@@ -505,6 +507,7 @@ public final class PhoneScreen extends class_437 {
                 nf.renderLand(this, g);
                 drawVolume(g);
                 landHomeBar(g);
+                g.cornerMaskPx(g.X(0), g.Y(0), g.X(PhoneGfx.H), g.Y(PhoneGfx.W), Math.round(SCREEN_RADIUS * P), BEZEL);
                 g.unclip();
             } else if (this.app instanceof PhoneApps.Netflix || this.closingApp instanceof PhoneApps.Netflix) {
                 PhoneNetflix.shown(); // keeps running while it turns
@@ -636,30 +639,128 @@ public final class PhoneScreen extends class_437 {
     }
 
     private void drawBanner(PhoneGfx g) {
-        if (this.banner == null || System.currentTimeMillis() - this.bannerAt > 4200L) {
+        if (this.replying != null) {
+            drawReply(g);
+            return;
+        }
+        if (this.banner == null || System.currentTimeMillis() - this.bannerAt > PhoneHud.duration(this.banner) - 300L) {
             this.banner = null;
             PhoneNet.Banner b = PhoneNet.banners.poll();
             if (b != null) {
-                if (b.uuid() != null && viewingChat(b.uuid())) return;
+                if (b.chat() != null && viewingChat(b.chat())) return;
                 this.banner = b;
                 this.bannerAt = System.currentTimeMillis();
             }
             if (this.banner == null) return;
         }
-        float age = (System.currentTimeMillis() - this.bannerAt) / 1000f;
-        float in = ease(Math.min(1f, age / 0.3f)), out = age > 3.8f ? ease(Math.min(1f, (age - 3.8f) / 0.35f)) : 0f;
-        float y = -40 + 58 * in - 58 * out;
+        float age = (System.currentTimeMillis() - this.bannerAt) / 1000f, dur = (PhoneHud.duration(this.banner) - 300L) / 1000f;
+        float in = ease(Math.min(1f, age / 0.3f)), out = age > dur - 0.4f ? ease(Math.min(1f, (age - (dur - 0.4f)) / 0.35f)) : 0f;
         PhoneNet.Banner b = this.banner;
-        g.round(6, y, PhoneGfx.W - 12, 34, 9, dark() ? 0xF02A2B33 : 0xF5FFFFFF);
-        g.headRound(b.uuid(), b.title(), 12, y + 7, 20);
-        g.text(g.fit(b.title(), PhoneGfx.W - 60, 0.8f), 38, y + 7, fg(), 0.8f);
-        g.text(g.fit(b.text(), PhoneGfx.W - 52, 0.7f), 38, y + 19, sub(), 0.7f);
-        g.textR("now", PhoneGfx.W - 12, y + 7, sub(), 0.6f);
+        float h = 44, x = 5, w = PhoneGfx.W - 10;
+        float y = -h - 4 + (h + 22) * in - (h + 22) * out;
+        bannerCard(g, b, x, y, w, h);
         PhoneNet.Banner bb = b;
-        hit(6, y, PhoneGfx.W - 12, 34, () -> {
+        hit(x, y, w, h, () -> {
             this.banner = null;
             openFor(bb);
         });
+        if (b.replyable()) {
+            // a small Reply button: answer right here, the app does not open
+            float rw = g.tw("Reply", 0.55f) + 18, rx = x + w - rw - 6, ry = y + 5;
+            boolean hv = hit(rx - 2, ry - 3, rw + 4, 15, this::startReply);
+            g.round(rx, ry, rw, 10, 2.5f, hv ? PhoneGfx.mix(accent(), 0xFFFFFFFF, 0.2f) : accent());
+            PhoneUi.glyph(g, "reply", rx + 3, ry + 1.5f, 7, 0xFFFFFFFF);
+            g.text("Reply", rx + 12, ry + 5 - g.th(0.55f) / 2, 0xFFFFFFFF, 0.55f);
+        } else {
+            g.textR("now", x + w - 7, y + 10 - g.th(0.55f) / 2, sub(), 0.55f);
+        }
+    }
+
+    /** The phone's pop-up card: app label, face, who, the message. Slightly rounded, with a hairline edge. */
+    private void bannerCard(PhoneGfx g, PhoneNet.Banner b, float x, float y, float w, float h) {
+        g.round(x, y, w, h, 4.5f, dark() ? 0xF61F2027 : 0xF8FFFFFF);
+        g.ring(x, y, w, h, 4.5f, 0.5f, dark() ? 0x1FFFFFFF : 0x16000000);
+        PhoneHud.appLabel(g, b.kind(), x + 6, y + 5);
+        g.headRound(b.uuid(), b.title(), x + 6, y + 19, 19);
+        g.text(g.fit(b.title(), w - 38, 0.72f), x + 30, y + 19, fg(), 0.72f);
+        g.text(g.fit(b.text(), w - 38, 0.64f), x + 30, y + 20 + g.th(0.72f) + 2, sub(), 0.64f);
+    }
+
+    // ------------------------------------------------------------------ quick reply on the phone
+
+    private PhoneNet.Banner replying;
+    PhoneUi.Field replyField;
+    private volatile String replyNote;
+    private volatile boolean replySending;
+    private volatile long replySentAt = -1L;
+
+    /** The pop-up showing on the phone right now, if any. */
+    PhoneNet.Banner bannerShowing() {
+        PhoneNet.Banner b = this.banner;
+        return b != null && System.currentTimeMillis() - this.bannerAt < PhoneHud.duration(b) - 300L ? b : null;
+    }
+
+    /** Opens a text box under the pop-up: the reply goes out from here, no app opens. */
+    void startReply() {
+        PhoneNet.Banner b = bannerShowing();
+        if (b == null || !b.replyable()) return;
+        this.replying = b;
+        this.replyNote = null;
+        this.replySending = false;
+        this.replySentAt = -1L;
+        this.replyField = new PhoneUi.Field("whatsapp".equals(b.kind()) ? "Reply in WhatsApp" : "Reply...", v -> sendReply());
+        this.replyField.max = 1500;
+        this.focus = this.replyField;
+    }
+
+    void closeReply() {
+        if (this.focus == this.replyField) this.focus = null;
+        this.replying = null;
+        this.replyField = null;
+        this.banner = null;
+    }
+
+    boolean replyOpen() {
+        return this.replying != null;
+    }
+
+    private void sendReply() {
+        if (this.replying == null || this.replySending || this.replySentAt > 0) return;
+        this.replySending = true;
+        this.replyNote = null;
+        PhoneReply.send(this.replying, this.replyField.value(), err -> {
+            this.replySending = false;
+            if (err == null) this.replySentAt = System.currentTimeMillis();
+            else this.replyNote = err;
+        });
+    }
+
+    private void drawReply(PhoneGfx g) {
+        if (this.replySentAt > 0 && System.currentTimeMillis() - this.replySentAt > 750L) {
+            closeReply();
+            return;
+        }
+        PhoneNet.Banner b = this.replying;
+        float x = 5, w = PhoneGfx.W - 10, y = 18;
+        // dim the app behind: the reply has the attention
+        g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0x66000000);
+        hit(0, 0, PhoneGfx.W, PhoneGfx.H, () -> {
+        });
+        float h = 82;
+        bannerCard(g, b, x, y, w, h);
+        boolean hx = hit(x + w - 16, y + 2, 14, 14, this::closeReply);
+        PhoneUi.glyph(g, "x", x + w - 12, y + 6, 6, hx ? fg() : sub());
+        float fy = y + 46, fw = w - 40;
+        this.replyField.render(this, g, x + 6, fy, fw, 20, 0.7f);
+        boolean can = !this.replyField.value().isBlank() && !this.replySending && this.replySentAt < 0;
+        float bx = x + w - 30;
+        int accent = "whatsapp".equals(b.kind()) ? 0xFF25D366 : accent();
+        boolean hv = hit(bx, fy, 24, 20, this::sendReply);
+        g.round(bx, fy, 24, 20, 3, this.replySentAt > 0 ? 0xFF34C759 : can ? (hv ? PhoneGfx.mix(accent, 0xFFFFFFFF, 0.2f) : accent) : (dark() ? 0xFF3A3B43 : 0xFFD0D0D6));
+        PhoneUi.glyph(g, this.replySentAt > 0 ? "check" : "send", bx + 7, fy + 5, 10, 0xFFFFFFFF);
+        String note = this.replySentAt > 0 ? "Sent" : this.replySending ? "Sending..." : this.replyNote != null ? this.replyNote : "Enter to send  ·  Esc to close";
+        int nc = this.replySentAt > 0 ? 0xFF34C759 : this.replyNote != null && !this.replySending ? 0xFFFF453A : sub();
+        g.textC(g.fit(note, w - 12, 0.55f), x + w / 2, fy + 25, nc, 0.55f);
     }
 
     void openFor(PhoneNet.Banner b) {
@@ -683,7 +784,7 @@ public final class PhoneScreen extends class_437 {
             }
             default -> {
                 PhoneApps.Messages m = new PhoneApps.Messages();
-                m.chat = b.uuid();
+                m.chat = b.chat() != null ? b.chat() : b.uuid();
                 launch(m, PhoneGfx.W / 2, 20);
             }
         }
@@ -712,14 +813,18 @@ public final class PhoneScreen extends class_437 {
             this.powerAt = System.currentTimeMillis();
             close();
         });
+        int rad = Math.round(BODY_RADIUS * p), rim = Math.max(1, Math.round(p * 1.7f)), hair = Math.max(1, Math.round(p * 0.5f));
         Runnable shell = () -> {
-            // shadow
-            g.blocky(x1 + blk, y1 + blk, x2 + blk, y2 + blk, 3, blk, 0x55000000);
-            // body: graphite with a Minecraft-style bevel (light top/left, dark bottom/right)
-            g.blocky(x1, y1, x2, y2, 3, blk, 0xFF16181D);
-            g.blocky(x1 + blk, y1 + blk, x2 - blk, y2 - blk, 3, blk, 0xFF3A3E48);
-            g.blocky(x1 + blk, y1 + blk, x2 - blk * 2, y2 - blk * 2, 3, blk, 0xFF555A66);
-            g.blocky(x1 + blk * 2, y1 + blk * 2, x2 - blk * 2, y2 - blk * 2, 3, blk, 0xFF2B2E36);
+            // a soft shadow (layers that grow and fade), then a smooth titanium frame around a black glass front
+            int sh = Math.max(1, Math.round(p * 1.5f));
+            for (int i = 4; i >= 1; i--) {
+                int d = Math.round(i * p);
+                g.roundPx(x1 - d + sh, y1 - d + sh * 2, x2 + d + sh, y2 + d + sh * 2, rad + d, PhoneGfx.alpha(0xFF000000, 0.07f));
+            }
+            g.roundPx(x1, y1, x2, y2, rad, 0xFF5A5F6B);
+            g.roundPx(x1 + hair, y1 + hair, x2 - hair, y2 - hair, rad - hair, 0xFF3B3F49);
+            g.roundPx(x1 + rim, y1 + rim, x2 - rim, y2 - rim, rad - rim, 0xFF0C0D10);
+            g.roundPx(x1 + rim + hair, y1 + rim + hair, x2 - rim - hair, y2 - rim - hair, rad - rim - hair, BEZEL);
         };
         if (this.app instanceof PhoneApps.Camera && !this.appClosing && appAnim() >= 1f) {
             // the camera screen is a window into the world: draw the body around it, not under it
@@ -733,39 +838,33 @@ public final class PhoneScreen extends class_437 {
         } else {
             shell.run();
         }
-        // subtle pixel noise on the frame, like a block texture
-        long seed = 1234567L;
-        for (int i = 0; i < 60; i++) {
-            seed = seed * 6364136223846793005L + 1442695040888963407L;
-            int rx = (int) ((seed >>> 33) % Math.max(1, (x2 - x1 - blk * 6) / blk));
-            seed = seed * 6364136223846793005L + 1442695040888963407L;
-            int ry = (int) ((seed >>> 33) % Math.max(1, (y2 - y1 - blk * 6) / blk));
-            int px = x1 + blk * 3 + rx * blk, py = y1 + blk * 3 + ry * blk;
-            boolean inScreen = px >= this.sx0 - blk && px <= this.sx0 + PhoneGfx.W * p && py >= this.sy0 - blk && py <= this.sy0 + PhoneGfx.H * p;
-            if (!inScreen) ctx.method_25294(px, py, px + blk, py + blk, (i & 1) == 0 ? 0x18FFFFFF : 0x22000000);
-        }
-        // speaker + camera
+        // earpiece + front camera
         float cx = BODY_W / 2;
-        g.round(cx - 18, 9, 36, 4.5f, 2.2f, 0xFF0B0C0F);
-        g.circle(cx - 30, 11.2f, 3.2f, 0xFF0B0C0F);
-        g.circle(cx - 30, 11.2f, 1.4f, 0xFF27324A);
-        // screen glass edge
-        int s1x = Math.round(this.sx0) - Math.max(1, Math.round(p)), s1y = Math.round(this.sy0) - Math.max(1, Math.round(p));
-        int s2x = Math.round(this.sx0 + PhoneGfx.W * p) + Math.max(1, Math.round(p)), s2y = Math.round(this.sy0 + PhoneGfx.H * p) + Math.max(1, Math.round(p));
-        int e = Math.max(1, Math.round(p)) + 1;
-        // only the rim: the screen itself stays see-through for the camera
-        ctx.method_25294(s1x, s1y, s2x, s1y + e, 0xFF050506);
-        ctx.method_25294(s1x, s2y - e, s2x, s2y, 0xFF050506);
-        ctx.method_25294(s1x, s1y, s1x + e, s2y, 0xFF050506);
-        ctx.method_25294(s2x - e, s1y, s2x, s2y, 0xFF050506);
+        g.round(cx - 17, 9.2f, 34, 4.2f, 2.1f, 0xFF050608);
+        g.round(cx - 17, 9.2f, 34, 1.4f, 0.7f, 0x14FFFFFF);
+        g.circle(cx - 29, 11.3f, 3f, 0xFF050608);
+        g.circle(cx - 29, 11.3f, 1.5f, 0xFF1D2740);
+        g.circle(cx - 29.6f, 10.7f, 0.55f, 0x88A8C4FF);
+    }
+
+    /** Bezel colour and corner sizes of the phone (points). */
+    static final int BEZEL = 0xFF111216;
+    static final float BODY_RADIUS = 27f, SCREEN_RADIUS = 15f;
+
+    /** Rounds the screen's corners (drawn over the finished screen, so apps never have to care). */
+    private void screenCorners(class_332 ctx, float p) {
+        int x1 = Math.round(this.sx0), y1 = Math.round(this.sy0), x2 = Math.round(this.sx0 + PhoneGfx.W * p), y2 = Math.round(this.sy0 + PhoneGfx.H * p);
+        new PhoneGfx(ctx, this.sx0, this.sy0, p).cornerMaskPx(x1, y1, x2, y2, Math.round(SCREEN_RADIUS * p), BEZEL);
     }
 
     private void sideButton(class_332 ctx, int edge, float top, float bottom, int blk, boolean left, boolean pressed, Runnable action) {
         int out = pressed ? Math.max(1, blk / 2) : blk;
         int x0 = left ? edge - out : edge - blk, x1 = left ? edge + blk : edge + out;
         int t = Math.round(top), b = Math.round(bottom);
-        ctx.method_25294(x0, t, x1, b, 0xFF2A2D35);
-        ctx.method_25294(left ? x0 : x1 - Math.max(1, blk / 2), t, left ? x0 + Math.max(1, blk / 2) : x1, b, 0xFF4A4F5B);
+        PhoneGfx sg = new PhoneGfx(ctx, 0, 0, 1);
+        int r = Math.max(1, Math.min(out, blk) - 0);
+        sg.roundPx(x0, t, x1, b, r, 0xFF3B3F49);
+        sg.roundPx(left ? x0 : x0 + Math.max(1, (x1 - x0) / 3), t + 1, left ? x1 - Math.max(1, (x1 - x0) / 3) : x1, b - 1, r, 0xFF5A5F6B);
         int pad = blk * 3;
         this.hits.add(new float[]{left ? edge - pad : edge - blk, t - blk, left ? edge + blk : edge + pad, b + blk});
         this.hitActions.add(action);
@@ -949,6 +1048,18 @@ public final class PhoneScreen extends class_437 {
     @Override
     public boolean method_25404(class_11908 key) {
         int code = key.comp_4795();
+        if (code == 256 && this.replying != null) { // Esc closes the reply box first
+            closeReply();
+            return true;
+        }
+        PhoneModule pm = PhoneModule.instance;
+        if (this.focus == null && this.replying == null && pm != null && PhoneModule.isKey(pm.replyKey, code)) {
+            PhoneNet.Banner rb = bannerShowing();
+            if (rb != null && rb.replyable()) {
+                startReply();
+                return true;
+            }
+        }
         if (code == 256) { // Esc
             if (this.focus != null) {
                 this.focus = null;
