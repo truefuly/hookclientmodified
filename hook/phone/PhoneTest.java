@@ -269,6 +269,7 @@ public final class PhoneTest {
             PhoneApps.Home.page = 0;
             mc.method_1507(new PhoneScreen());
         }
+        if (clock == 150 || clock == 600) { java.nio.file.Path ad = PhoneData.dir().resolve("apps"); System.out.println("CARTTEST PHONE icons tiktokOld=" + java.nio.file.Files.exists(ad.resolve("tiktok/icon.png")) + " tiktokNew=" + java.nio.file.Files.exists(ad.resolve("tiktok/icon_v2.png")) + " chessOld=" + java.nio.file.Files.exists(ad.resolve("chess/icon.png")) + " completeAll=" + PhoneInstall.complete("tiktok") + PhoneInstall.complete("chess") + PhoneInstall.complete("calc")); }
         if (clock == 100) System.out.println("CARTTEST PHONE group voices=" + PhoneData.get().chat(chat).size() + " grp=" + (PhoneData.get().group(chat) != null));
         if (clock == 120 && s != null) s.launch(PhoneApps.create("messages"), 90, 100);
         if (clock == 160 && s != null && s.app instanceof PhoneApps.Messages m) m.openChat(s, chat);

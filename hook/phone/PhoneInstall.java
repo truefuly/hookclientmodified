@@ -89,6 +89,7 @@ final class PhoneInstall {
 
     /** The texture of a downloaded asset; a neutral placeholder while it is not there (and it is fetched). */
     static PhoneGfx.Tex tex(String asset) {
+        if (!upgraded) upgrade();
         PhoneGfx.Tex t = TEX.get(asset);
         if (t != null) return t;
         File f = byAsset(asset);
@@ -114,6 +115,42 @@ final class PhoneInstall {
             IO.execute(() -> fetchApp(f.app, null));
         }
         return placeholder();
+    }
+
+    private static volatile boolean upgraded;
+
+    /**
+     * Once per start: installed apps get the files of this version (new icons replace the old ones by themselves,
+     * in the background, before the phone is even opened) and files older versions left behind are removed.
+     */
+    static synchronized void upgrade() {
+        if (upgraded) return;
+        java.util.Set<String> installed;
+        try {
+            installed = new java.util.HashSet<>(PhoneData.get().settings.installed);
+        } catch (Throwable t) {
+            return;
+        }
+        upgraded = true;
+        IO.execute(() -> {
+            for (String app : installed) {
+                List<File> files = FILES.stream().filter(f -> f.app.equals(app)).toList();
+                if (files.isEmpty()) continue;
+                if (!complete(app)) fetchApp(app, null);
+                if (!complete(app)) continue; // keep the old files until the new ones are really there
+                java.util.Set<String> keep = new java.util.HashSet<>();
+                for (File f : files) keep.add(f.name);
+                try (var old = Files.list(dir().resolve(app))) {
+                    old.filter(p -> !keep.contains(p.getFileName().toString())).forEach(p -> {
+                        try {
+                            Files.deleteIfExists(p);
+                        } catch (Exception ignored) {
+                        }
+                    });
+                } catch (Exception ignored) {
+                }
+            }
+        });
     }
 
     private static PhoneGfx.Tex placeholder() {

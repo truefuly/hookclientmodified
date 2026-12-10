@@ -188,6 +188,7 @@ public final class PhoneNet {
             meName = res.get("name").getAsString();
             online = true;
             status = "Online";
+            PhoneInstall.upgrade(); // new app files (icons) replace the old ones right away
         } catch (Throwable t) {
             online = false;
             status = "Can't reach Hook Phone servers";
