@@ -68,6 +68,8 @@ public final class HookUiController {
     private final Map<Setting, float[]> tracks = new IdentityHashMap<Setting, float[]>();
     private final Random random = new Random();
     private final HalloweenGhostOverlay halloween = new HalloweenGhostOverlay();
+    private final ChristmasDecor christmas = new ChristmasDecor();
+    private float xm;
     private float hw;
     private Category tab = Category.values()[0];
     private Module page;
@@ -219,6 +221,7 @@ public final class HookUiController {
         this.applySlide();
         this.applyColorDrag();
         this.hw = UiPalette.halloween();
+        this.xm = UiPalette.christmas();
         float[] var13 = new float[]{0.0f, 0.0f};
         float var14 = this.host.shakeStrength();
         if (this.hw > 0.003f && var14 > 0.0f) {
@@ -233,6 +236,11 @@ public final class HookUiController {
         if (this.hw > 0.003f) {
             var1.pushAlpha(var12);
             this.halloween.background(var1, var2, var3, this.time, this.dt, this.hw, new float[]{this.wx, this.wy, this.d(WIN_W), this.d(WIN_H)});
+            var1.popAlpha();
+        }
+        if (this.xm > 0.003f) {
+            var1.pushAlpha(var12);
+            this.christmas.background(var1, var2, var3, this.time, this.dt, this.xm, this.u);
             var1.popAlpha();
         }
         var1.popTransform();
@@ -376,6 +384,7 @@ public final class HookUiController {
         float var5 = this.d(502.0f);
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 0.4f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw, true);
+        this.christmas.panel(var1, var2, var3, var4, var5, this.d(22.0f), this.u, this.time, this.xm, 0.4f);
         float var6 = this.d(86.0f);
         this.hit(var2, var3, var4, var6, var1x -> this.startDrag());
         float var8 = var2 + this.d(20.0f);
@@ -383,6 +392,7 @@ public final class HookUiController {
         var1.glow(var8 + this.d(48.0f), var9 + this.d(20.0f), this.d(54.0f), UiEasing.mix(UiRenderer.white(0.035f), UiPalette.light(0.045f), 0.6f));
         float var11 = var1.text("HookVisuals", var8, var9 + this.d(2.0f), this.d(23.0f), 1, TEXT);
         HalloweenGhostOverlay.lantern(var1, var8 + this.d(6.0f) + var11, var9 + this.d(4.0f), this.d(19.0f), this.time, this.hw);
+        ChristmasDecor.tree(var1, var8 + this.d(8.0f) + var11, var9 + this.d(1.0f), this.d(24.0f), this.time, this.xm * (1.0f - this.hw));
         var1.text("Minecraft 1.21.11", var8 + this.d(1.0f), var9 + this.d(27.0f), this.d(10.5f), 0, FAINT);
         var1.rect(var2 + this.d(18.0f), var3 + var6, var4 - this.d(36.0f), Math.max(1.0f, this.u), UiRenderer.white(0.06f));
         Category[] var12 = Category.values();
@@ -522,6 +532,7 @@ public final class HookUiController {
         float var5 = this.mainH();
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 4.1f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw * 0.8f, false);
+        this.christmas.panel(var1, var2, var3, var4, var5, this.d(22.0f), this.u, this.time, this.xm, 4.1f);
         float var6 = Math.max(this.configs.visibility(), this.friends.visibility());
         if (!(var6 >= 0.995f)) {
             var1.pushAlpha(1.0f - var6);
@@ -1076,7 +1087,13 @@ public final class HookUiController {
             var1.roundGradient(var21, var22, var23, var24, this.d(12.0f), UiEasing.mix(var25, -14013648, 0.25f), UiEasing.mix(var25, -16448250, 0.55f));
             var1.pushClip(var21, var22, var23, var24);
             var1.glow(var21 + var23 * 0.72f, var22 + var24 * 0.35f, var23 * 0.55f, var13.previewLight() & 0xFFFFFF | Math.round(Math.min(1.0f, (0.12f + 0.06f * var18) * var13.lightAmount) * 255.0f) << 24);
+            if (var13.limited()) ChristmasDecor.preview(var1, var21, var22, var23, var24, this.u, this.time);
             var1.popClip();
+            if (var13.limited()) {
+                float lbw = var1.textWidth("LIMITED", this.d(8.0f), 1) + this.d(10.0f);
+                var1.round(var21 + var23 - lbw - this.d(4.0f), var22 + var24 - this.d(18.0f), lbw, this.d(14.0f), this.d(7.0f), UiRenderer.argb(0.9f, 200, 40, 52));
+                var1.textCentered("LIMITED", var21 + var23 - lbw / 2.0f - this.d(4.0f), var22 + var24 - this.d(15.5f), this.d(8.0f), 1, UiRenderer.white(0.97f));
+            }
             var1.outline(var21, var22, var23, var24, this.d(12.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.08f));
             float var26 = this.d(26.0f);
             var1.imageGradient("logo", var21 + this.d(12.0f), var22 + (var24 - var26) / 2.0f, var26, -1, var13.previewLogo());
@@ -1087,7 +1104,7 @@ public final class HookUiController {
             var1.round(var29, var30, var27, var28, var28 / 2.0f, var13.previewAccent() & 0xFFFFFF | 0xED000000);
             float var31 = var28 - this.d(4.0f);
             var1.round(var29 + var27 - this.d(2.0f) - var31, var30 + this.d(2.0f), var31, var31, var31 / 2.0f, INK);
-            var1.text(var13.label(), var14 + this.d(14.0f), var15 + var11 - this.d(31.0f), this.d(13.0f), 1, UiEasing.mix(UiRenderer.white(0.78f), TEXT, Math.max(var19, var18)));
+            var1.text(var1.ellipsize(var13.label(), var10 - this.d(50.0f), this.d(13.0f), 1), var14 + this.d(14.0f), var15 + var11 - this.d(31.0f), this.d(13.0f), 1, UiEasing.mix(UiRenderer.white(0.78f), TEXT, Math.max(var19, var18)));
             if (var19 > 0.01f) {
                 float var32 = this.d(9.0f) * (0.7f + 0.3f * var19);
                 float var33 = var14 + var10 - this.d(22.0f);

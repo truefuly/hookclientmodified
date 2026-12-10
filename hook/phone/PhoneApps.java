@@ -28,7 +28,9 @@ final class PhoneApps {
         new Info("whatsapp", "WhatsApp", "icon_whatsapp.png", true, "Your WhatsApp chats on the phone. Link it once with the QR code (WhatsApp > Linked devices). New messages pop up in game. Calls only work in the WhatsApp phone app."),
         new Info("calc", "Calculator", "icon_calc.png", true, "Quick maths without leaving the game."),
         new Info("notes", "Notes", "icon_notes.png", true, "Coordinates, shopping lists, plans. Saved encrypted on this PC."),
-        new Info("world", "World", "icon_world.png", true, "Live compass, coordinates, Nether coords, biome, light level and moon phase.")
+        new Info("world", "Compass", "icon_world.png", true, "Live compass, coordinates, Nether coords, biome, light level and moon phase."),
+        new Info("maps", "Maps", "icon_maps.png", true, "A map of every server you play on, drawn as you explore. Save waypoints, rename and recolour them, and send them to friends."),
+        new Info("netflix", "Netflix", "icon_netflix.png", true, "Real Netflix with your own account, full screen and in high quality. Sign in once, then just press play.")
     );
 
     static Info info(String id) {
@@ -57,6 +59,8 @@ final class PhoneApps {
             case "calc" -> new Calc();
             case "notes" -> new Notes();
             case "world" -> new World();
+            case "maps" -> new Maps();
+            case "netflix" -> new Netflix();
             default -> null;
         };
     }
@@ -418,6 +422,7 @@ final class PhoneApps {
             String p = switch (m.kind) {
                 case "image" -> "Photo";
                 case "missed" -> "Missed call";
+                case "waypoint" -> "Waypoint";
                 default -> m.text.replace('\n', ' ');
             };
             return (m.mine ? "You: " : "") + p;
@@ -474,6 +479,10 @@ final class PhoneApps {
                     ls = List.of();
                     w = 90;
                     h = 90;
+                } else if ("waypoint".equals(m.kind) && m.wp != null) {
+                    ls = List.of();
+                    w = maxW;
+                    h = 52;
                 } else if ("notice".equals(m.kind) || "missed".equals(m.kind)) {
                     ls = g.wrap(m.kind.equals("missed") ? (m.mine ? "You missed their call" : "Missed call") : m.text, PhoneGfx.W - 40, 0.6f);
                     w = PhoneGfx.W - 30;
@@ -520,7 +529,9 @@ final class PhoneApps {
                 float bx = m.mine ? PhoneGfx.W - 8 - b[1] : 8;
                 int bc = m.mine ? ("score".equals(m.kind) ? 0xFFFF9F0A : s.accent()) : (s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE);
                 int tc = m.mine ? 0xFFFFFFFF : s.fg();
-                if ("image".equals(m.kind)) {
+                if ("waypoint".equals(m.kind) && m.wp != null) {
+                    waypointCard(s, g, m, bx, by, b[1], b[2]);
+                } else if ("image".equals(m.kind)) {
                     Path file = m.img == null ? null : PhoneData.photos().resolve(m.img);
                     PhoneGfx.Tex t = file != null && Files.exists(file) ? PhoneGfx.photo(file, 256) : null;
                     g.round(bx - 1, by - 1, b[1] + 2, b[2] + 2, 8, bc);
@@ -586,6 +597,36 @@ final class PhoneApps {
                 PhoneUi.glyph(g, "send", PhoneGfx.W - 18, iy + 9, 8, 0xFFFFFFFF);
             }
             if (this.pickPhoto) photoSheet(s, g, u);
+        }
+
+        /** A shared waypoint: pin, name, place, and an Add button that puts it into Maps. */
+        private void waypointCard(PhoneScreen s, PhoneGfx g, PhoneData.Msg m, float x, float y, float w, float h) {
+            PhoneMaps.Waypoint wp = PhoneMaps.fromJson(m.wp);
+            int card = s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE;
+            g.round(x, y, w, h, 8, card);
+            if (wp == null) return;
+            g.circle(x + 13, y + 13, 7, wp.color);
+            PhoneUi.glyph(g, "pin", x + 10, y + 10, 6, 0xFFFFFFFF);
+            g.text(g.fit(wp.name, w - 32, 0.7f), x + 25, y + 6, s.fg(), 0.7f);
+            g.text(g.fit(wp.x + " / " + wp.y + " / " + wp.z + " · " + PhoneMaps.dimName(wp.dim), w - 32, 0.5f), x + 25, y + 16, s.sub(), 0.5f);
+            float by = y + h - 20, bw = w - 12;
+            if (m.mine) {
+                g.textC("Waypoint sent", x + w / 2, by + (16 - g.th(0.55f)) / 2, s.sub(), 0.55f);
+                return;
+            }
+            if (!PhoneApps.installed("maps")) {
+                PhoneUi.button(s, g, x + 6, by, bw, 16, "Get Maps to add it", s.accent(), 0xFFFFFFFF, () -> s.launch(create("appstore"), x + w / 2, by + 8));
+            } else if (PhoneMaps.has(wp)) {
+                g.round(x + 6, by, bw, 16, 8, s.dark() ? 0xFF3A3B43 : 0xFFDADAE0);
+                float tw = g.tw("Added to Maps", 0.6f) + 10;
+                PhoneUi.glyph(g, "check", x + w / 2 - tw / 2, by + 4.5f, 7, 0xFF34C759);
+                g.text("Added to Maps", x + w / 2 - tw / 2 + 10, by + (16 - g.th(0.6f)) / 2 + 0.5f, s.fg(), 0.6f);
+            } else {
+                PhoneUi.button(s, g, x + 6, by, bw, 16, "Add to Maps", 0xFF34C759, 0xFFFFFFFF, () -> {
+                    PhoneMaps.addShared(wp);
+                    PhoneSounds.tap();
+                });
+            }
         }
 
         private void photoSheet(PhoneScreen s, PhoneGfx g, String u) {
@@ -1308,6 +1349,8 @@ final class PhoneApps {
         private String tiktokNote = "";
         private boolean confirmYouTube;
         private String youtubeNote = "";
+        private String netflixNote = "";
+        private boolean confirmNetflix;
         private boolean confirmWhatsApp;
         private String whatsappNote = "";
         /** Keybinds page: the action waiting for a key press. */
@@ -1698,6 +1741,26 @@ final class PhoneApps {
             y += 26;
             y = footer(s, g, y, this.youtubeNote.isEmpty() ? "Removes the Google login and browsing data that YouTube keeps on this PC." : this.youtubeNote, measure);
             y += 8;
+            if (!measure) PhoneUi.sectionLabel(s, g, "Netflix", y);
+            y += 10;
+            if (!measure) {
+                float by = y;
+                PhoneUi.group(s, g, y, 24);
+                if (!this.confirmNetflix) {
+                    PhoneUi.button(s, g, 8, by, PhoneGfx.W - 16, 24, "Sign out of Netflix", s.card(), 0xFFFF453A, () -> this.confirmNetflix = true);
+                } else {
+                    float w = (PhoneGfx.W - 22) / 2;
+                    PhoneUi.button(s, g, 8, by, w, 24, "Sign out", 0xFFFF3B30, 0xFFFFFFFF, () -> {
+                        this.confirmNetflix = false;
+                        this.netflixNote = "Signing out…";
+                        PhoneNet.action(() -> this.netflixNote = PhoneNetflix.signOut() ? "Signed out of Netflix on this PC" : "Could not remove the Netflix login");
+                    });
+                    PhoneUi.button(s, g, 14 + w, by, w, 24, "Cancel", s.card(), s.fg(), () -> this.confirmNetflix = false);
+                }
+            }
+            y += 26;
+            y = footer(s, g, y, this.netflixNote.isEmpty() ? "Removes the Netflix login and browsing data that are kept on this PC." : this.netflixNote, measure);
+            y += 8;
             if (!measure) PhoneUi.sectionLabel(s, g, "WhatsApp", y);
             y += 10;
             if (!measure) {
@@ -1744,67 +1807,166 @@ final class PhoneApps {
 
     static final class AppStore extends App {
         private final java.util.Map<String, Long> installing = new java.util.HashMap<>();
+        /** The app whose page is open, or null for the list. */
+        Info page;
+        private final long openedAt = System.currentTimeMillis();
+        private static final String[] FEATURED = {"netflix", "maps", "beeline"};
+        private static final java.util.Map<String, String> CATEGORY = java.util.Map.of(
+            "beeline", "Game", "tiktok", "Social", "youtube", "Video", "whatsapp", "Chat", "calc", "Utilities",
+            "notes", "Productivity", "world", "Navigation", "maps", "Navigation", "netflix", "Films & series");
+        private static final java.util.Map<String, String> TAGLINE = java.util.Map.of(
+            "netflix", "Films and series", "maps", "Your worlds, mapped", "beeline", "How far can you fly?");
+        private static final java.util.Map<String, String> ART = java.util.Map.of(
+            "netflix", "wall_nether.jpg", "maps", "wall_taiga.jpg", "beeline", "wall_badlands.jpg");
+
+        static String category(String id) {
+            return CATEGORY.getOrDefault(id, "App");
+        }
+
+        @Override
+        boolean back(PhoneScreen s) {
+            if (this.page != null) {
+                this.page = null;
+                this.sc.off = 0;
+                return true;
+            }
+            return false;
+        }
+
+        private void tickInstall(PhoneScreen s) {
+            for (var it = this.installing.entrySet().iterator(); it.hasNext(); ) {
+                var e = it.next();
+                if (System.currentTimeMillis() - e.getValue() < 1200L) continue;
+                it.remove();
+                if (!s.data.settings.installed.contains(e.getKey())) s.data.settings.installed.add(e.getKey());
+                s.data.changed();
+                PhoneSounds.message();
+            }
+        }
+
+        /** GET / OPEN / progress ring, centred in a w x h pill at x, y. */
+        private void action(PhoneScreen s, PhoneGfx g, Info i, float x, float y, float w, float h, boolean onDark) {
+            Long started = this.installing.get(i.id);
+            float cx = x + w / 2, cy = y + h / 2;
+            if (started != null) {
+                float t01 = Math.min(1f, (System.currentTimeMillis() - started) / 1200f);
+                float r = h / 2 - 1;
+                g.circle(cx, cy, r, onDark ? 0x55FFFFFF : s.sep());
+                g.circle(cx, cy, r - 1.6f, onDark ? 0xFF1C1C1E : s.bg());
+                for (int k = 0; k < 36; k++) {
+                    if (k * 10 > t01 * 360f) break;
+                    double a = Math.toRadians(k * 10 - 90);
+                    g.rect(cx + (float) Math.cos(a) * (r - 0.8f) - 0.8f, cy + (float) Math.sin(a) * (r - 0.8f) - 0.8f, 1.6f, 1.6f, s.accent());
+                }
+                g.rect(cx - 1.5f, cy - 1.5f, 3, 3, s.accent());
+                return;
+            }
+            boolean has = s.data.settings.installed.contains(i.id);
+            int bg = onDark ? 0x40FFFFFF : (s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE);
+            int fg = onDark ? 0xFFFFFFFF : s.accent();
+            if (has) PhoneUi.button(s, g, x, y, w, h, "OPEN", bg, fg, () -> s.launch(create(i.id), cx, cy));
+            else PhoneUi.button(s, g, x, y, w, h, "GET", bg, fg, () -> this.installing.put(i.id, System.currentTimeMillis()));
+        }
 
         @Override
         void render(PhoneScreen s, PhoneGfx g) {
+            tickInstall(s);
             g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, s.bg());
-            this.sc.update(s.dt, 400, PhoneGfx.H - 18);
-            g.clip(0, 18, PhoneGfx.W, PhoneGfx.H - 18);
-            float y = PhoneUi.largeTitle(s, g, "App Store", 0) - this.sc.off;
-            // featured card
-            g.round(8, y, PhoneGfx.W - 16, 74, 10, 0xFF2B1B05);
-            PhoneGfx.Tex wall = PhoneGfx.asset("wall_badlands.jpg");
-            if (wall != null) g.cover(wall, 8, y, PhoneGfx.W - 16, 74, 0xFFB0B0B0);
-            g.gradient(8, y + 20, PhoneGfx.W - 16, 54, 0x00000000, 0xCC000000);
-            g.text("FEATURED", 16, y + 8, 0xFFFFCC00, 0.55f);
-            g.text("Bee Line", 16, y + 44, 0xFFFFFFFF, 1.1f);
-            g.text("How far can your bee fly?", 16, y + 60, 0xCCFFFFFF, 0.55f);
-            PhoneGfx.Tex bee = PhoneGfx.asset("icon_game.png");
-            g.image(bee, PhoneGfx.W - 50, y + 36, 30, 30);
-            y += 82;
-            PhoneUi.sectionLabel(s, g, "Apps & games", y);
-            y += 10;
-            for (Info i : APPS) {
-                if (!i.store) continue;
-                PhoneGfx.Tex t = PhoneGfx.asset(i.icon);
-                g.image(t, 10, y + 4, 30, 30);
-                g.text(i.name, 46, y + 6, s.fg(), 0.78f);
-                List<String> lines = g.wrap(i.blurb, 90, 0.5f);
-                for (int l = 0; l < Math.min(2, lines.size()); l++) g.text(lines.get(l), 46, y + 18 + l * 8, s.sub(), 0.5f);
-                boolean has = s.data.settings.installed.contains(i.id);
-                Long started = this.installing.get(i.id);
-                float bx = PhoneGfx.W - 46;
-                if (started != null) {
-                    float t01 = Math.min(1f, (System.currentTimeMillis() - started) / 1200f);
-                    g.circle(bx + 18, y + 19, 9, s.sep());
-                    float a = t01 * 360f;
-                    for (int k = 0; k < 24; k++) {
-                        if (k * 15 > a) break;
-                        double r = Math.toRadians(k * 15 - 90);
-                        g.rect(bx + 18 + (float) Math.cos(r) * 7.5f - 1, y + 19 + (float) Math.sin(r) * 7.5f - 1, 2, 2, s.accent());
-                    }
-                    if (t01 >= 1f) {
-                        this.installing.remove(i.id);
-                        if (!s.data.settings.installed.contains(i.id)) s.data.settings.installed.add(i.id);
-                        s.data.changed();
-                        PhoneSounds.message();
-                    }
-                } else if (has) {
-                    final float iy = y;
-                    PhoneUi.button(s, g, bx, y + 11, 36, 16, "OPEN", s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE, s.accent(), () -> s.launch(create(i.id), bx + 18, iy + 19));
-                    PhoneUi.iconButton(s, g, "trash", bx - 13, y + 15, 7, s.sub(), () -> {
-                        s.data.settings.installed.remove(i.id);
-                        s.data.settings.dock.remove(i.id);
-                        s.data.changed();
-                    });
-                } else {
-                    PhoneUi.button(s, g, bx, y + 11, 36, 16, "GET", s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE, s.accent(), () -> this.installing.put(i.id, System.currentTimeMillis()));
-                }
-                PhoneUi.rowSep(s, g, 46, y + 39);
-                y += 42;
+            if (this.page != null) {
+                page(s, g, this.page);
+                return;
+            }
+            List<Info> apps = new ArrayList<>();
+            for (Info i : APPS) if (i.store) apps.add(i);
+            float listTop = 18;
+            float headH = 8 + g.th(1.45f) + 10;
+            float content = 4 + headH + 96 + 16 + 12 + apps.size() * 40 + 16;
+            this.sc.update(s.dt, content, PhoneGfx.H - listTop);
+            this.sc.top = listTop;
+            g.clip(0, listTop, PhoneGfx.W, PhoneGfx.H - listTop);
+            float y = 22 - this.sc.off;
+            String date = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ENGLISH)).toUpperCase(java.util.Locale.ROOT);
+            g.text(date, 12, y, s.sub(), 0.55f);
+            g.text("Today", 12, y + 8, s.fg(), 1.45f);
+            y += headH;
+            // featured: one card at a time, changes every 5 seconds
+            int fi = (int) ((System.currentTimeMillis() - this.openedAt) / 5000L) % FEATURED.length;
+            Info f = info(FEATURED[fi]);
+            float cw = PhoneGfx.W - 20, ch = 96;
+            g.round(10, y, cw, ch, 12, 0xFF1C1C1E);
+            PhoneGfx.Tex art = PhoneGfx.asset(ART.get(f.id));
+            if (art != null) g.cover(art, 10, y, cw, ch, 0xFFB8B8B8);
+            g.gradient(10, y + 30, cw, ch - 30, 0x00000000, 0xE6000000);
+            String tag = fi == 2 ? "FEATURED" : "NEW";
+            g.round(18, y + 9, g.tw(tag, 0.5f) + 10, 11, 5.5f, fi == 2 ? 0xFFFFCC00 : 0xFFFF453A);
+            g.text(tag, 23, y + 9 + (11 - g.th(0.5f)) / 2 + 0.5f, fi == 2 ? 0xFF1C1C1E : 0xFFFFFFFF, 0.5f);
+            float iy = y + ch - 34;
+            g.image(PhoneGfx.asset(f.icon), 18, iy, 26, 26);
+            g.text(g.fit(f.name, cw - 92, 0.85f), 50, iy + 3, 0xFFFFFFFF, 0.85f);
+            g.text(g.fit(TAGLINE.get(f.id), cw - 92, 0.5f), 50, iy + 15, 0xCCFFFFFF, 0.5f);
+            action(s, g, f, 10 + cw - 46, iy + 5, 38, 16, true);
+            final Info ff = f;
+            s.hit(10, y, cw - 52, ch, () -> {
+                this.page = ff;
+                this.sc.off = 0;
+            });
+            for (int k = 0; k < FEATURED.length; k++) g.circle(PhoneGfx.W / 2 - (FEATURED.length - 1) * 4 + k * 8, y + ch + 6, 1.8f, k == fi ? s.fg() : s.sep());
+            y += ch + 16;
+            PhoneUi.sectionLabel(s, g, "All apps", y);
+            y += 12;
+            for (Info i : apps) {
+                float ry = y;
+                boolean h = s.hit(8, ry, PhoneGfx.W - 62, 36, () -> {
+                    this.page = i;
+                    this.sc.off = 0;
+                });
+                if (h) g.round(6, ry, PhoneGfx.W - 12, 36, 8, s.sep());
+                g.image(PhoneGfx.asset(i.icon), 12, ry + 4, 28, 28);
+                float tx = 48, tw = PhoneGfx.W - 48 - 56;
+                g.text(g.fit(i.name, tw, 0.72f), tx, ry + 18 - g.th(0.72f) - 1.5f, s.fg(), 0.72f);
+                g.text(g.fit(category(i.id), tw, 0.52f), tx, ry + 19.5f, s.sub(), 0.52f);
+                action(s, g, i, PhoneGfx.W - 50, ry + 10, 40, 16, false);
+                if (i != apps.get(apps.size() - 1)) PhoneUi.rowSep(s, g, 48, ry + 38.5f);
+                y += 40;
             }
             g.unclip();
+            this.sc.paint(s, g);
             g.rect(0, 0, PhoneGfx.W, 18, s.bg());
+        }
+
+        /** One app's page: big icon, name, category, GET / OPEN, the full description, remove. */
+        private void page(PhoneScreen s, PhoneGfx g, Info i) {
+            float top = 37;
+            List<String> lines = g.wrap(i.blurb, PhoneGfx.W - 32, 0.62f);
+            float content = 10 + 70 + 10 + g.th(0.72f) + 6 + lines.size() * (g.th(0.62f) + 3) + 12 + 30;
+            this.sc.update(s.dt, content, PhoneGfx.H - top);
+            this.sc.top = top;
+            g.clip(0, top, PhoneGfx.W, PhoneGfx.H - top);
+            float y = top + 10 - this.sc.off;
+            g.image(PhoneGfx.asset(i.icon), 14, y, 56, 56);
+            g.text(g.fit(i.name, PhoneGfx.W - 92, 0.95f), 80, y + 6, s.fg(), 0.95f);
+            g.text(g.fit(category(i.id), PhoneGfx.W - 92, 0.58f), 80, y + 6 + g.th(0.95f) + 3, s.sub(), 0.58f);
+            action(s, g, i, 80, y + 38, 48, 18, false);
+            y += 70;
+            g.rect(14, y, PhoneGfx.W - 28, 0.6f, s.sep());
+            y += 10;
+            g.text("About this app", 16, y, s.fg(), 0.72f);
+            y += g.th(0.72f) + 6;
+            for (String l : lines) {
+                g.text(l, 16, y, s.sub(), 0.62f);
+                y += g.th(0.62f) + 3;
+            }
+            y += 12;
+            if (s.data.settings.installed.contains(i.id)) {
+                PhoneUi.button(s, g, 16, y, PhoneGfx.W - 32, 20, "Remove app", s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE, 0xFFFF453A, () -> {
+                    s.data.settings.installed.remove(i.id);
+                    s.data.settings.dock.remove(i.id);
+                    s.data.changed();
+                });
+            }
+            g.unclip();
+            this.sc.paint(s, g);
+            PhoneUi.navBar(s, g, "", "Apps", () -> back(s));
         }
     }
 
@@ -2306,6 +2468,686 @@ final class PhoneApps {
         }
     }
 
+    // =================================================================== Maps (explored surface + waypoints)
+
+    static final class Maps extends App {
+        private static final float TOP = 50, BAR = 44;
+        private static final int PAPER = 0xFF15171C;
+        private String server, dim;
+        private double cx, cz;
+        private float zoom = 1f;
+        private boolean follow = true;
+        /** 0 map, 1 waypoint list, 2 edit, 3 send to a friend, 4 server list */
+        int mode;
+        private PhoneMaps.Waypoint editing;
+        private final PhoneUi.Field name = new PhoneUi.Field("Name", v -> {});
+        private boolean panning, moved;
+        private float lastX, lastY, startX, startY;
+        private String note;
+        private long noteAt;
+
+        @Override
+        boolean lightStatus() {
+            return true;
+        }
+
+        @Override
+        void opened(PhoneScreen s) {
+            this.server = PhoneMaps.currentKey();
+            this.dim = PhoneMaps.currentDim();
+            if (this.server == null) {
+                // not in a world: the most recently played server
+                PhoneMaps.Server best = null;
+                for (PhoneMaps.Server sv : PhoneMaps.servers().values()) if (best == null || sv.seen > best.seen) best = sv;
+                if (best != null) pickServer(best.key);
+            }
+        }
+
+        @Override
+        void closed() {
+            commitName();
+            PhoneMaps.saveAll();
+        }
+
+        private boolean here() {
+            return this.server != null && this.server.equals(PhoneMaps.currentKey()) && this.dim.equals(PhoneMaps.currentDim());
+        }
+
+        private void pickServer(String key) {
+            this.server = key;
+            List<String> ds = PhoneMaps.dims(key);
+            this.dim = key.equals(PhoneMaps.currentKey()) ? PhoneMaps.currentDim() : ds.contains("minecraft:overworld") || ds.isEmpty() ? "minecraft:overworld" : ds.get(0);
+            centreOnData();
+        }
+
+        /** Somewhere with map data (newest tile), or the player if they are here. */
+        private void centreOnData() {
+            this.follow = here();
+            if (this.follow) return;
+            this.cx = this.cz = 0;
+            try (var st = Files.list(PhoneMaps.dir().resolve(this.server).resolve(this.dim.replaceFirst(":", "_")))) {
+                Path newest = st.filter(f -> f.toString().endsWith(".png")).max(java.util.Comparator.comparingLong(f -> f.toFile().lastModified())).orElse(null);
+                if (newest != null) {
+                    String[] p = newest.getFileName().toString().replace(".png", "").split("_");
+                    this.cx = Integer.parseInt(p[0]) * PhoneMaps.TILE + PhoneMaps.TILE / 2.0;
+                    this.cz = Integer.parseInt(p[1]) * PhoneMaps.TILE + PhoneMaps.TILE / 2.0;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        private String serverName(String key) {
+            if (key == null) return "No world";
+            PhoneMaps.Server sv = PhoneMaps.servers().get(key);
+            if (sv != null && sv.name != null && !sv.name.isBlank()) return sv.name;
+            return key.replaceFirst("^(mp|sp)_", "");
+        }
+
+        private void toast(String t) {
+            this.note = t;
+            this.noteAt = System.currentTimeMillis();
+        }
+
+        private void commitName() {
+            if (this.editing == null) return;
+            String n = this.name.value().trim();
+            if (!n.isEmpty() && !n.equals(this.editing.name)) {
+                this.editing.name = n.length() > 32 ? n.substring(0, 32) : n;
+                PhoneMaps.saveWaypoints();
+            }
+        }
+
+        void edit(PhoneScreen s, PhoneMaps.Waypoint w) {
+            this.editing = w;
+            this.name.set(w.name);
+            this.name.max = 32;
+            this.mode = 2;
+            this.sc.off = 0;
+        }
+
+        @Override
+        boolean back(PhoneScreen s) {
+            s.focus = null;
+            if (this.mode == 3) {
+                this.mode = 2;
+                return true;
+            }
+            if (this.mode == 2) {
+                commitName();
+                this.mode = 1;
+                return true;
+            }
+            if (this.mode != 0) {
+                this.mode = 0;
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        void press(PhoneScreen s, float x, float y) {
+            if (this.mode != 0) {
+                super.press(s, x, y);
+                return;
+            }
+            boolean inMap = y > TOP && y < PhoneGfx.H - BAR && !(x > PhoneGfx.W - 30 && y > PhoneGfx.H - BAR - 84);
+            this.panning = inMap;
+            this.moved = false;
+            this.lastX = this.startX = x;
+            this.lastY = this.startY = y;
+        }
+
+        @Override
+        void drag(PhoneScreen s, float dx, float dy) {
+            if (this.mode != 0) super.drag(s, dx, dy);
+        }
+
+        @Override
+        void release(PhoneScreen s) {
+            if (this.mode != 0) super.release(s);
+            this.panning = false;
+        }
+
+        @Override
+        void scroll(PhoneScreen s, float v) {
+            if (this.mode != 0) {
+                super.scroll(s, v);
+                return;
+            }
+            zoomBy(v > 0 ? 1.25f : 0.8f);
+        }
+
+        private void zoomBy(float k) {
+            this.zoom = Math.max(0.125f, Math.min(4f, this.zoom * k));
+        }
+
+        @Override
+        boolean key(PhoneScreen s, int code) {
+            if (this.mode == 0) {
+                if (code == 61 || code == 334) {
+                    zoomBy(1.25f);
+                    return true;
+                }
+                if (code == 45 || code == 333) {
+                    zoomBy(0.8f);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        void render(PhoneScreen s, PhoneGfx g) {
+            g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, this.mode == 0 ? PAPER : s.bg());
+            switch (this.mode) {
+                case 1 -> list(s, g);
+                case 2 -> editor(s, g);
+                case 3 -> share(s, g);
+                case 4 -> servers(s, g);
+                default -> map(s, g);
+            }
+            if (this.note != null && System.currentTimeMillis() - this.noteAt < 2200L) {
+                float w = Math.min(PhoneGfx.W - 20, g.tw(this.note, 0.62f) + 20);
+                g.round(PhoneGfx.W / 2 - w / 2, PhoneGfx.H - 74, w, 18, 9, 0xEE2C2D35);
+                g.textC(g.fit(this.note, w - 10, 0.62f), PhoneGfx.W / 2, PhoneGfx.H - 74 + (18 - g.th(0.62f)) / 2 + 0.5f, 0xFFFFFFFF, 0.62f);
+            }
+        }
+
+        // ------------------------------------------------------------ map
+
+        private void map(PhoneScreen s, PhoneGfx g) {
+            class_310 mc = class_310.method_1551();
+            boolean here = here() && mc.field_1724 != null;
+            if (this.server == null) {
+                g.textC("No maps yet", PhoneGfx.W / 2, 140, 0xFFFFFFFF, 0.85f);
+                List<String> l = g.wrap("Join a server or world. Maps draws everything you explore, by itself.", PhoneGfx.W - 40, 0.6f);
+                for (int i = 0; i < l.size(); i++) g.textC(l.get(i), PhoneGfx.W / 2, 158 + i * 10, 0xAAFFFFFF, 0.6f);
+                return;
+            }
+            float mapH = PhoneGfx.H - BAR - TOP, mx0 = PhoneGfx.W / 2, my0 = TOP + mapH / 2;
+            // panning with the mouse held (works sideways too, independent of the phone's drag threshold)
+            if (this.panning && s.mouseDown) {
+                float dx = s.mx - this.lastX, dy = s.my - this.lastY;
+                if (Math.abs(s.mx - this.startX) + Math.abs(s.my - this.startY) > 3) this.moved = true;
+                if (this.moved && (dx != 0 || dy != 0)) {
+                    this.follow = false;
+                    this.cx -= dx / this.zoom;
+                    this.cz -= dy / this.zoom;
+                }
+                this.lastX = s.mx;
+                this.lastY = s.my;
+            } else if (!s.mouseDown) {
+                this.panning = false;
+            }
+            if (this.follow && here) {
+                this.cx = mc.field_1724.method_23317();
+                this.cz = mc.field_1724.method_23321();
+            }
+            g.clip(0, TOP, PhoneGfx.W, mapH);
+            // unexplored: a faint grid every 16 blocks (once you zoom in) or 256 blocks
+            int step = this.zoom >= 1f ? 16 : this.zoom >= 0.25f ? 64 : 256;
+            double left = this.cx - mx0 / this.zoom, topB = this.cz - (my0 - TOP) / this.zoom;
+            for (double gx = Math.floor(left / step) * step; (gx - left) * this.zoom < PhoneGfx.W; gx += step) {
+                g.rect((float) ((gx - left) * this.zoom), TOP, 0.5f, mapH, 0x0FFFFFFF);
+            }
+            for (double gz = Math.floor(topB / step) * step; (gz - topB) * this.zoom < mapH; gz += step) {
+                g.rect(0, TOP + (float) ((gz - topB) * this.zoom), PhoneGfx.W, 0.5f, 0x0FFFFFFF);
+            }
+            int t0x = (int) Math.floor(left / PhoneMaps.TILE), t0z = (int) Math.floor(topB / PhoneMaps.TILE);
+            int t1x = (int) Math.floor((left + PhoneGfx.W / this.zoom) / PhoneMaps.TILE), t1z = (int) Math.floor((topB + mapH / this.zoom) / PhoneMaps.TILE);
+            int[] uploads = {3};
+            int loads = 2;
+            float ts = PhoneMaps.TILE * this.zoom;
+            for (int tz = t0z; tz <= t1z; tz++) {
+                for (int tx = t0x; tx <= t1x; tx++) {
+                    PhoneMaps.Tile t = PhoneMaps.cached(this.server, this.dim, tx, tz);
+                    if (t == null && loads > 0 && !PhoneMaps.knownEmpty(this.server, this.dim, tx, tz)) {
+                        loads--;
+                        t = PhoneMaps.tile(this.server, this.dim, tx, tz, false);
+                    }
+                    if (t == null) continue;
+                    PhoneGfx.Tex tex = PhoneMaps.texture(t, uploads);
+                    if (tex != null) g.image(tex, (float) ((tx * (double) PhoneMaps.TILE - left) * this.zoom), TOP + (float) ((tz * (double) PhoneMaps.TILE - topB) * this.zoom), ts, ts);
+                }
+            }
+            // waypoints of this world
+            for (PhoneMaps.Waypoint w : new ArrayList<>(PhoneMaps.waypoints())) {
+                if (!w.server.equals(this.server) || !w.dim.equals(this.dim)) continue;
+                float px = (float) ((w.x + 0.5 - left) * this.zoom), py = TOP + (float) ((w.z + 0.5 - topB) * this.zoom);
+                if (px < -40 || px > PhoneGfx.W + 40 || py < TOP - 20 || py > TOP + mapH + 20) continue;
+                g.circle(px, py, 4.6f, 0xFFFFFFFF);
+                g.circle(px, py, 3.4f, w.color);
+                String label = g.fit(w.name, 70, 0.5f);
+                float lw = g.tw(label, 0.5f) + 6;
+                g.round(px - lw / 2, py + 6, lw, g.th(0.5f) + 3, 3, 0xB0000000);
+                g.textC(label, px, py + 7.5f, 0xFFFFFFFF, 0.5f);
+                s.hit(px - 7, py - 7, 14, 14, () -> {
+                    if (!this.moved) edit(s, w);
+                });
+            }
+            // the player: a blue dot with a white rim and a heading tick
+            if (here) {
+                var pl = mc.field_1724;
+                float px = (float) ((pl.method_23317() - left) * this.zoom), py = TOP + (float) ((pl.method_23321() - topB) * this.zoom);
+                double yaw = Math.toRadians(pl.method_36454());
+                float hx = (float) -Math.sin(yaw), hz = (float) Math.cos(yaw);
+                for (int i = 1; i <= 3; i++) g.circle(px + hx * (4 + i * 1.6f), py + hz * (4 + i * 1.6f), 1.5f - i * 0.25f, 0xFFFFFFFF);
+                g.circle(px, py, 4.4f, 0xFFFFFFFF);
+                g.circle(px, py, 3.3f, 0xFF0A84FF);
+            }
+            g.unclip();
+            // top bar: server (tap: other servers) and dimension (tap: next dimension)
+            g.rect(0, 0, PhoneGfx.W, TOP, 0xF2101216);
+            g.rect(0, TOP, PhoneGfx.W, 0.6f, 0x22FFFFFF);
+            String sn = g.fit(serverName(this.server), PhoneGfx.W - 40, 0.8f);
+            boolean hs = s.hit(10, 19, PhoneGfx.W - 20, 15, () -> this.mode = 4);
+            float nw = g.tw(sn, 0.8f);
+            g.text(sn, PhoneGfx.W / 2 - (nw + 9) / 2, 22, hs ? 0xFFCCE4FF : 0xFFFFFFFF, 0.8f);
+            PhoneUi.glyph(g, "down", PhoneGfx.W / 2 + (nw + 9) / 2 - 6, 23, 6, 0xAAFFFFFF);
+            List<String> ds = PhoneMaps.dims(this.server);
+            if (!ds.contains(this.dim)) ds.add(this.dim);
+            String dn = PhoneMaps.dimName(this.dim) + (here ? "  ·  you are here" : "");
+            boolean hd = ds.size() > 1 && s.hit(20, 34, PhoneGfx.W - 40, 13, () -> {
+                int i = ds.indexOf(this.dim);
+                this.dim = ds.get((i + 1) % ds.size());
+                centreOnData();
+            });
+            g.textC(dn, PhoneGfx.W / 2, 37, hd ? 0xFFFFFFFF : 0x99FFFFFF, 0.55f);
+            // coordinates of the player (or the map centre)
+            String co = here ? "X " + mc.field_1724.method_31477() + "   Z " + mc.field_1724.method_31479() : "X " + (int) Math.floor(this.cx) + "   Z " + (int) Math.floor(this.cz);
+            float cw = g.tw(co, 0.55f) + 12;
+            g.round(8, TOP + 7, cw, 14, 7, 0xCC000000);
+            g.text(co, 14, TOP + 7 + (14 - g.th(0.55f)) / 2 + 0.5f, 0xFFFFFFFF, 0.55f);
+            // zoom and locate, stacked at the right
+            float bx = PhoneGfx.W - 26, by = PhoneGfx.H - BAR - 80;
+            g.round(bx, by, 20, 40, 10, 0xE62C2D35);
+            g.rect(bx + 4, by + 20, 12, 0.6f, 0x33FFFFFF);
+            boolean zi = s.hit(bx, by, 20, 20, () -> zoomBy(1.4f));
+            boolean zo = s.hit(bx, by + 20, 20, 20, () -> zoomBy(1 / 1.4f));
+            PhoneUi.glyph(g, "plus", bx + 6, by + 6, 8, zi ? 0xFFFFFFFF : 0xDDFFFFFF);
+            PhoneUi.glyph(g, "minus", bx + 6, by + 26, 8, zo ? 0xFFFFFFFF : 0xDDFFFFFF);
+            boolean lo = s.hit(bx, by + 46, 20, 20, () -> {
+                if (here()) this.follow = true;
+                else toast("You are not in this world");
+            });
+            g.circle(bx + 10, by + 56, 10, this.follow && here ? 0xFF0A84FF : 0xE62C2D35);
+            PhoneUi.glyph(g, "target", bx + 6, by + 52, 8, lo ? 0xFFFFFFFF : 0xDDFFFFFF);
+            // bottom bar
+            float yb = PhoneGfx.H - BAR;
+            g.rect(0, yb, PhoneGfx.W, BAR, 0xF2101216);
+            g.rect(0, yb, PhoneGfx.W, 0.6f, 0x22FFFFFF);
+            float bw = (PhoneGfx.W - 26) / 2f;
+            PhoneUi.button(s, g, 10, yb + 8, bw, 20, "Add waypoint", 0xFF0A84FF, 0xFFFFFFFF, () -> {
+                int x, y, z;
+                if (here()) {
+                    x = mc.field_1724.method_31477();
+                    y = mc.field_1724.method_31478();
+                    z = mc.field_1724.method_31479();
+                } else {
+                    x = (int) Math.floor(this.cx);
+                    y = 64;
+                    z = (int) Math.floor(this.cz);
+                }
+                int n = 1;
+                for (PhoneMaps.Waypoint w : PhoneMaps.waypoints()) if (w.server.equals(this.server)) n++;
+                PhoneMaps.Waypoint w = PhoneMaps.add("Waypoint " + n, this.server, serverName(this.server), this.dim, x, y, z, PhoneMaps.COLORS[(n - 1) % PhoneMaps.COLORS.length]);
+                edit(s, w);
+                s.focus = this.name;
+            });
+            int count = 0;
+            for (PhoneMaps.Waypoint w : PhoneMaps.waypoints()) if (w.server.equals(this.server)) count++;
+            PhoneUi.button(s, g, 16 + bw, yb + 8, bw, 20, "Waypoints" + (count > 0 ? " (" + count + ")" : ""), 0xFF2C2D35, 0xFFFFFFFF, () -> {
+                this.mode = 1;
+                this.sc.off = 0;
+            });
+        }
+
+        // ------------------------------------------------------------ waypoint list
+
+        private void list(PhoneScreen s, PhoneGfx g) {
+            List<PhoneMaps.Waypoint> all = new ArrayList<>(PhoneMaps.waypoints());
+            // this server first, then the others; newest first inside each
+            all.sort((a, b) -> {
+                boolean ah = a.server.equals(this.server), bh = b.server.equals(this.server);
+                if (ah != bh) return ah ? -1 : 1;
+                int c = a.serverName.compareToIgnoreCase(b.serverName);
+                return c != 0 ? c : Long.compare(b.at, a.at);
+            });
+            float top = 37, view = PhoneGfx.H - top - 10;
+            float content = 8;
+            String sec = null;
+            for (PhoneMaps.Waypoint w : all) {
+                if (!w.serverName.equals(sec)) {
+                    sec = w.serverName;
+                    content += 18;
+                }
+                content += 30;
+            }
+            this.sc.update(s.dt, content + 10, view);
+            this.sc.top = top;
+            g.clip(0, top, PhoneGfx.W, view);
+            float y = top + 8 - this.sc.off;
+            class_310 mc = class_310.method_1551();
+            sec = null;
+            if (all.isEmpty()) {
+                PhoneUi.glyph(g, "pin", PhoneGfx.W / 2 - 8, top + 50, 16, s.sub());
+                g.textC("No waypoints yet", PhoneGfx.W / 2, top + 76, s.fg(), 0.75f);
+                List<String> l = g.wrap("Press Add waypoint on the map to save the spot you are standing on.", PhoneGfx.W - 40, 0.58f);
+                for (int i = 0; i < l.size(); i++) g.textC(l.get(i), PhoneGfx.W / 2, top + 92 + i * 9, s.sub(), 0.58f);
+            }
+            for (PhoneMaps.Waypoint w : all) {
+                if (!w.serverName.equals(sec)) {
+                    sec = w.serverName;
+                    PhoneUi.sectionLabel(s, g, g.fit(sec.isBlank() ? "Unknown server" : sec, PhoneGfx.W - 32, 0.6f), y + 6);
+                    y += 18;
+                }
+                if (y > top - 32 && y < top + view) {
+                    float ry = y;
+                    boolean h = s.hit(8, ry, PhoneGfx.W - 16, 28, () -> edit(s, w));
+                    g.round(8, ry, PhoneGfx.W - 16, 28, 8, h ? PhoneGfx.mix(s.card(), s.fg(), 0.06f) : s.card());
+                    g.circle(22, ry + 14, 6, w.color);
+                    PhoneUi.glyph(g, "pin", 19, ry + 11, 6, 0xFFFFFFFF);
+                    float right = PhoneGfx.W - 18;
+                    String dist = null;
+                    if (mc.field_1724 != null && w.server.equals(PhoneMaps.currentKey()) && w.dim.equals(PhoneMaps.currentDim())) {
+                        double d = Math.hypot(mc.field_1724.method_23317() - w.x, mc.field_1724.method_23321() - w.z);
+                        dist = d >= 1000 ? String.format(java.util.Locale.ROOT, "%.1fk", d / 1000) : Math.round(d) + " m";
+                    }
+                    PhoneUi.glyph(g, "next", right - 5, ry + 11, 6, s.sub());
+                    right -= 12;
+                    if (dist != null) {
+                        g.textR(dist, right, ry + 14 - g.th(0.6f) / 2, s.sub(), 0.6f);
+                        right -= g.tw(dist, 0.6f) + 6;
+                    }
+                    g.text(g.fit(w.name, right - 34, 0.7f), 34, ry + 5, s.fg(), 0.7f);
+                    g.text(g.fit(w.x + " / " + w.y + " / " + w.z + "  ·  " + PhoneMaps.dimName(w.dim), right - 34, 0.52f), 34, ry + 17, s.sub(), 0.52f);
+                }
+                y += 30;
+            }
+            g.unclip();
+            this.sc.paint(s, g);
+            PhoneUi.navBar(s, g, "Waypoints", "Map", () -> this.mode = 0);
+        }
+
+        // ------------------------------------------------------------ edit one waypoint
+
+        private void editor(PhoneScreen s, PhoneGfx g) {
+            PhoneMaps.Waypoint w = this.editing;
+            if (w == null || !PhoneMaps.waypoints().contains(w)) {
+                this.mode = 1;
+                return;
+            }
+            float y = 46;
+            PhoneUi.sectionLabel(s, g, "Name", y);
+            y += 10;
+            this.name.render(s, g, 8, y, PhoneGfx.W - 16, 22, 0.75f);
+            y += 32;
+            PhoneUi.sectionLabel(s, g, "Colour", y);
+            y += 10;
+            PhoneUi.group(s, g, y, 26);
+            float sw = (PhoneGfx.W - 16) / PhoneMaps.COLORS.length;
+            for (int i = 0; i < PhoneMaps.COLORS.length; i++) {
+                int c = PhoneMaps.COLORS[i];
+                float ccx = 8 + sw * i + sw / 2, ccy = y + 13;
+                boolean sel = (w.color | 0xFF000000) == c;
+                s.hit(ccx - 9, ccy - 9, 18, 18, () -> {
+                    w.color = c;
+                    PhoneMaps.saveWaypoints();
+                });
+                if (sel) g.circle(ccx, ccy, 8, s.fg());
+                g.circle(ccx, ccy, sel ? 6.5f : 7, c == 0xFFFFFFFF && !s.dark() ? 0xFFDADAE0 : c);
+                if (c == 0xFFFFFFFF && !s.dark()) g.circle(ccx, ccy, 6, c);
+            }
+            y += 36;
+            PhoneUi.sectionLabel(s, g, "Place", y);
+            y += 10;
+            PhoneUi.group(s, g, y, 48);
+            infoRow(s, g, y, "Position", w.x + " / " + w.y + " / " + w.z);
+            PhoneUi.rowSep(s, g, 16, y + 24);
+            infoRow(s, g, y + 24, "World", g.fit(w.serverName, 90, 0.62f) + " · " + PhoneMaps.dimName(w.dim));
+            y += 58;
+            float bw = PhoneGfx.W - 16;
+            PhoneUi.button(s, g, 8, y, bw, 20, "Show on map", 0xFF0A84FF, 0xFFFFFFFF, () -> {
+                commitName();
+                s.focus = null;
+                if (!w.server.equals(this.server)) pickServer(w.server);
+                this.dim = w.dim;
+                this.cx = w.x + 0.5;
+                this.cz = w.z + 0.5;
+                this.follow = false;
+                this.zoom = Math.max(this.zoom, 1f);
+                this.mode = 0;
+            });
+            y += 26;
+            PhoneUi.button(s, g, 8, y, bw, 20, "Send to a friend", s.dark() ? 0xFF2C2D35 : 0xFFE5E5EA, s.fg(), () -> {
+                commitName();
+                s.focus = null;
+                this.mode = 3;
+                this.sc.off = 0;
+            });
+            y += 26;
+            PhoneUi.button(s, g, 8, y, bw, 20, "Delete waypoint", s.dark() ? 0xFF2C2D35 : 0xFFE5E5EA, 0xFFFF453A, () -> {
+                PhoneMaps.remove(w);
+                this.editing = null;
+                s.focus = null;
+                this.mode = 1;
+                toast("Waypoint deleted");
+            });
+            PhoneUi.navBar(s, g, "Waypoint", "Back", () -> back(s));
+        }
+
+        private static void infoRow(PhoneScreen s, PhoneGfx g, float y, String label, String value) {
+            float ty = y + 12 - g.th(0.65f) / 2;
+            g.text(label, 16, ty, s.fg(), 0.65f);
+            g.textR(g.fit(value, PhoneGfx.W - 90, 0.62f), PhoneGfx.W - 16, y + 12 - g.th(0.62f) / 2, s.sub(), 0.62f);
+        }
+
+        // ------------------------------------------------------------ send to a friend
+
+        private void share(PhoneScreen s, PhoneGfx g) {
+            PhoneMaps.Waypoint w = this.editing;
+            float top = 37, view = PhoneGfx.H - top - 10;
+            List<PhoneNet.Friend> fr = new ArrayList<>(PhoneNet.friends);
+            this.sc.update(s.dt, 30 + fr.size() * 30 + 10, view);
+            this.sc.top = top;
+            g.clip(0, top, PhoneGfx.W, view);
+            float y = top + 8 - this.sc.off;
+            g.text(g.fit("Send \"" + (w == null ? "" : w.name) + "\" to", PhoneGfx.W - 32, 0.6f), 16, y + 4, s.sub(), 0.6f);
+            y += 18;
+            if (fr.isEmpty()) g.textC("Add friends in Contacts first", PhoneGfx.W / 2, y + 30, s.sub(), 0.65f);
+            for (PhoneNet.Friend f : fr) {
+                if (w != null && y > top - 30 && y < top + view) {
+                    float ry = y;
+                    boolean h = s.hit(8, ry, PhoneGfx.W - 16, 28, () -> {
+                        PhoneNet.sendWaypoint(f.uuid(), w);
+                        toast("Sent to " + f.name());
+                        this.mode = 2;
+                    });
+                    g.round(8, ry, PhoneGfx.W - 16, 28, 8, h ? PhoneGfx.mix(s.card(), s.fg(), 0.06f) : s.card());
+                    g.headRound(f.uuid(), f.name(), 14, ry + 5, 18);
+                    g.text(g.fit(f.name(), PhoneGfx.W - 80, 0.7f), 38, ry + 14 - g.th(0.7f) / 2, s.fg(), 0.7f);
+                    PhoneUi.glyph(g, "send", PhoneGfx.W - 26, ry + 10, 8, s.accent());
+                }
+                y += 30;
+            }
+            g.unclip();
+            this.sc.paint(s, g);
+            PhoneUi.navBar(s, g, "Send waypoint", "Back", () -> this.mode = 2);
+        }
+
+        // ------------------------------------------------------------ servers
+
+        private void servers(PhoneScreen s, PhoneGfx g) {
+            List<PhoneMaps.Server> all = new ArrayList<>(PhoneMaps.servers().values());
+            all.sort((a, b) -> Long.compare(b.seen, a.seen));
+            float top = 37, view = PhoneGfx.H - top - 10;
+            this.sc.update(s.dt, 16 + all.size() * 30 + 10, view);
+            this.sc.top = top;
+            g.clip(0, top, PhoneGfx.W, view);
+            float y = top + 8 - this.sc.off;
+            String cur = PhoneMaps.currentKey();
+            if (all.isEmpty()) g.textC("Play on a server to start its map", PhoneGfx.W / 2, top + 40, s.sub(), 0.65f);
+            for (PhoneMaps.Server sv : all) {
+                if (y > top - 30 && y < top + view) {
+                    float ry = y;
+                    boolean h = s.hit(8, ry, PhoneGfx.W - 16, 28, () -> {
+                        pickServer(sv.key);
+                        this.mode = 0;
+                    });
+                    boolean sel = sv.key.equals(this.server);
+                    g.round(8, ry, PhoneGfx.W - 16, 28, 8, h ? PhoneGfx.mix(s.card(), s.fg(), 0.06f) : s.card());
+                    g.round(14, ry + 5, 18, 18, 5, sv.key.startsWith("sp_") ? 0xFF34C759 : 0xFF0A84FF);
+                    PhoneUi.glyph(g, sv.key.startsWith("sp_") ? "people" : "grid", 19, ry + 10, 8, 0xFFFFFFFF);
+                    float right = PhoneGfx.W - 16;
+                    if (sel) {
+                        PhoneUi.glyph(g, "check", right - 8, ry + 10, 8, s.accent());
+                        right -= 14;
+                    }
+                    g.text(g.fit(serverName(sv.key), right - 40, 0.7f), 38, ry + 5, s.fg(), 0.7f);
+                    String sub = sv.key.equals(cur) ? "Playing now" : "Last played " + PhoneUi.ago(sv.seen);
+                    g.text(g.fit(sub, right - 40, 0.52f), 38, ry + 17, sv.key.equals(cur) ? 0xFF34C759 : s.sub(), 0.52f);
+                }
+                y += 30;
+            }
+            g.unclip();
+            this.sc.paint(s, g);
+            PhoneUi.navBar(s, g, "Servers", "Map", () -> this.mode = 0);
+        }
+    }
+
+    // =================================================================== Netflix (always sideways, like a tablet)
+
+    static final class Netflix extends App {
+        static final int RED = 0xFFE50914;
+        private boolean touching, moved;
+        private float sx, sy, tx, ty;
+
+        @Override
+        boolean lightStatus() {
+            return true;
+        }
+
+        @Override
+        void closed() {
+            PhoneNetflix.close();
+        }
+
+        private static double cssX(float x) {
+            return Math.max(0, Math.min(PhoneNetflix.CSS_W - 1, x / PhoneGfx.H * PhoneNetflix.CSS_W));
+        }
+
+        private static double cssY(float y) {
+            return Math.max(0, Math.min(PhoneNetflix.CSS_H - 1, y / PhoneGfx.W * PhoneNetflix.CSS_H));
+        }
+
+        private static boolean live() {
+            return PhoneNetflix.ready && !PhoneNetflix.loggingIn() && PhoneNetflix.texture() != null;
+        }
+
+        @Override
+        boolean back(PhoneScreen s) {
+            if (PhoneNetflix.ready && PhoneNetflix.canGoBack()) {
+                PhoneNetflix.back();
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        void press(PhoneScreen s, float x, float y) {
+            this.touching = s.isLand() && live() && x >= 0 && x <= PhoneGfx.H && y >= 0 && y <= PhoneGfx.W;
+            this.moved = false;
+            this.sx = this.tx = x;
+            this.sy = this.ty = y;
+            if (this.touching) PhoneNetflix.hover(cssX(x), cssY(y));
+        }
+
+        @Override
+        void drag(PhoneScreen s, float dx, float dy) {
+            if (!this.touching) return;
+            this.tx += dx;
+            this.ty += dy;
+            if (Math.abs(this.tx - this.sx) + Math.abs(this.ty - this.sy) > 5) this.moved = true;
+            // dragging scrolls the page like a finger (rows sideways, the page up and down)
+            if (this.moved) PhoneNetflix.wheel(cssX(this.sx), cssY(this.sy), -dx * PhoneNetflix.CSS_W / PhoneGfx.H * 1.6, -dy * PhoneNetflix.CSS_H / PhoneGfx.W * 1.6);
+        }
+
+        @Override
+        void release(PhoneScreen s) {
+            if (!this.touching) return;
+            this.touching = false;
+            if (!this.moved) PhoneNetflix.tap(cssX(this.sx), cssY(this.sy));
+        }
+
+        @Override
+        void scroll(PhoneScreen s, float v) {
+            if (v != 0 && live()) PhoneNetflix.wheel(cssX(s.mx), cssY(s.my), 0, -v * 120);
+        }
+
+        @Override
+        boolean key(PhoneScreen s, int code) {
+            boolean ctrl = net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 341) || net.minecraft.class_3675.method_15987(class_310.method_1551().method_22683(), 345);
+            if (ctrl && code == 86) {
+                try {
+                    PhoneNetflix.paste(org.lwjgl.glfw.GLFW.glfwGetClipboardString(class_310.method_1551().method_22683().method_4490()));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+            PhoneNetflix.key(code);
+            return true;
+        }
+
+        @Override
+        void chr(PhoneScreen s, char c) {
+            PhoneNetflix.type(c);
+        }
+
+        /** Upright for a moment while the phone turns: just the logo. */
+        @Override
+        void render(PhoneScreen s, PhoneGfx g) {
+            PhoneNetflix.shown();
+            g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0xFF000000);
+            g.image(PhoneGfx.asset("icon_netflix.png"), PhoneGfx.W / 2 - 24, PhoneGfx.H / 2 - 24, 48, 48);
+        }
+
+        /** Sideways: the page edge to edge, or the start screen while it loads / signs in. */
+        void renderLand(PhoneScreen s, PhoneGfx g) {
+            PhoneNetflix.shown();
+            float w = PhoneGfx.H, h = PhoneGfx.W;
+            g.rect(0, 0, w, h, 0xFF000000);
+            PhoneGfx.Tex t = PhoneNetflix.loggingIn() ? null : PhoneNetflix.texture();
+            if (t != null) {
+                PhoneNetflix.viewPixels(g.X(w) - g.X(0));
+                g.pixelImage(t, 0, 0, w, h);
+                if (!this.touching && s.mx >= 0 && s.mx <= w && s.my >= 0 && s.my <= h) PhoneNetflix.hover(cssX(s.mx), cssY(s.my));
+                return;
+            }
+            g.gradient(0, 0, w, h, 0xFF1A0003, 0xFF000000);
+            g.image(PhoneGfx.asset("icon_netflix.png"), w / 2 - 20, 30, 40, 40);
+            float y = 84;
+            if (PhoneNetflix.loggingIn()) {
+                g.textC("Sign in in the Netflix window", w / 2, y, 0xFFFFFFFF, 0.72f);
+                g.textC("Close that window when you are done. You stay signed in.", w / 2, y + 13, 0xAAFFFFFF, 0.55f);
+                PhoneUi.button(s, g, w / 2 - 45, y + 30, 90, 18, "Cancel", 0xFF2C2D35, 0xFFFFFFFF, PhoneNetflix::cancelLogin);
+                return;
+            }
+            String p = PhoneNetflix.problem;
+            if (p != null) {
+                List<String> lines = g.wrap(p, w - 60, 0.6f);
+                for (int i = 0; i < Math.min(3, lines.size()); i++) g.textC(lines.get(i), w / 2, y + i * 10, 0xFFFF9F0A, 0.6f);
+                PhoneUi.button(s, g, w / 2 - 45, y + 36, 90, 18, "Try again", RED, 0xFFFFFFFF, PhoneNetflix::retry);
+                return;
+            }
+            for (int i = 0; i < 3; i++) {
+                float k = (float) (Math.sin(System.currentTimeMillis() / 180.0 - i * 0.9) * 0.5 + 0.5);
+                g.circle(w / 2 - 10 + i * 10, y + 4, 2.5f, PhoneGfx.alpha(RED, 0.35f + k * 0.65f));
+            }
+            PhoneUi.button(s, g, w / 2 - 60, h - 40, 120, 18, "Sign in in a window", RED, 0xFFFFFFFF, PhoneNetflix::openLogin);
+            g.textC("or sign in right here once Netflix has loaded", w / 2, h - 16, 0x88FFFFFF, 0.5f);
+        }
+    }
+
     // =================================================================== WhatsApp (WhatsApp Web, linked with a QR code)
 
     static final class WhatsApp extends App {
@@ -2690,7 +3532,7 @@ final class PhoneApps {
             float diff = ((yaw - this.shownYaw + 540) % 360) - 180;
             this.shownYaw += diff * Math.min(1f, s.dt * 8f);
             // compass dial
-            float cx = PhoneGfx.W / 2, cy = 92, r = 52;
+            float cx = PhoneGfx.W / 2, cy = 84, r = 50;
             g.circle(cx, cy, r + 3, 0xFF0A1A0E);
             g.circle(cx, cy, r, 0xFF1F3B24);
             String[] dirs = {"S", "W", "N", "E"};
@@ -2706,8 +3548,10 @@ final class PhoneApps {
                 g.textC(dirs[i], x, y - 3.5f, dirs[i].equals("N") ? 0xFFFF453A : 0xFFFFFFFF, 0.9f);
             }
             g.rect(cx - 1, cy - r - 6, 2, 10, 0xFFFFCC00);
-            g.textC(Math.round(yaw) + "° " + facing(yaw), cx, cy - 4, 0xFFFFFFFF, 0.8f);
-            float y = 158;
+            g.circle(cx, cy, 2.2f, 0xFFFFCC00);
+            // the heading sits under the dial, so it never covers the letters
+            g.textC(Math.round(yaw) + "° " + facing(yaw), cx, cy + r + 8, 0xFFFFFFFF, 0.8f);
+            float y = 160;
             int bx = (int) Math.floor(pl.method_23317()), by = (int) Math.floor(pl.method_23318()), bz = (int) Math.floor(pl.method_23321());
             card(s, g, y, "Position", bx + " / " + by + " / " + bz);
             boolean nether = mc.field_1687.method_27983() == net.minecraft.class_1937.field_25180;
@@ -2734,8 +3578,11 @@ final class PhoneApps {
 
         private static void card(PhoneScreen s, PhoneGfx g, float y, String label, String value) {
             g.round(10, y, PhoneGfx.W - 20, 26, 8, 0x33FFFFFF);
-            g.text(label, 18, y + 9, 0xAAFFFFFF, 0.6f);
-            g.textR(g.fit(value, PhoneGfx.W - 90, 0.78f), PhoneGfx.W - 18, y + 8, 0xFFFFFFFF, 0.78f);
+            g.text(label, 18, y + (26 - g.th(0.6f)) / 2 + 0.5f, 0xAAFFFFFF, 0.6f);
+            // long values (big coordinates) get smaller instead of being cut off
+            float room = PhoneGfx.W - 36 - g.tw(label, 0.6f) - 8, sz = 0.78f;
+            while (sz > 0.5f && g.tw(value, sz) > room) sz -= 0.04f;
+            g.textR(g.fit(value, room, sz), PhoneGfx.W - 18, y + (26 - g.th(sz)) / 2 + 0.5f, 0xFFFFFFFF, sz);
         }
     }
 }

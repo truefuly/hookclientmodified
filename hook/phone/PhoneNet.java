@@ -309,10 +309,15 @@ public final class PhoneNet {
             JsonObject p = JsonParser.parseString(new String(plain, StandardCharsets.UTF_8)).getAsJsonObject();
             String kind = p.has("k") ? p.get("k").getAsString() : "text";
             m.kind = switch (kind) {
-                case "image", "missed", "score", "text" -> kind;
+                case "image", "missed", "score", "text", "waypoint" -> kind;
                 default -> "text";
             };
             m.text = p.has("text") ? clip(p.get("text").getAsString(), 2000) : "";
+            if ("waypoint".equals(m.kind)) {
+                PhoneMaps.Waypoint w = p.has("wp") ? PhoneMaps.fromJson(p.get("wp").toString()) : null;
+                if (w == null) m.kind = "text";
+                else m.wp = PhoneMaps.toJson(w).toString();
+            }
             if ("image".equals(m.kind) && p.has("img")) {
                 byte[] img = Base64.getDecoder().decode(p.get("img").getAsString());
                 m.img = PhoneMedia.saveReceived(img, d.name(from));
@@ -344,6 +349,7 @@ public final class PhoneNet {
             case "image" -> "Sent you a photo";
             case "missed" -> "Tried to call you";
             case "score" -> m.text;
+            case "waypoint" -> "Sent you a waypoint";
             default -> m.text;
         };
         if (!d.settings.previews) text = "New message";
@@ -451,6 +457,20 @@ public final class PhoneNet {
         deliver(to, p, m);
     }
 
+    /** A waypoint for the friend's Maps app (older phones just show the text). */
+    static void sendWaypoint(String to, PhoneMaps.Waypoint w) {
+        JsonObject p = new JsonObject();
+        p.addProperty("k", "waypoint");
+        String text = "Waypoint: " + w.name + " (" + w.x + " / " + w.y + " / " + w.z + ")";
+        p.addProperty("text", text);
+        JsonObject wp = PhoneMaps.toJson(w);
+        p.add("wp", wp);
+        PhoneData.Msg m = local("waypoint", text);
+        m.wp = wp.toString();
+        PhoneData.get().add(to, m);
+        deliver(to, p, m);
+    }
+
     static void sendMissed(String to) {
         JsonObject p = new JsonObject();
         p.addProperty("k", "missed");
@@ -531,6 +551,7 @@ public final class PhoneNet {
         JsonObject p = new JsonObject();
         p.addProperty("k", m.kind);
         p.addProperty("text", m.text);
+        if ("waypoint".equals(m.kind) && m.wp != null) p.add("wp", JsonParser.parseString(m.wp));
         deliver(to, p, m);
     }
 

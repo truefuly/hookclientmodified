@@ -34,6 +34,7 @@ public final class PhoneData {
         public String kind = "text"; // text, image, missed, call, score, notice
         public String text = "";
         public String img;            // photo file name
+        public String wp;             // a shared waypoint (JSON), kind "waypoint"
         public long at;
         public int state;             // 0 sending, 1 sent, 2 failed, 3 read
     }

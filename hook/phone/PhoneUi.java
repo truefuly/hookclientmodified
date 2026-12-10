@@ -44,6 +44,11 @@ final class PhoneUi {
         GLYPHS.put("info", new String[]{"...11...", "...11...", "........", "..111...", "...11...", "...11...", "...11...", "..1111.."});
         GLYPHS.put("hand", new String[]{".1.1.1..", ".1.1.1..", ".1.1.1.1", ".1111111", "11111111", "1111111.", ".11111..", "..1111.."});
         GLYPHS.put("font", new String[]{"..11....", ".1111...", "11..11..", "11..11..", "111111..", "11..11.1", "11..1111", "11...111"});
+        GLYPHS.put("minus", new String[]{"........", "........", "........", "11111111", "11111111", "........", "........", "........"});
+        GLYPHS.put("pin", new String[]{"..1111..", ".111111.", "111..111", "111..111", ".111111.", "..1111..", "...11...", "...11..."});
+        GLYPHS.put("target", new String[]{"...11...", "..1111..", ".11..11.", "111..111", "111..111", ".11..11.", "..1111..", "...11..."});
+        GLYPHS.put("list", new String[]{"11.11111", "........", "........", "11.11111", "........", "........", "11.11111", "........"});
+        GLYPHS.put("share", new String[]{"...11...", "..1111..", ".1.11.1.", "...11...", "...11...", "1..11..1", "1......1", "11111111"});
         GLYPHS.put("search", new String[]{".1111...", "1....1..", "1....1..", "1....1..", ".1111...", ".....11.", "......11", "........"});
     }
 
@@ -84,7 +89,9 @@ final class PhoneUi {
             glyph(g, "back", 6, 21, 7, c);
             if (backLabel != null) g.text(g.fit(backLabel, 46, 0.8f), 15, 21.5f, c, 0.8f);
         }
-        g.textC(g.fit(title, 96, 0.85f), PhoneGfx.W / 2, 21.5f, s.fg(), 0.85f);
+        // the title stays centred and never runs into the back button
+        float left = back == null ? 8 : 15 + (backLabel == null ? 0 : Math.min(46, g.tw(backLabel, 0.8f))) + 6;
+        g.textC(g.fit(title, PhoneGfx.W - 2 * left, 0.85f), PhoneGfx.W / 2, 21.5f, s.fg(), 0.85f);
     }
 
     static boolean iconButton(PhoneScreen s, PhoneGfx g, String glyph, float x, float y, float size, int color, Runnable action) {

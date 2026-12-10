@@ -114,6 +114,7 @@ public final class PhoneModule extends Module {
         PhoneNet.start();
         PhoneSounds.tick();
         PhoneWhatsApp.keepAlive();
+        if (PhoneApps.installed("maps")) PhoneMaps.tick();
         // a WhatsApp call comes in while the phone is out: WhatsApp opens, its answer button is right there
         PhoneScreen ps = PhoneScreen.current;
         if (PhoneWhatsApp.callFrom != null && PhoneWhatsApp.callLaunch && ps != null) {

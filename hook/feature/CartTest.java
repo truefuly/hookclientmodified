@@ -848,6 +848,13 @@ final class CartTest {
             cmd("weather clear");
         }
         hook.phone.PhoneTest.tick(mc, clock);
+        if (System.getProperty("hook.mapsTest") != null) {
+            int[] mat = {140, 175, 330, 360, 390, 440, 560, 690, 770, 830, 870, 925, 965, 1005, 1045, 1085, 1125, 1165, 1200};
+            String[] mnames = {"mp_store", "mp_storepage", "mp_maps", "mp_list", "mp_edit", "mp_chat", "mp_netflix1", "mp_netflix2", "mp_menu_x0", "mp_menu_x1", "mp_menu_x2", "mp_home", "mp_settings", "mp_contacts", "mp_notes", "mp_calc", "mp_world", "mp_gallery", "mp_home2"};
+            for (int i = 0; i < mat.length; i++) if (clock == mat[i]) shot(mc, mnames[i]);
+            if (clock == 1220) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
+            return;
+        }
         int[] at = {100, 300, 420, 470, 495, 530, 600, 690, 760, 800, 840, 900, 975, 1070, 1135, 1160, 1330, 1470, 1530, 1560, 1612, 1660, 1682, 1710, 1900, 2100, 2300};
         String[] names = {"ph_home", "ph_contacts", "ph_chat", "ph_settings", "ph_display", "ph_store", "ph_game", "ph_camera", "ph_gallery", "ph_world", "ph_home2", "ph_ringing", "ph_call", "ph_third", "ph_ring", "ph_banner", "ph_tiktok1", "ph_tt_before", "ph_tt_after", "ph_side_tiktok", "ph_side_tiktok2", "ph_side_cam", "ph_selfie", "ph_focus_cam", "ph_fuzz1", "ph_fuzz2", "ph_fuzz3"};
         for (int i = 0; i < at.length; i++) if (clock == at[i]) shot(mc, names[i]);

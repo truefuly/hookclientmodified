@@ -48,8 +48,79 @@ public final class PhoneTest {
         }
     }
 
+    /** -Dhook.mapsTest: App Store, Maps with waypoints, a shared waypoint in a chat, Netflix and the Christmas theme. */
+    private static void maps(class_310 mc, int clock, PhoneScreen s) {
+        String fake = "069a79f4-44e9-4726-a5be-fca90e38aaf5";
+        if (clock == 60) {
+            PhoneModule.ensureOn();
+            PhoneData.get().settings.installed.clear();
+            PhoneData.get().settings.installed.add("world");
+            mc.method_1507(new PhoneScreen());
+        }
+        if (clock == 100 && s != null) s.launch(PhoneApps.create("appstore"), 90, 100);
+        if (clock == 150 && s != null && s.app instanceof PhoneApps.AppStore st) st.page = PhoneApps.info("maps");
+        if (clock == 180 && s != null) {
+            PhoneData.get().settings.installed.addAll(java.util.List.of("maps", "netflix"));
+            s.launch(PhoneApps.create("maps"), 90, 100);
+        }
+        if (clock == 300) {
+            String k = PhoneMaps.currentKey(), d = PhoneMaps.currentDim();
+            var pl = mc.field_1724;
+            int x = pl == null ? 0 : pl.method_31477(), z = pl == null ? 0 : pl.method_31479();
+            PhoneMaps.add("Home base", k, PhoneMaps.currentName(), d, x + 20, 70, z - 15, PhoneMaps.COLORS[0]);
+            PhoneMaps.add("Spawner under the old village", k, PhoneMaps.currentName(), d, x - 40, 40, z + 30, PhoneMaps.COLORS[3]);
+            PhoneMaps.add("Shop", k, PhoneMaps.currentName(), d, x + 5, 64, z + 45, PhoneMaps.COLORS[5]);
+            System.out.println("CARTTEST PHONE maps key=" + k + " dim=" + d + " wps=" + PhoneMaps.waypoints().size() + " " + PhoneMaps.debug());
+        }
+        if (clock == 340 && s != null && s.app instanceof PhoneApps.Maps m) m.mode = 1;
+        if (clock == 370 && s != null && s.app instanceof PhoneApps.Maps m) m.edit(s, PhoneMaps.waypoints().get(1));
+        if (clock == 400) {
+            PhoneData.Msg m = new PhoneData.Msg();
+            m.id = "t1";
+            m.kind = "waypoint";
+            m.text = "Waypoint: Diamond cave";
+            m.wp = PhoneMaps.toJson(PhoneMaps.add("tmp", "mp_play.example.net", "Example", "minecraft:overworld", 120, 12, -340, PhoneMaps.COLORS[2])).toString();
+            PhoneMaps.remove(PhoneMaps.waypoints().get(PhoneMaps.waypoints().size() - 1));
+            m.wp = m.wp.replace("\"tmp\"", "\"Diamond cave\"");
+            m.at = System.currentTimeMillis();
+            PhoneData.get().add(fake, m);
+            PhoneData.Msg mine = new PhoneData.Msg();
+            mine.id = "t2";
+            mine.mine = true;
+            mine.kind = "waypoint";
+            mine.text = "Waypoint: Home base";
+            mine.wp = PhoneMaps.toJson(PhoneMaps.waypoints().get(0)).toString();
+            mine.at = System.currentTimeMillis();
+            mine.state = 1;
+            PhoneData.get().add(fake, mine);
+            PhoneApps.Messages c = new PhoneApps.Messages();
+            c.chat = fake;
+            if (s != null) s.launch(c, 90, 100);
+        }
+        if (clock == 470 && s != null) s.launch(PhoneApps.create("netflix"), 90, 100);
+        if (clock == 700) System.out.println("CARTTEST PHONE netflix ready=" + PhoneNetflix.ready + " problem=" + PhoneNetflix.problem + " land=" + (s != null && s.landT > 0.5f));
+        if (clock == 702) PhoneNetflix.evalForTest("location.href.slice(0,60)+' w='+innerWidth+' dpr='+devicePixelRatio+' | '+document.title");
+        if (clock == 760 && s != null) s.close();
+        if (clock == 780) {
+            hook.module.modules.client.Hook.theme.setModeIndex(hook.feature.UiPalette.Christmas.ordinal());
+            mc.method_1507(new hook.feature.HookClickGuiScreen());
+        }
+        if (clock == 800 && mc.field_1755 instanceof hook.feature.HookClickGuiScreen gui) gui.testPage(hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class));
+        if (clock == 880) {
+            PhoneData.get().settings.installed.addAll(java.util.List.of("calc", "notes", "beeline"));
+            mc.method_1507(new PhoneScreen());
+        }
+        String[] tour = {"settings", "contacts", "notes", "calc", "world", "gallery"};
+        for (int i = 0; i < tour.length; i++) if (clock == 930 + i * 40 && s != null) s.launch(PhoneApps.create(tour[i]), 90, 100);
+        if (clock == 931 + 6 * 40 && s != null) s.closeApp();
+    }
+
     public static void tick(class_310 mc, int clock) {
         PhoneScreen s = screen();
+        if (System.getProperty("hook.mapsTest") != null) {
+            maps(mc, clock, s);
+            return;
+        }
         if (clock == 60) {
             PhoneModule.ensureOn();
             PhoneData.get().settings.installed.clear();

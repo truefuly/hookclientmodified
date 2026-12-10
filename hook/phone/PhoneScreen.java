@@ -404,7 +404,7 @@ public final class PhoneScreen extends class_437 {
         float s = scale();
         float[] L = layout();
         // YouTube full screen: the phone turns sideways
-        boolean wantLand = this.app instanceof PhoneApps.YouTube && !this.appClosing && this.closingAt < 0 && PhoneYouTube.land;
+        boolean wantLand = (this.app instanceof PhoneApps.YouTube && PhoneYouTube.land || this.app instanceof PhoneApps.Netflix) && !this.appClosing && this.closingAt < 0;
         float lt = wantLand ? 1f : 0f;
         if (this.landT < 0) this.landT = lt;
         this.landT += (lt - this.landT) * Math.min(1f, this.dt * 9f);
@@ -492,6 +492,14 @@ public final class PhoneScreen extends class_437 {
                 yt.renderLand(this, g);
                 drawVolume(g);
                 g.unclip();
+            } else if (this.landT >= 1f && this.app instanceof PhoneApps.Netflix nf) {
+                PhoneGfx g = this.g;
+                g.clip(0, 0, PhoneGfx.H, PhoneGfx.W);
+                nf.renderLand(this, g);
+                drawVolume(g);
+                g.unclip();
+            } else if (this.app instanceof PhoneApps.Netflix || this.closingApp instanceof PhoneApps.Netflix) {
+                PhoneNetflix.shown(); // keeps running while it turns
             } else {
                 PhoneYouTube.shown(); // keeps running while it turns
             }
@@ -746,6 +754,7 @@ public final class PhoneScreen extends class_437 {
         this.volumeAt = System.currentTimeMillis();
         PhoneTikTok.volume(v);
         PhoneYouTube.volume(v);
+        PhoneNetflix.volume(v);
         PhoneSounds.tap();
     }
 

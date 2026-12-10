@@ -24,12 +24,14 @@ public enum UiPalette {
     // light mode: plain soft white background, solid graphite panels so the text stays readable
     MatteWhite(0xF4F4F6, 0xFFFFFF, 0.0f, 0x26272D, 0xE7E8EC, 0xE7E8EC, 0xFFFFFF, 0x9A9BA3),
     // your own colors (Accent, Background, Panels, Glow in the client settings)
-    Custom(0x7C9CFF, 0x7C9CFF, 1.3f, 0x151826, 0x161A2A, 0x07080D, 0xFFFFFF, 0x7C9CFF);
+    Custom(0x7C9CFF, 0x7C9CFF, 1.3f, 0x151826, 0x161A2A, 0x07080D, 0xFFFFFF, 0x7C9CFF),
+    // limited edition (December to 6 January): candy red, warm fairy-light gold, pine green night, snow
+    Christmas(0xFF5A63, 0xFFD27A, 1.35f, 0x0E1F17, 0x123522, 0x050E09, 0xFFFFFF, 0xFF5A63);
 
     /** Order of the theme tiles (the enum order is fixed: configs store the index). */
-    private static final UiPalette[] SHOWN = {Clear, Black, White, Purple, Ocean, Rose, Mint, Amber, Crimson, MatteBlack, MatteWhite, Custom};
+    private static final UiPalette[] SHOWN_ALL = {Christmas, Clear, Black, White, Purple, Ocean, Rose, Mint, Amber, Crimson, MatteBlack, MatteWhite, Custom};
 
-    private static final int SIZE = 26;
+    private static final int SIZE = 27;
     private static final long BLEND_NS = 700000000L;
     private static UiPalette target;
     private static float[] from;
@@ -57,7 +59,7 @@ public enum UiPalette {
     }
 
     private float[] vector() {
-        float[] var1 = new float[26];
+        float[] var1 = new float[27];
         int accent = this.accent, light = this.light, glass = this.glass, top = this.bgTop, bottom = this.bgBottom, logo = this.logoBottom;
         if (this == Custom) {
             accent = custom(hook.module.modules.client.Hook.customAccent, accent);
@@ -80,6 +82,7 @@ public enum UiPalette {
         var1[23] = this == MatteBlack || this == MatteWhite ? 1.0f : 0.0f;
         var1[24] = this == Clear ? 1.0f : 0.0f;
         var1[25] = this == MatteWhite ? 1.0f : 0.0f;
+        var1[26] = this == Christmas ? 1.0f : 0.0f;
         return var1;
     }
 
@@ -106,7 +109,14 @@ public enum UiPalette {
 
     /** Themes offered in the settings (Halloween is retired; it stays in the enum because configs store the index). */
     public static UiPalette[] shown() {
-        return SHOWN.clone();
+        // the limited Christmas theme is only offered in its season
+        if (ChristmasDecor.season()) return SHOWN_ALL.clone();
+        return java.util.Arrays.stream(SHOWN_ALL).filter(p -> p != Christmas).toArray(UiPalette[]::new);
+    }
+
+    /** Limited editions get a badge on their tile. */
+    public boolean limited() {
+        return this == Christmas;
     }
 
     public static UiPalette selected() {
@@ -115,6 +125,7 @@ public enum UiPalette {
             Enum<UiPalette> enum_ = hook.module.modules.client.Hook.theme.getValue();
             // the Halloween theme is retired: anyone still on it gets the default look
             // Halloween and the old Hook theme are retired: anyone still on them gets Black
+            if (enum_ == Christmas && !ChristmasDecor.season()) return Black; // the limited edition ended
             return enum_ instanceof UiPalette && enum_ != Halloween && enum_ != Hook ? (var1 = (UiPalette)enum_) : Black;
         }
         catch (Throwable var2) {
@@ -140,8 +151,8 @@ public enum UiPalette {
         float var3 = Math.min(1.0f, (float)(var0 - changedAt) / 7.0E8f);
         float var4 = var3 * var3 * (3.0f - 2.0f * var3);
         float[] var5 = target.vector();
-        float[] var6 = new float[26];
-        for (int var7 = 0; var7 < 26; ++var7) {
+        float[] var6 = new float[27];
+        for (int var7 = 0; var7 < 27; ++var7) {
             var6[var7] = from[var7] + (var5[var7] - from[var7]) * var4;
         }
         cached = var6;
@@ -201,6 +212,11 @@ public enum UiPalette {
         return UiPalette.rgb(UiPalette.now(), 18, var0);
     }
 
+    /** 1 while the limited Merry Christmas theme is selected (blends during theme switches). */
+    public static float christmas() {
+        return UiPalette.now()[26];
+    }
+
     public static float halloween() {
         return UiPalette.now()[22];
     }
@@ -215,6 +231,7 @@ public enum UiPalette {
         return switch (this) {
             case MatteBlack -> "Matte Black";
             case MatteWhite -> "Matte White";
+            case Christmas -> "Merry Christmas";
             default -> this.name();
         };
     }

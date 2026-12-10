@@ -50,6 +50,28 @@ final class PhoneKeys {
     static boolean run(PhoneScreen s, String id) {
         if (s == null || id == null) return false;
         boolean yt = s.app instanceof PhoneApps.YouTube, tt = s.app instanceof PhoneApps.TikTok;
+        if (s.app instanceof PhoneApps.Netflix) {
+            switch (id) {
+                case "playpause" -> PhoneNetflix.playPause();
+                case "forward" -> PhoneNetflix.seek(true);
+                case "back" -> PhoneNetflix.seek(false);
+                case "mute" -> {
+                    PhoneData d = PhoneData.get();
+                    if (d.settings.volume > 0.001f) {
+                        mutedFrom = d.settings.volume;
+                        d.settings.volume = 0f;
+                    } else {
+                        d.settings.volume = mutedFrom > 0.001f ? mutedFrom : 0.8f;
+                        mutedFrom = -1f;
+                    }
+                    d.changed();
+                    PhoneNetflix.volume(d.settings.volume);
+                }
+                default -> {
+                }
+            }
+            return true;
+        }
         if (!yt && !tt) return false;
         String js = switch (id) {
             case "playpause" -> "(()=>{const v=" + VIDEO + ";if(!v)return;if(v.paused)v.play();else v.pause()})()";
