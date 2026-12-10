@@ -65,6 +65,7 @@ final class PhoneFont {
         PhoneGfx.Tex tex;
         boolean dirty = true;
         int version;
+        long usedAt = System.currentTimeMillis();
 
         Atlas(int px, boolean bold) {
             this.px = px;
@@ -145,8 +146,23 @@ final class PhoneFont {
         }
     }
 
+    private static int calls;
+
+    /** Sizes not shown for a minute (the phone was smaller or bigger then) give their memory back. */
+    private static void sweep() {
+        long now = System.currentTimeMillis();
+        ATLASES.values().removeIf(a -> {
+            if (now - a.usedAt < 60_000L) return false;
+            if (a.tex != null) class_310.method_1551().method_1531().method_4615(a.tex.id());
+            return true;
+        });
+    }
+
     static Atlas atlas(int px, boolean bold) {
         int p = Math.max(5, Math.min(120, px));
-        return ATLASES.computeIfAbsent(p << 1 | (bold ? 1 : 0), k -> new Atlas(p, bold));
+        if (++calls % 2000 == 0) sweep();
+        Atlas a = ATLASES.computeIfAbsent(p << 1 | (bold ? 1 : 0), k -> new Atlas(p, bold));
+        a.usedAt = System.currentTimeMillis();
+        return a;
     }
 }

@@ -360,6 +360,7 @@ public final class PhoneTest {
             s.launch(PhoneApps.create("settings"), 90, 100);
             if (s.app instanceof PhoneApps.Settings st) st.page = "display";
         }
+        if (clock == 700 || clock == 935 || clock == 1290 || clock == 1302) System.out.println("CARTTEST PHONE perf clock=" + clock + " fills=" + PhoneScreen.lastFills + " fps=" + net.minecraft.class_310.method_1551().method_47599());
         // home editor: wiggle mode, the delete question, deleting an app with its files, moving an app
         if (clock == 1260 && s != null) {
             s.closeApp();

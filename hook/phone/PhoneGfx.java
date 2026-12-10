@@ -47,6 +47,14 @@ final class PhoneGfx {
         this.p = p;
     }
 
+    /** Fills drawn since the last frame (self-test: how much the phone costs). */
+    static int fills;
+
+    private void fill(int x1, int y1, int x2, int y2, int c) {
+        fills++;
+        this.ctx.method_25294(x1, y1, x2, y2, c);
+    }
+
     int X(float x) {
         return Math.round(this.ox + x * this.p);
     }
@@ -63,7 +71,7 @@ final class PhoneGfx {
 
     void rect(float x, float y, float w, float h, int c) {
         int x1 = X(x), y1 = Y(y), x2 = X(x + w), y2 = Y(y + h);
-        if (x2 > x1 && y2 > y1) this.ctx.method_25294(x1, y1, x2, y2, a(c));
+        if (x2 > x1 && y2 > y1) fill(x1, y1, x2, y2, a(c));
     }
 
     void gradient(float x, float y, float w, float h, int top, int bottom) {
@@ -81,32 +89,14 @@ final class PhoneGfx {
         if (x2 <= x1 || y2 <= y1) return;
         rad = Math.min(rad, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
         if (rad <= 0) {
-            this.ctx.method_25294(x1, y1, x2, y2, c);
+            fill(x1, y1, x2, y2, c);
             return;
         }
-        // anti-aliased corners: every edge pixel gets exactly the share of it that lies inside the curve
-        float[][] cv = corner(rad);
-        int a0 = c >>> 24, rgb = c & 0xFFFFFF;
-        this.ctx.method_25294(x1, y1 + rad, x2, y2 - rad, c);
-        for (int i = 0; i < rad; i++) {
-            float[] row = cv[i];
-            int full = rad;
-            for (int j = 0; j < rad; j++) if (row[j] >= 0.996f) {
-                full = j;
-                break;
-            }
-            this.ctx.method_25294(x1 + full, y1 + i, x2 - full, y1 + i + 1, c);
-            this.ctx.method_25294(x1 + full, y2 - 1 - i, x2 - full, y2 - i, c);
-            for (int j = 0; j < full; j++) {
-                int al = Math.round(a0 * row[j]);
-                if (al <= 0) continue;
-                int cc = al << 24 | rgb;
-                this.ctx.method_25294(x1 + j, y1 + i, x1 + j + 1, y1 + i + 1, cc);
-                this.ctx.method_25294(x2 - 1 - j, y1 + i, x2 - j, y1 + i + 1, cc);
-                this.ctx.method_25294(x1 + j, y2 - 1 - i, x1 + j + 1, y2 - i, cc);
-                this.ctx.method_25294(x2 - 1 - j, y2 - 1 - i, x2 - j, y2 - i, cc);
-            }
-        }
+        // straight parts as three fills, the anti-aliased corners as four small cached textures (7 draws in all)
+        fill(x1 + rad, y1, x2 - rad, y2, c);
+        fill(x1, y1 + rad, x1 + rad, y2 - rad, c);
+        fill(x2 - rad, y1 + rad, x2, y2 - rad, c);
+        corners(0, x1, y1, x2, y2, rad, 0, c);
     }
 
     /** A thin rounded outline (hairline borders), anti-aliased like {@link #round}. */
@@ -121,33 +111,22 @@ final class PhoneGfx {
         if (x2 - x1 <= 2 * th || y2 - y1 <= 2 * th) return;
         int a0 = c >>> 24, rgb = c & 0xFFFFFF;
         int top = Math.max(rad, th);
-        this.ctx.method_25294(x1 + Math.max(rad, th), y1, x2 - Math.max(rad, th), y1 + th, c);
-        this.ctx.method_25294(x1 + Math.max(rad, th), y2 - th, x2 - Math.max(rad, th), y2, c);
-        this.ctx.method_25294(x1, y1 + top, x1 + th, y2 - top, c);
-        this.ctx.method_25294(x2 - th, y1 + top, x2, y2 - top, c);
+        fill(x1 + Math.max(rad, th), y1, x2 - Math.max(rad, th), y1 + th, c);
+        fill(x1 + Math.max(rad, th), y2 - th, x2 - Math.max(rad, th), y2, c);
+        fill(x1, y1 + top, x1 + th, y2 - top, c);
+        fill(x2 - th, y1 + top, x2, y2 - top, c);
         if (rad <= th) {
-            this.ctx.method_25294(x1, y1, x1 + top, y1 + th, c);
-            this.ctx.method_25294(x2 - top, y1, x2, y1 + th, c);
-            this.ctx.method_25294(x1, y2 - th, x1 + top, y2, c);
-            this.ctx.method_25294(x2 - top, y2 - th, x2, y2, c);
-            this.ctx.method_25294(x1, y1 + th, x1 + th, y1 + top, c);
-            this.ctx.method_25294(x2 - th, y1 + th, x2, y1 + top, c);
-            this.ctx.method_25294(x1, y2 - top, x1 + th, y2 - th, c);
-            this.ctx.method_25294(x2 - th, y2 - top, x2, y2 - th, c);
+            fill(x1, y1, x1 + top, y1 + th, c);
+            fill(x2 - top, y1, x2, y1 + th, c);
+            fill(x1, y2 - th, x1 + top, y2, c);
+            fill(x2 - top, y2 - th, x2, y2, c);
+            fill(x1, y1 + th, x1 + th, y1 + top, c);
+            fill(x2 - th, y1 + th, x2, y1 + top, c);
+            fill(x1, y2 - top, x1 + th, y2 - th, c);
+            fill(x2 - th, y2 - top, x2, y2 - th, c);
             return;
         }
-        float[][] cv = ringCorner(rad, th);
-        for (int i = 0; i < rad; i++) {
-            for (int j = 0; j < rad; j++) {
-                int al = Math.round(a0 * cv[i][j]);
-                if (al <= 0) continue;
-                int cc = al << 24 | rgb;
-                this.ctx.method_25294(x1 + j, y1 + i, x1 + j + 1, y1 + i + 1, cc);
-                this.ctx.method_25294(x2 - 1 - j, y1 + i, x2 - j, y1 + i + 1, cc);
-                this.ctx.method_25294(x1 + j, y2 - 1 - i, x1 + j + 1, y2 - i, cc);
-                this.ctx.method_25294(x2 - 1 - j, y2 - 1 - i, x2 - j, y2 - i, cc);
-            }
-        }
+        corners(1, x1, y1, x2, y2, rad, th, c);
     }
 
     /** {@link #cornerMaskPx} in points: rounds the corners of a picture drawn square. */
@@ -158,19 +137,53 @@ final class PhoneGfx {
     /** Covers the outside of rounded corners with a colour: square things (the screen) get round corners. */
     void cornerMaskPx(int x1, int y1, int x2, int y2, int rad, int c) {
         if (rad <= 0) return;
-        float[][] cv = corner(rad);
-        int a0 = c >>> 24, rgb = c & 0xFFFFFF;
+        corners(2, x1, y1, x2, y2, rad, 0, c);
+    }
+
+    /** Corner pictures (white, the shape in alpha), by kind / radius / band / which corner; the oldest are let go. */
+    private static final LinkedHashMap<Long, Tex> CORNER_TEX = new LinkedHashMap<>(256, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Tex> e) {
+            if (size() <= 800) return false;
+            try {
+                class_310.method_1551().method_1531().method_4615(e.getValue().id());
+            } catch (Throwable ignored) {
+            }
+            return true;
+        }
+    };
+
+    /**
+     * The four corners of a box as textures, tinted with the colour: kind 0 a filled rounded corner, 1 a band
+     * {@code th} wide along the curve, 2 the outside of the curve (a mask). One draw per corner instead of a fill per
+     * pixel: thousands of fills a frame made the phone slow.
+     */
+    private void corners(int kind, int x1, int y1, int x2, int y2, int rad, int th, int c) {
+        if (rad <= 0 || (c >>> 24) == 0) return;
+        int[][] at = {{x1, y1}, {x2 - rad, y1}, {x1, y2 - rad}, {x2 - rad, y2 - rad}};
+        for (int q = 0; q < 4; q++) {
+            Tex t = cornerTex(kind, rad, th, q);
+            this.ctx.method_25293(class_10799.field_56883, t.id(), at[q][0], at[q][1], 0, 0, rad, rad, rad, rad, rad, rad, c);
+        }
+    }
+
+    private static Tex cornerTex(int kind, int rad, int th, int q) {
+        long key = (long) kind << 40 | (long) q << 36 | (long) Math.min(rad, 0x3FFFF) << 18 | Math.min(th, 0x3FFFF);
+        Tex t = CORNER_TEX.get(key);
+        if (t != null) return t;
+        float[][] cv = kind == 1 ? ringCorner(rad, th) : corner(rad);
+        BufferedImage img = new BufferedImage(rad, rad, BufferedImage.TYPE_INT_ARGB);
         for (int i = 0; i < rad; i++) {
             for (int j = 0; j < rad; j++) {
-                float k = 1f - cv[i][j];
-                if (k <= 0.004f) break;
-                int cc = Math.round(a0 * k) << 24 | rgb;
-                this.ctx.method_25294(x1 + j, y1 + i, x1 + j + 1, y1 + i + 1, cc);
-                this.ctx.method_25294(x2 - 1 - j, y1 + i, x2 - j, y1 + i + 1, cc);
-                this.ctx.method_25294(x1 + j, y2 - 1 - i, x1 + j + 1, y2 - i, cc);
-                this.ctx.method_25294(x2 - 1 - j, y2 - 1 - i, x2 - j, y2 - i, cc);
+                float v = kind == 2 ? 1f - cv[i][j] : cv[i][j];
+                if (v <= 0.004f) continue;
+                int x = (q & 1) == 0 ? j : rad - 1 - j, y = (q & 2) == 0 ? i : rad - 1 - i;
+                img.setRGB(x, y, Math.round(255 * Math.min(1f, v)) << 24 | 0xFFFFFF);
             }
         }
+        t = upload("phone_corner/" + Long.toHexString(key), img, false);
+        CORNER_TEX.put(key, t);
+        return t;
     }
 
     private static final Map<Integer, float[][]> CORNERS = new ConcurrentHashMap<>();
@@ -214,12 +227,12 @@ final class PhoneGfx {
 
     /** Chunky "Minecraft pixel" rounded rectangle: the corners step in blocks of {@code block} pixels. */
     void blocky(int x1, int y1, int x2, int y2, int steps, int block, int c) {
-        this.ctx.method_25294(x1, y1 + steps * block, x2, y2 - steps * block, c);
+        fill(x1, y1 + steps * block, x2, y2 - steps * block, c);
         for (int i = 0; i < steps; i++) {
             int inset = (steps - i) * block;
             if (i == steps - 1) inset = block;
-            this.ctx.method_25294(x1 + inset, y1 + i * block, x2 - inset, y1 + (i + 1) * block, c);
-            this.ctx.method_25294(x1 + inset, y2 - (i + 1) * block, x2 - inset, y2 - i * block, c);
+            fill(x1 + inset, y1 + i * block, x2 - inset, y1 + (i + 1) * block, c);
+            fill(x1 + inset, y2 - (i + 1) * block, x2 - inset, y2 - i * block, c);
         }
     }
 
@@ -253,8 +266,25 @@ final class PhoneGfx {
         return this.p * 1.1f * size * this.ts;
     }
 
+    /** How much the atlas letters are scaled to reach the wanted size (1 for small sizes). */
+    private float fsc = 1f;
+
     private PhoneFont.Atlas atlas(float size) {
-        return PhoneFont.atlas(Math.round(raw(size) * 9.4f), size >= 0.95f);
+        float want = raw(size) * 9.4f;
+        int b = bucket(want);
+        this.fsc = want / b;
+        return PhoneFont.atlas(b, size >= 0.95f);
+    }
+
+    /**
+     * Atlas sizes: exact while small (crisp), in steps when big, so the phone growing and shrinking (open, focus)
+     * does not draw a new atlas for every pixel size it passes.
+     */
+    static int bucket(float want) {
+        int r = Math.max(5, Math.round(want));
+        if (r <= 18) return r;
+        int step = r <= 36 ? 2 : r <= 72 ? 4 : 8;
+        return Math.max(step, Math.round(want / step) * step);
     }
 
     /** Text height in points. */
@@ -264,13 +294,17 @@ final class PhoneGfx {
     }
 
     float tw(String s, float size) {
-        if (poppins()) return atlas(size).width(s) / this.p;
+        if (poppins()) {
+            PhoneFont.Atlas at = atlas(size);
+            return at.width(s) * this.fsc / this.p;
+        }
         return this.font.method_1727(s) * k(size) / this.p;
     }
 
     void text(String s, float x, float y, int c, float size) {
         if (poppins()) {
             PhoneFont.Atlas at = atlas(size);
+            float sc = this.fsc;
             for (int i = 0; i < s.length(); i++) at.glyph(s.charAt(i)); // every letter in the atlas before it is uploaded
             Tex t = at.tex();
             float pen = X(x);
@@ -279,10 +313,11 @@ final class PhoneGfx {
             for (int i = 0; i < s.length(); i++) {
                 PhoneFont.Glyph gl = at.glyph(s.charAt(i));
                 if (gl.w() > 0) {
-                    int gx = Math.round(pen) + gl.ox(), gy = base + gl.oy();
-                    this.ctx.method_25293(class_10799.field_56883, t.id(), gx, gy, gl.u(), gl.v(), gl.w(), gl.h(), gl.w(), gl.h(), t.w(), t.h(), col);
+                    int gx = Math.round(pen + gl.ox() * sc), gy = base + Math.round(gl.oy() * sc);
+                    int dw = Math.max(1, Math.round(gl.w() * sc)), dh = Math.max(1, Math.round(gl.h() * sc));
+                    this.ctx.method_25293(class_10799.field_56883, t.id(), gx, gy, gl.u(), gl.v(), dw, dh, gl.w(), gl.h(), t.w(), t.h(), col);
                 }
-                pen += gl.adv();
+                pen += gl.adv() * sc;
             }
             return;
         }
@@ -682,7 +717,7 @@ final class PhoneGfx {
                 this.ctx.method_25293(class_10799.field_56883, t.id, x0 + a, y0 + row, 8f * S + a * 8f, 8f * S + row * 8f, b - a, 1, (b - a) * 8, 8, tw, thh, a(0xFFFFFFFF));
                 this.ctx.method_25293(class_10799.field_56883, t.id, x0 + a, y0 + row, 40f * S + a * 8f, 8f * S + row * 8f, b - a, 1, (b - a) * 8, 8, tw, thh, a(0xFFFFFFFF));
             } else {
-                this.ctx.method_25294(x0 + a, y0 + row, x0 + b, y0 + row + 1, a(c));
+                fill(x0 + a, y0 + row, x0 + b, y0 + row + 1, a(c));
             }
         }
         if (t == null) {

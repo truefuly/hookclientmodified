@@ -175,6 +175,7 @@ public final class PhoneScreen extends class_437 {
     PhoneGfx g;
     float mx = -1, my = -1;
     boolean mouseDown;
+    static int lastFills;
     private final long openedAt = System.nanoTime();
     private long closingAt = -1L;
     PhoneApps.App app;
@@ -392,6 +393,8 @@ public final class PhoneScreen extends class_437 {
     @Override
     public void method_25394(class_332 ctx, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
+        lastFills = PhoneGfx.fills;
+        PhoneGfx.fills = 0;
         this.dt = this.lastNanos == 0 ? 0.016f : Math.min(0.1f, (now - this.lastNanos) / 1e9f);
         this.lastNanos = now;
         PhoneCall.renderTick();
