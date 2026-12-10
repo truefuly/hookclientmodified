@@ -111,9 +111,12 @@ final class PhoneGfx {
 
     /** A thin rounded outline (hairline borders), anti-aliased like {@link #round}. */
     void ring(float x, float y, float w, float h, float r, float t, int c) {
-        int x1 = X(x), y1 = Y(y), x2 = X(x + w), y2 = Y(y + h);
-        int th = Math.max(1, Math.round(t * this.p));
-        int rad = Math.min(Math.round(r * this.p), Math.min((x2 - x1) / 2, (y2 - y1) / 2));
+        ringPx(X(x), Y(y), X(x + w), Y(y + h), Math.round(r * this.p), Math.max(1, Math.round(t * this.p)), c);
+    }
+
+    /** {@link #ring} in screen pixels: a band {@code th} pixels wide inside the rounded box. */
+    void ringPx(int x1, int y1, int x2, int y2, int r, int th, int c) {
+        int rad = Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
         c = a(c);
         if (x2 - x1 <= 2 * th || y2 - y1 <= 2 * th) return;
         int a0 = c >>> 24, rgb = c & 0xFFFFFF;
@@ -145,6 +148,11 @@ final class PhoneGfx {
                 this.ctx.method_25294(x2 - 1 - j, y2 - 1 - i, x2 - j, y2 - i, cc);
             }
         }
+    }
+
+    /** {@link #cornerMaskPx} in points: rounds the corners of a picture drawn square. */
+    void cornerMask(float x, float y, float w, float h, float r, int c) {
+        cornerMaskPx(Math.round(X(x)), Math.round(Y(y)), Math.round(X(x + w)), Math.round(Y(y + h)), Math.round(r * this.p), c);
     }
 
     /** Covers the outside of rounded corners with a colour: square things (the screen) get round corners. */
@@ -231,16 +239,53 @@ final class PhoneGfx {
         return Math.max(1, Math.round(raw));
     }
 
+    /** Settings > Display > Font: Poppins instead of the Minecraft font (everywhere the phone writes). */
+    static boolean poppins() {
+        try {
+            return PhoneData.get().settings.font == 1 && PhoneFont.available();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Poppins: no whole-pixel steps needed, the letters are drawn at their exact size. */
+    private float raw(float size) {
+        return this.p * 1.1f * size * this.ts;
+    }
+
+    private PhoneFont.Atlas atlas(float size) {
+        return PhoneFont.atlas(Math.round(raw(size) * 9.4f), size >= 0.95f);
+    }
+
     /** Text height in points. */
     float th(float size) {
+        if (poppins()) return 8f * raw(size) / this.p;
         return 8f * k(size) / this.p;
     }
 
     float tw(String s, float size) {
+        if (poppins()) return atlas(size).width(s) / this.p;
         return this.font.method_1727(s) * k(size) / this.p;
     }
 
     void text(String s, float x, float y, int c, float size) {
+        if (poppins()) {
+            PhoneFont.Atlas at = atlas(size);
+            for (int i = 0; i < s.length(); i++) at.glyph(s.charAt(i)); // every letter in the atlas before it is uploaded
+            Tex t = at.tex();
+            float pen = X(x);
+            int base = Math.round(Y(y) + 7f * raw(size));
+            int col = a(c);
+            for (int i = 0; i < s.length(); i++) {
+                PhoneFont.Glyph gl = at.glyph(s.charAt(i));
+                if (gl.w() > 0) {
+                    int gx = Math.round(pen) + gl.ox(), gy = base + gl.oy();
+                    this.ctx.method_25293(class_10799.field_56883, t.id(), gx, gy, gl.u(), gl.v(), gl.w(), gl.h(), gl.w(), gl.h(), t.w(), t.h(), col);
+                }
+                pen += gl.adv();
+            }
+            return;
+        }
         float k = k(size);
         this.ctx.method_51448().pushMatrix();
         this.ctx.method_51448().translate(X(x), Y(y));

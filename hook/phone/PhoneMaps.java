@@ -65,6 +65,11 @@ final class PhoneMaps {
         return Path.of("config", "hook", "maps");
     }
 
+    /** The Maps app was deleted: its files are gone, forget what was loaded. */
+    static synchronized void forget() {
+        waypoints = null;
+    }
+
     static synchronized List<Waypoint> waypoints() {
         if (waypoints == null) {
             waypoints = new ArrayList<>();

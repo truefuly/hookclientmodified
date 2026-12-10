@@ -68,6 +68,7 @@ public final class PhoneData {
         public String wallpaper = "taiga";
         public boolean dark = true;
         public int textSize = 1;      // 0 small, 1 normal, 2 large
+        public int font = 0;          // 0 Minecraft, 1 Poppins
         public int phoneSize = 1;     // 0 small, 1 medium, 2 large
         public int accent = 0xFF2F8CFF;
         public boolean showToOthers = true;
@@ -82,6 +83,7 @@ public final class PhoneData {
         public float volume = 0.8f;
         public List<String> installed = new ArrayList<>();
         public List<String> dock = new ArrayList<>(List.of("messages", "facetime", "camera", "settings"));
+        public List<String> order = new ArrayList<>(); // home screen: the apps in the order you put them
         /** Video keys (action id -> GLFW key code, -1 = none), set in Settings > Keybinds. */
         public Map<String, Integer> keys = new LinkedHashMap<>();
         /** Call devices by name ("" = the system default). */

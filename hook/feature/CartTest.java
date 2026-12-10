@@ -849,10 +849,10 @@ final class CartTest {
         }
         hook.phone.PhoneTest.tick(mc, clock);
         if (System.getProperty("hook.groupTest") != null) {
-            int[] gat = {110, 150, 195, 235, 270, 310, 338, 375, 440, 490, 540, 620, 680};
-            String[] gnames = {"gt_home", "gt_list", "gt_chat", "gt_react", "gt_voice", "gt_info", "gt_banner_phone", "gt_reply_phone", "gt_banner_hud", "gt_reply_hud", "gt_call", "gt_newgroup", "gt_dm"};
+            int[] gat = {110, 150, 195, 235, 270, 310, 338, 375, 440, 490, 540, 620, 680, 703, 730, 760, 810, 846, 882, 918, 954, 990, 1026, 1062, 1098, 1134, 1170, 1205, 1240, 1280, 1302, 1345};
+            String[] gnames = {"gt_home", "gt_list", "gt_chat", "gt_react", "gt_voice", "gt_info", "gt_banner_phone", "gt_reply_phone", "gt_banner_hud", "gt_reply_hud", "gt_call", "gt_newgroup", "gt_dm", "gt_swipe_mid", "gt_page2", "gt_page1", "tr_settings", "tr_contacts", "tr_appstore", "tr_facetime", "tr_camera", "tr_gallery", "tr_notes", "tr_calc", "tr_world", "tr_chess", "tr_maps", "tr_display", "tr_storepage", "gt_edit", "gt_delete", "gt_moved"};
             for (int i = 0; i < gat.length; i++) if (clock == gat[i]) shot(mc, gnames[i]);
-            if (clock == 700) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
+            if (clock == 1360) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
             return;
         }
         if (System.getProperty("hook.chessTest") != null) {

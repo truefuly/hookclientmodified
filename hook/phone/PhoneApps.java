@@ -115,8 +115,18 @@ final class PhoneApps {
     // =================================================================== Home screen
 
     static final class Home {
+        /** Edit mode (hold the screen or an app): apps wiggle, can be dragged around and deleted. */
+        boolean editing;
+        private long pressAt = -1;
+        private String pressId, hoverId, dragId;
+        private boolean pressInDock, hoverInDock, dragFromDock;
+        private float dragX, dragY, edgeFor;
+        /** Where each icon is drawn right now: icons glide to their new place when the order changes. */
+        private final java.util.Map<String, float[]> pos = new java.util.HashMap<>();
+
         void render(PhoneScreen s, PhoneGfx g) {
             PhoneData.Settings st = s.data.settings;
+            if (st.order == null) st.order = new ArrayList<>();
             String wall = st.wallpaper;
             PhoneGfx.Tex t = null;
             if (wall.startsWith("photo:")) {
@@ -129,29 +139,135 @@ final class PhoneApps {
             else g.gradient(0, 0, PhoneGfx.W, PhoneGfx.H, 0xFF1F3B73, 0xFF0B1020);
             if (!st.dark) g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0x10FFFFFF);
             else g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0x18000000);
-            widgets(s, g);
-            // app grid (everything not in the dock)
+            // hold (without moving) to start editing, like on a real phone
+            if (!this.editing && this.pressAt > 0 && s.mouseDown && !s.dragging && !s.asking() && System.currentTimeMillis() - this.pressAt > 480L) {
+                this.editing = true;
+                this.pressAt = -1;
+                s.cancelTap();
+                PhoneSounds.tap();
+            }
+            if (!s.mouseDown) this.pressAt = -1;
+            // editing: tap anywhere empty to finish
+            if (this.editing) s.hit(0, 0, PhoneGfx.W, PhoneGfx.H, () -> this.editing = false);
+            this.hoverId = null;
+            if (this.editing) editBar(s, g);
+            else widgets(s, g);
+            // app grid (everything not in the dock), in your order
             List<Info> grid = new ArrayList<>();
             for (Info i : APPS) if (installed(i.id) && !st.dock.contains(i.id)) grid.add(i);
-            float cw = PhoneGfx.W / 4f, top = 96;
-            float dy = PhoneGfx.H - 50;
-            // pages: as many rows as fit above the page arrows, then the next page
-            int perPage = Math.max(4, (int) ((dy - 18 - top) / 56) * 4);
-            int pages = Math.max(1, (grid.size() + perPage - 1) / perPage);
-            page = Math.max(0, Math.min(pages - 1, page));
-            for (int i = page * perPage; i < Math.min(grid.size(), (page + 1) * perPage); i++) {
-                int k = i - page * perPage;
-                float cx = cw * (k % 4) + cw / 2, y = top + (k / 4) * 56;
-                appIcon(s, g, grid.get(i), cx, y, true);
-            }
-            if (pages > 1) pager(s, g, pages, dy - 17);
-            // dock
-            g.round(6, dy - 6, PhoneGfx.W - 12, 48, 14, 0x55FFFFFF);
-            g.round(6, dy - 6, PhoneGfx.W - 12, 48, 14, 0x30000000);
+            grid.sort(java.util.Comparator.comparingInt(i -> {
+                int k = st.order.indexOf(i.id);
+                return k < 0 ? 1000 + APPS.indexOf(i) : k;
+            }));
             List<Info> dock = new ArrayList<>();
             for (String id : st.dock) if (installed(id)) dock.add(info(id));
-            float dw = (PhoneGfx.W - 12) / Math.max(4, dock.size());
-            for (int i = 0; i < dock.size(); i++) appIcon(s, g, dock.get(i), 6 + dw * i + dw / 2, dy, false);
+            float cw = PhoneGfx.W / 4f, top = 96;
+            float dockH = 42, dockTop = PhoneGfx.H - 16 - dockH, dy = dockTop + (dockH - ICON) / 2;
+            int rows = Math.max(1, (int) ((dockTop - 20 - top) / 56));
+            int perPage = rows * 4;
+            // while dragging: the picked app leaves its place and the others make room where it would land
+            Info dragged = this.dragId == null ? null : info(this.dragId);
+            boolean overDock = false;
+            int target = -1;
+            if (dragged != null) {
+                grid.removeIf(i -> i.id.equals(this.dragId));
+                dock.removeIf(i -> i.id.equals(this.dragId));
+                this.dragX = s.mx;
+                this.dragY = s.my;
+                overDock = this.dragY > dockTop - 8;
+                if (overDock) {
+                    target = Math.max(0, Math.min(dock.size(), (int) (this.dragX / (PhoneGfx.W / Math.max(1f, dock.size() + 1f)))));
+                    if (dock.size() >= 4) overDock = false; // the dock is full: it lands in the grid
+                }
+                if (!overDock) {
+                    int col = Math.max(0, Math.min(3, (int) (this.dragX / cw)));
+                    int row = Math.max(0, Math.min(rows - 1, (int) ((this.dragY - top + 10) / 56)));
+                    target = Math.min(grid.size(), page * perPage + row * 4 + col);
+                }
+                // hold it at the edge: the next page
+                if (this.dragX < 10 || this.dragX > PhoneGfx.W - 10) {
+                    this.edgeFor += s.dt;
+                    if (this.edgeFor > 0.6f) {
+                        this.edgeFor = 0;
+                        if (this.dragX < 10 && page > 0) {
+                            page--;
+                            this.slide = -PhoneGfx.W * 0.6f;
+                        } else if (this.dragX > PhoneGfx.W - 10) {
+                            page++;
+                            this.slide = PhoneGfx.W * 0.6f;
+                        }
+                    }
+                } else this.edgeFor = 0;
+            }
+            List<Info> gridShown = new ArrayList<>(grid), dockShown = new ArrayList<>(dock);
+            if (dragged != null) {
+                if (overDock) dockShown.add(Math.min(target, dockShown.size()), null);
+                else gridShown.add(Math.min(target, gridShown.size()), null);
+            }
+            int pages = Math.max(1, (gridShown.size() + perPage - 1) / perPage);
+            if (dragged != null) pages = Math.max(pages, page + 1);
+            page = Math.max(0, Math.min(pages - 1, page));
+            this.pages = pages;
+            // the pages follow the mouse while it drags sideways, then glide into place
+            if (!this.swiping) this.slide *= (float) Math.exp(-s.dt * 16f);
+            if (Math.abs(this.slide) < 0.05f) this.slide = 0f;
+            for (int pg = Math.max(0, page - 1); pg <= Math.min(pages - 1, page + 1); pg++) {
+                float off = this.slide + (pg - page) * PhoneGfx.W;
+                if (Math.abs(off) >= PhoneGfx.W) continue;
+                for (int i = pg * perPage; i < Math.min(gridShown.size(), (pg + 1) * perPage); i++) {
+                    Info a = gridShown.get(i);
+                    if (a == null) continue;
+                    int k = i - pg * perPage;
+                    float cx = off + cw * (k % 4) + cw / 2, y = top + (k / 4) * 56;
+                    appIcon(s, g, a, cx, y, true, false);
+                }
+            }
+            if (pages > 1) pager(s, g, pages, dockTop - 16);
+            // dock
+            g.round(8, dockTop, PhoneGfx.W - 16, dockH, 12, 0x55FFFFFF);
+            g.round(8, dockTop, PhoneGfx.W - 16, dockH, 12, 0x30000000);
+            // up to four: the same columns as the apps above, so everything lines up
+            int dn = dockShown.size();
+            float dw = dn <= 4 ? cw : (PhoneGfx.W - 16) / dn, dx0 = dn <= 4 ? (4 - dn) * cw / 2 : 8;
+            for (int i = 0; i < dn; i++) if (dockShown.get(i) != null) appIcon(s, g, dockShown.get(i), dx0 + dw * i + dw / 2, dy, false, true);
+            // the app in your hand, a little bigger, over everything
+            if (dragged != null) {
+                float big = ICON * 1.15f;
+                g.round(this.dragX - big / 2 + 1, this.dragY - big / 2 + 3, big, big, 8, 0x40000000);
+                g.image(PhoneGfx.asset(dragged.icon), this.dragX - big / 2, this.dragY - big / 2, big, big);
+                this.lastTarget = target;
+                this.lastOverDock = overDock;
+            }
+        }
+
+        private int lastTarget = -1;
+        private boolean lastOverDock;
+
+        /** Edit mode: Wallpaper on the left, Done on the right (where the widgets are). */
+        private void editBar(PhoneScreen s, PhoneGfx g) {
+            float y = 26;
+            float ww = g.tw("Wallpaper", 0.62f) + 22;
+            boolean hw = s.hit(12, y, ww, 18, () -> {
+                this.editing = false;
+                Settings st = (Settings) create("settings");
+                st.page = "wallpaper";
+                s.launch(st, 12 + ww / 2, y + 9);
+            });
+            g.round(12, y, ww, 18, 9, hw ? 0x66FFFFFF : 0x44FFFFFF);
+            PhoneUi.glyph(g, "photo", 18, y + 5, 8, 0xFFFFFFFF);
+            g.text("Wallpaper", 29, y + 9 - g.th(0.62f) / 2, 0xFFFFFFFF, 0.62f);
+            float dw = g.tw("Done", 0.62f) + 18;
+            boolean hd = s.hit(PhoneGfx.W - 12 - dw, y, dw, 18, () -> this.editing = false);
+            g.round(PhoneGfx.W - 12 - dw, y, dw, 18, 9, hd ? 0xFFFFFFFF : 0xEEFFFFFF);
+            g.textC("Done", PhoneGfx.W - 12 - dw / 2, y + 9 - g.th(0.62f) / 2, 0xFF111114, 0.62f);
+            g.textC("Drag apps to move them", PhoneGfx.W / 2, y + 30, 0xCCFFFFFF, 0.55f);
+            g.textC("Tap − to delete an app", PhoneGfx.W / 2, y + 30 + g.th(0.55f) + 3, 0x99FFFFFF, 0.55f);
+        }
+
+        void press(PhoneScreen s, float x, float y) {
+            this.pressAt = System.currentTimeMillis();
+            this.pressId = this.hoverId;
+            this.pressInDock = this.hoverInDock;
         }
 
         /** Home screen page (more apps than fit on one page). */
@@ -165,11 +281,11 @@ final class PhoneApps {
             boolean canL = page > 0, canR = page < pages - 1;
             float lx = cx - dotsW / 2 - 18, rx = cx + dotsW / 2 + 12;
             if (canL) {
-                boolean h = s.hit(lx - 6, y - 4, 18, 18, () -> page--);
+                boolean h = s.hit(lx - 6, y - 4, 18, 18, () -> { page--; this.slide = -PhoneGfx.W * 0.6f; });
                 PhoneUi.glyph(g, "back", lx, y + 2, 6, h ? 0xFFFFFFFF : 0xCCFFFFFF);
             } else PhoneUi.glyph(g, "back", lx, y + 2, 6, 0x44FFFFFF);
             if (canR) {
-                boolean h = s.hit(rx - 6, y - 4, 18, 18, () -> page++);
+                boolean h = s.hit(rx - 6, y - 4, 18, 18, () -> { page++; this.slide = PhoneGfx.W * 0.6f; });
                 PhoneUi.glyph(g, "next", rx, y + 2, 6, h ? 0xFFFFFFFF : 0xCCFFFFFF);
             } else PhoneUi.glyph(g, "next", rx, y + 2, 6, 0x44FFFFFF);
         }
@@ -177,7 +293,7 @@ final class PhoneApps {
         private void widgets(PhoneScreen s, PhoneGfx g) {
             // clock + date widget
             java.time.LocalDateTime now = java.time.LocalDateTime.now();
-            float y = 20;
+            float y = 22;
             g.round(8, y, 82, 66, 12, 0x40000000);
             String time = s.data.settings.clock24 ? String.format("%02d:%02d", now.getHour(), now.getMinute())
                 : String.format("%d:%02d", now.getHour() % 12 == 0 ? 12 : now.getHour() % 12, now.getMinute());
@@ -206,16 +322,58 @@ final class PhoneApps {
             s.hit(94, y, 78, 66, () -> s.launch(create("contacts"), 133, y + 33));
         }
 
-        private void appIcon(PhoneScreen s, PhoneGfx g, Info i, float cx, float y, boolean label) {
-            float size = 34;
+        /** Home screen icon size (points): a little smaller than before, so the grid and the dock breathe. */
+        static final float ICON = 30;
+
+        private void appIcon(PhoneScreen s, PhoneGfx g, Info i, float tx, float ty, boolean label, boolean inDock) {
+            float size = ICON;
+            // glide to the new place when apps move (not across pages: that is the page slide)
+            float[] p = this.pos.computeIfAbsent(i.id, k -> new float[]{tx, ty});
+            if (Math.abs(p[0] - tx) > 70 || Math.abs(p[1] - ty) > 120 || !this.editing) {
+                p[0] = tx;
+                p[1] = ty;
+            } else {
+                float f = Math.min(1f, s.dt * 16f);
+                p[0] += (tx - p[0]) * f;
+                p[1] += (ty - p[1]) * f;
+            }
+            float cx = p[0], y = p[1];
             boolean hov = s.over(cx - size / 2, y, size, size);
-            float k = hov && s.mouseDown ? 0.9f : 1f;
+            if (hov) {
+                this.hoverId = i.id;
+                this.hoverInDock = inDock;
+            }
+            float k = hov && s.mouseDown && !this.editing ? 0.9f : 1f;
             float sz = size * k;
             PhoneGfx.Tex t = PhoneGfx.asset(i.icon);
-            g.round(cx - sz / 2 + 1, y + (size - sz) / 2 + 2, sz, sz, 8, 0x40000000);
+            boolean wiggle = this.editing;
+            if (wiggle) {
+                // the edit-mode wiggle: a small rock around the icon's centre, each app a bit out of step
+                double ph = System.currentTimeMillis() / 1000.0 * 15.0 + (i.id.hashCode() & 7);
+                float ang = (float) Math.toRadians(Math.sin(ph) * 1.8);
+                float px = g.X(cx), py = g.Y(y + size / 2);
+                g.ctx.method_51448().pushMatrix();
+                g.ctx.method_51448().translate(px, py);
+                g.ctx.method_51448().rotate(ang);
+                g.ctx.method_51448().translate(-px, -py);
+            }
+            g.round(cx - sz / 2, y + (size - sz) / 2 + 1.5f, sz, sz, 7, 0x38000000);
             if (t != null) g.image(t, cx - sz / 2, y + (size - sz) / 2, sz, sz);
-            if (hov && !s.mouseDown) g.round(cx - sz / 2, y, sz, sz, 8, 0x22FFFFFF);
-            s.hit(cx - size / 2, y, size, size, () -> s.launch(create(i.id), cx, y + size / 2));
+            if (hov && !s.mouseDown && !this.editing) g.round(cx - sz / 2, y, sz, sz, 7, 0x22FFFFFF);
+            if (this.editing && i.store) {
+                // the minus: delete (asks first)
+                float mx = cx - size / 2 + 1, my = y + 1;
+                g.circle(mx, my, 5.2f, 0xF2E5E5EA);
+                g.rect(mx - 2.6f, my - 0.55f, 5.2f, 1.1f, 0xFF1C1C1E);
+            }
+            if (wiggle) g.ctx.method_51448().popMatrix();
+            if (this.editing) {
+                if (i.store) s.hit(cx - size / 2 - 5, y - 5, 12, 12, () -> s.askDelete(i));
+                s.hit(cx - size / 2, y, size, size, () -> {
+                });
+            } else {
+                s.hit(cx - size / 2, y, size, size, () -> s.launch(create(i.id), cx, y + size / 2));
+            }
             int n = switch (i.id) {
                 case "messages" -> s.data.unreadAll();
                 case "contacts" -> PhoneNet.incoming.size();
@@ -223,7 +381,7 @@ final class PhoneApps {
                 case "chess" -> PhoneChess.waiting();
                 default -> 0;
             };
-            PhoneUi.badge(g, n, cx + size / 2 - 3, y + 3);
+            if (!this.editing) PhoneUi.badge(g, n, cx + size / 2 - 3, y + 3);
             if (label) {
                 String name = g.fit(i.name, 44, 0.58f);
                 g.textC(name, cx + 0.4f, y + size + 3.4f, 0x99000000, 0.58f);
@@ -231,10 +389,87 @@ final class PhoneApps {
             }
         }
 
-        void drag(PhoneScreen s, float dy) {
+        /** Sideways offset of the pages while swiping (points), and how many pages there are. */
+        private float slide, flick;
+        private boolean swiping;
+        private int pages = 1;
+
+        void drag(PhoneScreen s, float dx, float dy) {
+            // editing: pressing an app and moving picks it up
+            if (this.editing && this.pressId != null && !this.swiping) {
+                if (this.dragId == null) {
+                    this.dragId = this.pressId;
+                    this.dragFromDock = this.pressInDock;
+                    s.cancelTap();
+                }
+                return;
+            }
+            // not editing yet, but held long enough on an app: it goes straight into your hand
+            if (this.pages <= 1) return;
+            if (!this.swiping && Math.abs(dx) < Math.abs(dy)) return; // up/down is not a page swipe
+            this.swiping = true;
+            float next = this.slide + dx;
+            // pulling past the first / last page only gives a little
+            if ((page == 0 && next > 0) || (page == this.pages - 1 && next < 0)) next = this.slide + dx * 0.3f;
+            this.slide = Math.max(-PhoneGfx.W, Math.min(PhoneGfx.W, next));
+            this.flick = dx / Math.max(0.004f, s.dt);
         }
 
         void release(PhoneScreen s) {
+            if (this.dragId != null) {
+                drop(s);
+                this.dragId = null;
+                this.pressId = null;
+                return;
+            }
+            this.pressId = null;
+            if (!this.swiping) return;
+            this.swiping = false;
+            boolean fast = Math.abs(this.flick) > 220f;
+            if ((this.slide < -PhoneGfx.W * 0.25f || (fast && this.flick < 0 && this.slide < -6)) && page < this.pages - 1) {
+                page++;
+                this.slide += PhoneGfx.W; // the new page continues from where the finger left it
+            } else if ((this.slide > PhoneGfx.W * 0.25f || (fast && this.flick > 0 && this.slide > 6)) && page > 0) {
+                page--;
+                this.slide -= PhoneGfx.W;
+            }
+            this.flick = 0;
+        }
+
+        /** Puts the app in your hand where it was let go: a place in the grid, or in the dock. */
+        private void drop(PhoneScreen s) {
+            PhoneData.Settings st = s.data.settings;
+            String id = this.dragId;
+            int target = this.lastTarget;
+            synchronized (s.data) {
+                List<String> grid = new ArrayList<>();
+                for (Info i : APPS) if (installed(i.id) && !st.dock.contains(i.id)) grid.add(i.id);
+                grid.sort(java.util.Comparator.comparingInt(a -> {
+                    int k = st.order.indexOf(a);
+                    return k < 0 ? 1000 + APPS.indexOf(info(a)) : k;
+                }));
+                grid.remove(id);
+                st.dock.remove(id);
+                if (this.lastOverDock && st.dock.size() < 4) st.dock.add(Math.max(0, Math.min(target, st.dock.size())), id);
+                else grid.add(Math.max(0, Math.min(target < 0 ? grid.size() : target, grid.size())), id);
+                st.order = new ArrayList<>(grid);
+            }
+            s.data.changed();
+            this.lastTarget = -1;
+        }
+
+
+        /** Self-test: moves an app to a place in the grid or the dock, like a drag and drop would. */
+        void testMove(String id, int target, boolean toDock) {
+            this.dragId = id;
+            this.lastTarget = target;
+            this.lastOverDock = toDock;
+            drop(PhoneScreen.current);
+            this.dragId = null;
+        }
+
+        boolean swiping() {
+            return this.swiping;
         }
     }
 
@@ -319,7 +554,6 @@ final class PhoneApps {
             String name = PhoneCall.peer == null ? "" : s.data.name(PhoneCall.peer);
             String t = PhoneCall.state == PhoneCall.State.LIVE ? String.format("%02d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60) : "...";
             s.hit(PhoneGfx.W / 2 - 22, 1, 44, 13, () -> minimized = false);
-            g.textC(t, PhoneGfx.W / 2, 4, 0xFFFFFFFF, 0.6f);
             if (PhoneCall.state == PhoneCall.State.INCOMING) minimized = false;
         }
     }
@@ -892,7 +1126,6 @@ final class PhoneApps {
                     s.focus = null;
                 });
                 avatar(s, g, u, PhoneGfx.W / 2 - 9, 17, 18);
-                String sub = gr == null ? "" : gr.members.size() + " members";
                 g.textC(g.fit(d.name(u), 110, 0.62f), PhoneGfx.W / 2, 38, hi ? s.accent() : s.fg(), 0.62f);
                 PhoneUi.iconButton(s, g, "info", PhoneGfx.W - 22, 24, 11, s.accent(), () -> {
                     this.info = true;
@@ -900,7 +1133,6 @@ final class PhoneApps {
                     this.rename.set(gr == null ? "" : gr.name);
                     s.focus = null;
                 });
-                g.textR(sub, PhoneGfx.W - 30, 27, s.sub(), 0.5f);
             } else {
                 g.headRound(u, d.name(u), PhoneGfx.W / 2 - 9, 17, 18);
                 if (f != null && f.online()) g.circle(PhoneGfx.W / 2 + 8, 34, 2.6f, 0xFF34C759);
@@ -2158,6 +2390,28 @@ final class PhoneApps {
                 }
             }
             y += 106;
+            if (!measure) PhoneUi.sectionLabel(s, g, "Font", y);
+            y += 10;
+            if (!measure) {
+                PhoneUi.group(s, g, y, 58);
+                String[] names = {"Minecraft", "Poppins"};
+                float cw = (PhoneGfx.W - 16 - 16 - 8) / 2f;
+                for (int i = 0; i < 2; i++) {
+                    int f = i;
+                    boolean sel = st.font == i;
+                    float cx0 = 16 + i * (cw + 8), cy0 = y + 6;
+                    boolean h = s.hit(cx0, cy0, cw, 46, () -> flip(s, () -> st.font = f));
+                    g.round(cx0, cy0, cw, 46, 5, s.dark() ? 0xFF22232A : 0xFFF2F2F7);
+                    g.ring(cx0, cy0, cw, 46, 5, sel ? 1.2f : 0.6f, sel ? s.accent() : (h ? s.sub() : s.sep()));
+                    // each card shows its own font, whatever the phone uses right now
+                    int before = st.font;
+                    st.font = i;
+                    g.textC("Aa", cx0 + cw / 2, cy0 + 6, s.fg(), 1.3f);
+                    g.textC(names[i], cx0 + cw / 2, cy0 + 32, sel ? s.accent() : s.sub(), 0.6f);
+                    st.font = before;
+                }
+            }
+            y += 68;
             if (!measure) PhoneUi.sectionLabel(s, g, "Size", y);
             y += 10;
             if (!measure) {
@@ -2387,12 +2641,12 @@ final class PhoneApps {
                 float r = h / 2 - 1;
                 g.circle(cx, cy, r, onDark ? 0x55FFFFFF : s.sep());
                 g.circle(cx, cy, r - 1.6f, onDark ? 0xFF1C1C1E : s.bg());
-                for (int k = 0; k < 36; k++) {
-                    if (k * 10 > t01 * 360f) break;
-                    double a = Math.toRadians(k * 10 - 90);
-                    g.rect(cx + (float) Math.cos(a) * (r - 0.8f) - 0.8f, cy + (float) Math.sin(a) * (r - 0.8f) - 0.8f, 1.6f, 1.6f, s.accent());
+                for (int k = 0; k < 120; k++) {
+                    if (k * 3 > t01 * 360f) break;
+                    double a = Math.toRadians(k * 3 - 90);
+                    g.circle(cx + (float) Math.cos(a) * (r - 0.8f), cy + (float) Math.sin(a) * (r - 0.8f), 0.85f, s.accent());
                 }
-                g.rect(cx - 1.5f, cy - 1.5f, 3, 3, s.accent());
+                g.round(cx - 1.75f, cy - 1.75f, 3.5f, 3.5f, 0.8f, s.accent());
                 return;
             }
             boolean has = s.data.settings.installed.contains(i.id);
@@ -2407,6 +2661,41 @@ final class PhoneApps {
             });
         }
 
+        /** The store in sections, so it reads like a shop and not like a list. Apps not named here land in "More". */
+        private static final String[][] SECTIONS = {
+            {"Games", "beeline", "chess"},
+            {"Watch", "youtube", "tiktok", "netflix"},
+            {"Chat", "whatsapp"},
+            {"Tools", "maps", "world", "notes", "calc"}};
+        private static final float ROW = 42;
+
+        private static List<Object[]> sections() {
+            List<Object[]> out = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (String[] sec : SECTIONS) {
+                List<Info> list = new ArrayList<>();
+                for (int k = 1; k < sec.length; k++) {
+                    Info i = info(sec[k]);
+                    if (i != null && i.store) {
+                        list.add(i);
+                        seen.add(i.id);
+                    }
+                }
+                if (!list.isEmpty()) out.add(new Object[]{sec[0], list});
+            }
+            List<Info> more = new ArrayList<>();
+            for (Info i : APPS) if (i.store && !seen.contains(i.id)) more.add(i);
+            if (!more.isEmpty()) out.add(new Object[]{"More", more});
+            return out;
+        }
+
+        /** The first sentence of the description: what the app is, in one line. */
+        private static String shortLine(Info i) {
+            String b = i.blurb;
+            int dot = b.indexOf(". ");
+            return dot > 0 ? b.substring(0, dot) : b.endsWith(".") ? b.substring(0, b.length() - 1) : b;
+        }
+
         @Override
         void render(PhoneScreen s, PhoneGfx g) {
             tickInstall(s);
@@ -2415,93 +2704,135 @@ final class PhoneApps {
                 page(s, g, this.page);
                 return;
             }
-            List<Info> apps = new ArrayList<>();
-            for (Info i : APPS) if (i.store) apps.add(i);
-            float listTop = 18;
-            float headH = 8 + g.th(1.45f) + 10;
-            float content = 4 + headH + 96 + 16 + 12 + apps.size() * 40 + 16;
+            List<Object[]> secs = sections();
+            int total = 0, have = 0;
+            for (Info i : APPS) if (i.store) {
+                total++;
+                if (s.data.settings.installed.contains(i.id)) have++;
+            }
+            float listTop = 18, headH = 44, featH = 104;
+            float content = headH + featH + 18;
+            for (Object[] sec : secs) content += 14 + ((List<?>) sec[1]).size() * ROW + 12;
+            content += 10;
             this.sc.update(s.dt, content, PhoneGfx.H - listTop);
             this.sc.top = listTop;
             g.clip(0, listTop, PhoneGfx.W, PhoneGfx.H - listTop);
             float y = 22 - this.sc.off;
-            String date = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ENGLISH)).toUpperCase(java.util.Locale.ROOT);
-            g.text(date, 12, y, s.sub(), 0.55f);
-            g.text("Today", 12, y + 8, s.fg(), 1.45f);
+            // header: title and how many apps you have
+            g.text("App Store", 16, y, s.fg(), 1.35f);
+            g.text(have + " of " + total + " apps installed", 16, y + g.th(1.35f) + 4, s.sub(), 0.55f);
             y += headH;
-            // featured: one card at a time, changes every 5 seconds
-            int fi = (int) ((System.currentTimeMillis() - this.openedAt) / 5000L) % FEATURED.length;
+            // featured: one card at a time, changes every 5 seconds (or tap a dot)
+            int fi = this.featured >= 0 ? this.featured : (int) ((System.currentTimeMillis() - this.openedAt) / 5000L) % FEATURED.length;
             Info f = info(FEATURED[fi]);
-            float cw = PhoneGfx.W - 20, ch = 96;
-            g.round(10, y, cw, ch, 12, 0xFF1C1C1E);
+            float cx0 = 8, cw = PhoneGfx.W - 16, ch = 96;
+            g.round(cx0, y, cw, ch, 8, 0xFF1C1C1E);
             PhoneGfx.Tex art = PhoneGfx.asset(ART.get(f.id));
-            if (art != null) g.cover(art, 10, y, cw, ch, 0xFFB8B8B8);
-            g.gradient(10, y + 30, cw, ch - 30, 0x00000000, 0xE6000000);
+            if (art != null) g.cover(art, cx0, y, cw, ch, 0xFFB8B8B8);
+            g.gradient(cx0, y + 28, cw, ch - 28, 0x00000000, 0xEE000000);
+            g.cornerMask(cx0, y, cw, ch, 8, s.bg());
             String tag = fi == 2 ? "FEATURED" : "NEW";
-            g.round(18, y + 9, g.tw(tag, 0.5f) + 10, 11, 5.5f, fi == 2 ? 0xFFFFCC00 : 0xFFFF453A);
-            g.text(tag, 23, y + 9 + (11 - g.th(0.5f)) / 2 + 0.5f, fi == 2 ? 0xFF1C1C1E : 0xFFFFFFFF, 0.5f);
-            float iy = y + ch - 34;
-            g.image(PhoneGfx.asset(f.icon), 18, iy, 26, 26);
-            g.text(g.fit(f.name, cw - 92, 0.85f), 50, iy + 3, 0xFFFFFFFF, 0.85f);
-            g.text(g.fit(TAGLINE.get(f.id), cw - 92, 0.5f), 50, iy + 15, 0xCCFFFFFF, 0.5f);
-            action(s, g, f, 10 + cw - 46, iy + 5, 38, 16, true);
+            float tagW = g.tw(tag, 0.5f) + 10;
+            g.round(cx0 + 8, y + 8, tagW, 11, 2.5f, fi == 2 ? 0xFFFFCC00 : 0xFFFF453A);
+            g.textC(tag, cx0 + 8 + tagW / 2, y + 8 + (11 - g.th(0.5f)) / 2, fi == 2 ? 0xFF1C1C1E : 0xFFFFFFFF, 0.5f);
+            float iy = y + ch - 36;
+            g.image(PhoneGfx.asset(f.icon), cx0 + 8, iy, 28, 28);
+            g.text(g.fit(f.name, cw - 100, 0.85f), cx0 + 44, iy + 14 - g.th(0.85f) - 1, 0xFFFFFFFF, 0.85f);
+            g.text(g.fit(TAGLINE.getOrDefault(f.id, ""), cw - 100, 0.55f), cx0 + 44, iy + 16, 0xCCFFFFFF, 0.55f);
+            action(s, g, f, cx0 + cw - 52, iy + 6, 44, 16, true);
             final Info ff = f;
-            s.hit(10, y, cw - 52, ch, () -> {
+            s.hit(cx0, y, cw - 56, ch, () -> {
                 this.page = ff;
                 this.sc.off = 0;
             });
-            for (int k = 0; k < FEATURED.length; k++) g.circle(PhoneGfx.W / 2 - (FEATURED.length - 1) * 4 + k * 8, y + ch + 6, 1.8f, k == fi ? s.fg() : s.sep());
-            y += ch + 16;
-            PhoneUi.sectionLabel(s, g, "All apps", y);
-            y += 12;
-            for (Info i : apps) {
-                float ry = y;
-                boolean h = s.hit(8, ry, PhoneGfx.W - 62, 36, () -> {
-                    this.page = i;
-                    this.sc.off = 0;
-                });
-                if (h) g.round(6, ry, PhoneGfx.W - 12, 36, 8, s.sep());
-                g.image(PhoneGfx.asset(i.icon), 12, ry + 4, 28, 28);
-                float tx = 48, tw = PhoneGfx.W - 48 - 56;
-                g.text(g.fit(i.name, tw, 0.72f), tx, ry + 18 - g.th(0.72f) - 1.5f, s.fg(), 0.72f);
-                g.text(g.fit(category(i.id), tw, 0.52f), tx, ry + 19.5f, s.sub(), 0.52f);
-                action(s, g, i, PhoneGfx.W - 50, ry + 10, 40, 16, false);
-                if (i != apps.get(apps.size() - 1)) PhoneUi.rowSep(s, g, 48, ry + 38.5f);
-                y += 40;
+            float dotsY = y + ch + 7;
+            for (int k = 0; k < FEATURED.length; k++) {
+                float dx = PhoneGfx.W / 2 - (FEATURED.length - 1) * 4.5f + k * 9;
+                int kk = k;
+                s.hit(dx - 4, dotsY - 4, 8, 8, () -> this.featured = kk);
+                if (k == fi) g.round(dx - 4, dotsY - 1.6f, 8, 3.2f, 1.6f, s.fg());
+                else g.circle(dx, dotsY, 1.6f, s.sep());
+            }
+            y += featH + 18;
+            // the sections
+            for (Object[] sec : secs) {
+                @SuppressWarnings("unchecked") List<Info> list = (List<Info>) sec[1];
+                PhoneUi.sectionLabel(s, g, (String) sec[0], y);
+                g.textR(String.valueOf(list.size()), PhoneGfx.W - 16, y, s.sub(), 0.6f);
+                y += 14;
+                PhoneUi.group(s, g, y, list.size() * ROW);
+                for (int k = 0; k < list.size(); k++) {
+                    Info i = list.get(k);
+                    float ry = y + k * ROW;
+                    boolean h = s.hit(8, ry, PhoneGfx.W - 16 - 60, ROW, () -> {
+                        this.page = i;
+                        this.sc.off = 0;
+                    });
+                    if (h) g.rect(8, ry, PhoneGfx.W - 16, ROW, PhoneGfx.alpha(s.sep(), 0.6f));
+                    float is = 30, ix = 16, icy = ry + (ROW - is) / 2;
+                    g.image(PhoneGfx.asset(i.icon), ix, icy, is, is);
+                    float tx = ix + is + 9, tw = PhoneGfx.W - tx - 16 - 52;
+                    float nameH = g.th(0.72f), lineH = g.th(0.52f), block = nameH + 3 + lineH, ty = ry + (ROW - block) / 2;
+                    g.text(g.fit(i.name, tw, 0.72f), tx, ty, s.fg(), 0.72f);
+                    g.text(g.fit(shortLine(i), tw, 0.52f), tx, ty + nameH + 3, s.sub(), 0.52f);
+                    action(s, g, i, PhoneGfx.W - 16 - 46, ry + (ROW - 16) / 2, 46, 16, false);
+                    if (k < list.size() - 1) PhoneUi.rowSep(s, g, tx, ry + ROW - 0.5f);
+                }
+                y += list.size() * ROW + 12;
             }
             g.unclip();
             this.sc.paint(s, g);
             g.rect(0, 0, PhoneGfx.W, 18, s.bg());
         }
 
-        /** One app's page: big icon, name, category, GET / OPEN, the full description, remove. */
+        /** Featured card picked by a dot (-1: rotate by itself). */
+        private int featured = -1;
+
+        /** One app's page: picture, big icon, name, GET / OPEN, facts, the full description, remove. */
         private void page(PhoneScreen s, PhoneGfx g, Info i) {
             float top = 37;
-            List<String> lines = g.wrap(i.blurb, PhoneGfx.W - 32, 0.62f);
-            float content = 10 + 70 + 10 + g.th(0.72f) + 6 + lines.size() * (g.th(0.62f) + 3) + 12 + 30;
+            List<String> lines = g.wrap(i.blurb, PhoneGfx.W - 40, 0.62f);
+            PhoneGfx.Tex art = PhoneGfx.asset(ART.getOrDefault(i.id, "wall_taiga.jpg"));
+            float content = 8 + 64 + 12 + 40 + 14 + g.th(0.72f) + 8 + lines.size() * (g.th(0.62f) + 3) + 16 + (art != null ? 100 : 0) + 34;
             this.sc.update(s.dt, content, PhoneGfx.H - top);
             this.sc.top = top;
             g.clip(0, top, PhoneGfx.W, PhoneGfx.H - top);
-            float y = top + 10 - this.sc.off;
-            g.image(PhoneGfx.asset(i.icon), 14, y, 56, 56);
-            g.text(g.fit(i.name, PhoneGfx.W - 92, 0.95f), 80, y + 6, s.fg(), 0.95f);
-            g.text(g.fit(category(i.id), PhoneGfx.W - 92, 0.58f), 80, y + 6 + g.th(0.95f) + 3, s.sub(), 0.58f);
-            action(s, g, i, 80, y + 38, 48, 18, false);
-            y += 70;
-            g.rect(14, y, PhoneGfx.W - 28, 0.6f, s.sep());
-            y += 10;
+            float y = top + 8 - this.sc.off;
+            // icon, name, category, the button
+            g.image(PhoneGfx.asset(i.icon), 16, y, 64, 64);
+            float tx = 90, tw = PhoneGfx.W - tx - 16;
+            g.text(g.fit(i.name, tw, 1f), tx, y + 4, s.fg(), 1f);
+            g.text(g.fit(category(i.id), tw, 0.6f), tx, y + 6 + g.th(1f), s.sub(), 0.6f);
+            action(s, g, i, tx, y + 64 - 18, 56, 18, false);
+            y += 64 + 12;
+            // three facts in a row, split by thin lines
+            PhoneUi.group(s, g, y, 40);
+            String[][] facts = {{"CATEGORY", category(i.id)}, {"PRICE", "Free"}, {"DEVELOPER", "Hook"}};
+            float colW = (PhoneGfx.W - 16) / 3f;
+            for (int k = 0; k < 3; k++) {
+                float ccx = 8 + colW * k + colW / 2;
+                g.textC(facts[k][0], ccx, y + 9, s.sub(), 0.45f);
+                g.textC(g.fit(facts[k][1], colW - 8, 0.66f), ccx, y + 21, s.fg(), 0.66f);
+                if (k > 0) g.rect(8 + colW * k, y + 9, 0.5f, 22, s.sep());
+            }
+            y += 40 + 14;
+            // a look inside
+            if (art != null) {
+                float pw = PhoneGfx.W - 16, ph = 88;
+                g.cover(art, 8, y, pw, ph, 0xFFFFFFFF);
+                g.cornerMask(8, y, pw, ph, 8, s.bg());
+                g.image(PhoneGfx.asset(i.icon), 8 + pw / 2 - 16, y + ph / 2 - 16, 32, 32);
+                y += ph + 12;
+            }
             g.text("About this app", 16, y, s.fg(), 0.72f);
-            y += g.th(0.72f) + 6;
+            y += g.th(0.72f) + 8;
             for (String l : lines) {
                 g.text(l, 16, y, s.sub(), 0.62f);
                 y += g.th(0.62f) + 3;
             }
-            y += 12;
+            y += 16;
             if (s.data.settings.installed.contains(i.id)) {
-                PhoneUi.button(s, g, 16, y, PhoneGfx.W - 32, 20, "Remove app", s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE, 0xFFFF453A, () -> {
-                    s.data.settings.installed.remove(i.id);
-                    s.data.settings.dock.remove(i.id);
-                    s.data.changed();
-                });
+                PhoneUi.button(s, g, 16, y, PhoneGfx.W - 32, 20, "Delete app", s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE, 0xFFFF453A, () -> s.askDelete(i));
             }
             g.unclip();
             this.sc.paint(s, g);

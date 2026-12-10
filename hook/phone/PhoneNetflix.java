@@ -100,7 +100,7 @@ final class PhoneNetflix {
         return canBack;
     }
 
-    private static Path profile() {
+    static Path profile() {
         String base = System.getenv("LOCALAPPDATA");
         String name = System.getProperty("hook.carttest") != null ? "netflix-window-test" : "netflix-window";
         return base == null ? Path.of(System.getProperty("user.home"), ".hookvisuals", name) : Path.of(base, "HookVisuals", name);

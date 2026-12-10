@@ -168,7 +168,7 @@ public final class PhoneScreen extends class_437 {
         this.app = null;
         PhoneNet.wake();
     }
-    static final float BEZ_X = 12f, BEZ_TOP = 22f, BEZ_BOT = 22f;
+    static final float BEZ_X = 5.5f, BEZ_TOP = 5.5f, BEZ_BOT = 5.5f; // almost no bezel, like a modern phone
     static final float BODY_W = PhoneGfx.W + BEZ_X * 2, BODY_H = PhoneGfx.H + BEZ_TOP + BEZ_BOT;
 
     final PhoneData data = PhoneData.get();
@@ -187,14 +187,15 @@ public final class PhoneScreen extends class_437 {
     private long homePressAt;
     private PhoneNet.Banner banner;
     private long bannerAt;
-    private float dragStartY, dragLastY, dragLastX;
-    private boolean dragging, homeSwipe;
+    private float dragStartY, dragStartX, dragLastY, dragLastX;
+    boolean dragging;
+    private boolean homeSwipe;
     private float swipeUp;
     PhoneUi.Field focus;
     private float sx0, sy0;
     long frameNanos, lastNanos;
     float dt = 0.016f;
-    private final PhoneApps.Home home = new PhoneApps.Home();
+    final PhoneApps.Home home = new PhoneApps.Home();
     /** Set while a photo is taken: the phone is hidden for a frame. */
     int hideFrames;
 
@@ -582,6 +583,8 @@ public final class PhoneScreen extends class_437 {
         else if (PhoneCall.busy()) PhoneApps.CallUi.pill(this, g);
         statusBar(g, cameraView || PhoneCall.state != PhoneCall.State.IDLE && !PhoneApps.CallUi.minimized);
         drawBanner(g);
+        drawDeleteSheet(g);
+        island(g);
         drawVolume(g);
         // home indicator: swipe it up to leave an app (or put the phone away on the home screen)
         float lift = this.homeSwipe ? Math.min(14f, this.swipeUp * 0.15f) : 0f;
@@ -618,24 +621,24 @@ public final class PhoneScreen extends class_437 {
         LocalTime now = LocalTime.now();
         String time = this.data.settings.clock24 ? String.format("%02d:%02d", now.getHour(), now.getMinute())
             : String.format("%d:%02d", now.getHour() % 12 == 0 ? 12 : now.getHour() % 12, now.getMinute());
-        if (onWall) g.gradient(0, 0, PhoneGfx.W, 18, 0x55000000, 0x00000000);
-        float mid = 8.5f;
-        g.textC(time, PhoneGfx.W / 2, mid - g.th(0.72f) / 2, c, 0.72f);
-        // signal: green bars when connected to the Hook Phone servers
-        boolean on = PhoneNet.online;
-        for (int i = 0; i < 4; i++) {
-            float h = 2.5f + i * 1.6f;
-            g.rect(7 + i * 3.2f, 11 - h, 2.2f, h, on ? c : PhoneGfx.alpha(c, 0.3f));
-        }
-        g.text(g.fit(on ? "Hook" : "Offline", PhoneGfx.W / 2 - 46, 0.6f), 21, mid - g.th(0.6f) / 2, c, 0.6f);
+        if (onWall) g.gradient(0, 0, PhoneGfx.W, 20, 0x55000000, 0x00000000);
+        // left of the island: the time; right of it: signal and battery (clear of the round corners)
+        float mid = 10.3f;
+        float leftC = (PhoneGfx.W / 2 - 30) / 2 + 7;
+        g.textC(time, leftC, mid - g.th(0.72f) / 2, c, 0.72f);
+        float bx = PhoneGfx.W - 31, by = mid - 3.25f;
         // battery
-        float bx = PhoneGfx.W - 22;
-        g.rect(bx, 4.5f, 13, 6.5f, PhoneGfx.alpha(c, 0.45f));
-        g.rect(bx + 0.8f, 5.3f, 11.4f, 4.9f, onWall ? 0x00000000 : bg());
-        g.rect(bx + 1.2f, 5.7f, 10.6f, 4.1f, 0xFF35D25A);
-        g.rect(bx + 13, 6.5f, 1.2f, 2.5f, PhoneGfx.alpha(c, 0.45f));
-        if (this.data.settings.dnd) g.text("z", bx - 7, 4f, c, 0.7f);
-        if (PhoneCall.state == PhoneCall.State.LIVE && PhoneApps.CallUi.minimized) g.round(PhoneGfx.W / 2 - 22, 2, 44, 11, 5.5f, 0xFF34C759);
+        g.round(bx, by, 13.5f, 6.5f, 1.8f, PhoneGfx.alpha(c, 0.4f));
+        g.round(bx + 1, by + 1, 11.5f, 4.5f, 1.1f, 0xFF35D25A);
+        g.round(bx + 14, by + 2, 1.2f, 2.5f, 0.6f, PhoneGfx.alpha(c, 0.4f));
+        // signal: full bars when connected to the Hook Phone servers
+        boolean on = PhoneNet.online;
+        float sx = bx - 15;
+        for (int i = 0; i < 4; i++) {
+            float h = 2.4f + i * 1.4f;
+            g.round(sx + i * 3f, mid + 3.2f - h, 2f, h, 0.6f, on || i == 0 ? c : PhoneGfx.alpha(c, 0.3f));
+        }
+        if (this.data.settings.dnd) PhoneUi.glyph(g, "moon", sx - 10, mid - 3.5f, 7, c);
     }
 
     private void drawBanner(PhoneGfx g) {
@@ -650,6 +653,7 @@ public final class PhoneScreen extends class_437 {
                 if (b.chat() != null && viewingChat(b.chat())) return;
                 this.banner = b;
                 this.bannerAt = System.currentTimeMillis();
+                this.bannerPulseAt = this.bannerAt;
             }
             if (this.banner == null) return;
         }
@@ -814,42 +818,156 @@ public final class PhoneScreen extends class_437 {
             close();
         });
         int rad = Math.round(BODY_RADIUS * p), rim = Math.max(1, Math.round(p * 1.7f)), hair = Math.max(1, Math.round(p * 0.5f));
-        Runnable shell = () -> {
-            // a soft shadow (layers that grow and fade), then a smooth titanium frame around a black glass front
-            int sh = Math.max(1, Math.round(p * 1.5f));
-            for (int i = 4; i >= 1; i--) {
-                int d = Math.round(i * p);
-                g.roundPx(x1 - d + sh, y1 - d + sh * 2, x2 + d + sh, y2 + d + sh * 2, rad + d, PhoneGfx.alpha(0xFF000000, 0.07f));
-            }
-            g.roundPx(x1, y1, x2, y2, rad, 0xFF5A5F6B);
-            g.roundPx(x1 + hair, y1 + hair, x2 - hair, y2 - hair, rad - hair, 0xFF3B3F49);
-            g.roundPx(x1 + rim, y1 + rim, x2 - rim, y2 - rim, rad - rim, 0xFF0C0D10);
-            g.roundPx(x1 + rim + hair, y1 + rim + hair, x2 - rim - hair, y2 - rim - hair, rad - rim - hair, BEZEL);
-        };
-        if (this.app instanceof PhoneApps.Camera && !this.appClosing && appAnim() >= 1f) {
-            // the camera screen is a window into the world: draw the body around it, not under it
-            float o = 20;
-            float[][] parts = {{-o, -o, BODY_W + 2 * o, BEZ_TOP + o}, {-o, BEZ_TOP + PhoneGfx.H, BODY_W + 2 * o, BODY_H}, {-o, BEZ_TOP, BEZ_X + o, PhoneGfx.H}, {BEZ_X + PhoneGfx.W, BEZ_TOP, BODY_W, PhoneGfx.H}};
-            for (float[] r : parts) {
-                g.clip(r[0], r[1], r[2], r[3]);
-                shell.run();
-                g.unclip();
-            }
-        } else {
-            shell.run();
+        // Only rings, nothing under the screen: the frame is a thin band around the glass, so the camera screen
+        // (a window into the world) needs no special case and no edge can show through.
+        int sh = Math.max(1, Math.round(p * 1.2f));
+        for (int i = 4; i >= 1; i--) {
+            // a soft shadow outside the frame
+            int d = Math.round(i * p);
+            g.ringPx(x1 - d, y1 - d + sh, x2 + d, y2 + d + sh, rad + d, d + rim, PhoneGfx.alpha(0xFF000000, 0.06f));
         }
-        // earpiece + front camera
-        float cx = BODY_W / 2;
-        g.round(cx - 17, 9.2f, 34, 4.2f, 2.1f, 0xFF050608);
-        g.round(cx - 17, 9.2f, 34, 1.4f, 0.7f, 0x14FFFFFF);
-        g.circle(cx - 29, 11.3f, 3f, 0xFF050608);
-        g.circle(cx - 29, 11.3f, 1.5f, 0xFF1D2740);
-        g.circle(cx - 29.6f, 10.7f, 0.55f, 0x88A8C4FF);
+        g.ringPx(x1, y1, x2, y2, rad, rim, 0xFF5A5F6B);            // titanium edge
+        g.ringPx(x1 + hair, y1 + hair, x2 - hair, y2 - hair, rad - hair, Math.max(1, rim - hair), 0xFF3B3F49);
+        int sx1 = Math.round(this.sx0), sy1 = Math.round(this.sy0);
+        int bez = Math.max(1, sx1 - (x1 + rim)) + Math.max(1, Math.round(p)); // black glass edge, a little under the screen
+        g.ringPx(x1 + rim, y1 + rim, x2 - rim, y2 - rim, rad - rim, bez, BEZEL);
+    }
+
+
+    // ------------------------------------------------------------------ delete an app (asks first)
+
+    private PhoneApps.Info deleting;
+    private long deletingAt;
+
+    /** Asks "Delete this app?" over everything; Delete removes it with all of its files. */
+    void askDelete(PhoneApps.Info i) {
+        if (i == null || !i.store()) return;
+        this.deleting = i;
+        this.deletingAt = System.currentTimeMillis();
+        this.focus = null;
+    }
+
+    boolean asking() {
+        return this.deleting != null;
+    }
+
+    void closeDelete() {
+        this.deleting = null;
+    }
+
+    void cancelTap() {
+        this.pending = -1;
+        this.pendingAction = null;
+    }
+
+    private void drawDeleteSheet(PhoneGfx g) {
+        PhoneApps.Info i = this.deleting;
+        if (i == null) return;
+        float in = ease(Math.min(1f, (System.currentTimeMillis() - this.deletingAt) / 200f));
+        g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, PhoneGfx.alpha(0xFF000000, 0.45f * in));
+        hit(0, 0, PhoneGfx.W, PhoneGfx.H, () -> {
+        });
+        float w = 150, x = PhoneGfx.W / 2 - w / 2;
+        String body = "Deleting it also deletes all of its data on this PC." + (PhoneInstall.signsIn(i.id()) ? " You will be signed out." : "");
+        java.util.List<String> lines = g.wrap(body, w - 20, 0.58f);
+        float lh = g.th(0.58f) + 2.5f;
+        float h = 16 + 30 + 6 + g.th(0.8f) + 6 + lines.size() * lh + 12 + 22;
+        float y = PhoneGfx.H / 2 - h / 2 + 8 * (1 - in);
+        int sa = g.alpha;
+        g.alpha = Math.round(sa * in);
+        g.round(x, y, w, h, 8, dark() ? 0xFF26272E : 0xFFF8F8FA);
+        g.ring(x, y, w, h, 8, 0.5f, dark() ? 0x22FFFFFF : 0x14000000);
+        g.image(PhoneGfx.asset(i.icon()), PhoneGfx.W / 2 - 15, y + 14, 30, 30);
+        float ty = y + 14 + 30 + 8;
+        g.textC(g.fit("Delete “" + i.name() + "”?", w - 16, 0.8f), PhoneGfx.W / 2, ty, fg(), 0.8f);
+        ty += g.th(0.8f) + 6;
+        for (String l : lines) {
+            g.textC(l, PhoneGfx.W / 2, ty, sub(), 0.58f);
+            ty += lh;
+        }
+        float by = y + h - 30, bw = (w - 24) / 2;
+        PhoneUi.button(this, g, x + 8, by, bw, 20, "Cancel", dark() ? 0xFF3A3B43 : 0xFFE4E4EA, fg(), () -> this.deleting = null);
+        PhoneUi.button(this, g, x + 16 + bw, by, bw, 20, "Delete", 0xFFFF3B30, 0xFFFFFFFF, () -> {
+            PhoneInstall.uninstall(i.id());
+            this.deleting = null;
+            if (this.app instanceof PhoneApps.AppStore st) st.page = null;
+            PhoneSounds.tap();
+        });
+        g.alpha = sa;
+    }
+
+    // ------------------------------------------------------------------ dynamic island
+
+    private float islW = 56, islH = 13.5f, islVW, islVH;
+    private long bannerPulseAt;
+
+    /**
+     * The black island at the top of the screen. It holds the front camera and grows to show what is going on:
+     * a call (face + timer), a voice recording (red dot + time), the camera being in use (green dot), and it
+     * bounces a little when something new arrives.
+     */
+    private void island(PhoneGfx g) {
+        float tw = 56, thh = 13.5f;
+        int mode = 0;
+        boolean callBar = PhoneCall.busy() && (PhoneApps.CallUi.minimized || PhoneCall.state == PhoneCall.State.ENDED);
+        if (callBar) {
+            mode = 1;
+            tw = 132;
+            thh = 17;
+        } else if (PhoneVoice.recording) {
+            mode = 2;
+            tw = 104;
+            thh = 15;
+        } else if (System.currentTimeMillis() - this.bannerPulseAt < 380L) {
+            tw = 74;
+            thh = 15;
+        }
+        // a spring: quick, with a small bounce, like the real thing
+        float dt = Math.min(0.05f, this.dt);
+        this.islVW += ((tw - this.islW) * 260f - this.islVW * 22f) * dt;
+        this.islVH += ((thh - this.islH) * 260f - this.islVH * 22f) * dt;
+        this.islW += this.islVW * dt;
+        this.islH += this.islVH * dt;
+        float w = this.islW, h = this.islH, x = PhoneGfx.W / 2 - w / 2, y = 3.6f;
+        g.round(x, y, w, h, h / 2, 0xFF000000);
+        // the lens on the right
+        float lx = x + w - h / 2 - 0.5f, ly = y + h / 2;
+        g.circle(lx, ly, 2.4f, 0xFF0B0E16);
+        g.circle(lx, ly, 1.3f, 0xFF1A2236);
+        g.circle(lx - 0.5f, ly - 0.5f, 0.4f, 0x88A8C4FF);
+        boolean camOn = this.app instanceof PhoneApps.Camera && !this.appClosing;
+        if (camOn) g.circle(lx - 6, ly, 1.3f, 0xFF34C759);
+        float show = Math.max(0f, Math.min(1f, (w - 70f) / Math.max(1f, tw - 70f)));
+        if (mode == 0 || show <= 0.05f) return;
+        int sa = g.alpha;
+        g.alpha = Math.round(sa * show);
+        if (mode == 1) {
+            String peer = PhoneCall.peer;
+            g.headRound(peer, peer == null ? "" : this.data.name(peer), x + 3, y + 2.5f, h - 5);
+            String t = PhoneCall.state == PhoneCall.State.LIVE ? String.format("%d:%02d", PhoneCall.seconds() / 60, PhoneCall.seconds() % 60)
+                : PhoneCall.state == PhoneCall.State.ENDED ? "Ended" : "Calling";
+            int col = PhoneCall.state == PhoneCall.State.ENDED ? 0xFFFF453A : 0xFF34C759;
+            g.textR(t, lx - 6, y + h / 2 - g.th(0.6f) / 2, col, 0.6f);
+            // live level: small bars that move with the voices
+            float lvl = Math.max(PhoneCall.peerLevel, PhoneCall.muted ? 0 : PhoneCall.myLevel);
+            float bx = x + h + 2;
+            for (int i = 0; i < 4; i++) {
+                float bh = 2 + Math.min(1f, lvl * 3f) * (3 + 3 * (float) Math.abs(Math.sin(System.currentTimeMillis() / 90.0 + i * 1.3)));
+                g.round(bx + i * 2.6f, y + h / 2 - bh / 2, 1.5f, bh, 0.75f, col);
+            }
+            hit(x, y, w, h, () -> PhoneApps.CallUi.minimized = false);
+        } else {
+            float blink = (System.currentTimeMillis() / 500L) % 2 == 0 ? 1f : 0.4f;
+            g.circle(x + 8, y + h / 2, 2.2f, PhoneGfx.alpha(0xFFFF3B30, blink));
+            g.text(PhoneVoice.clock(PhoneVoice.recSeconds()), x + 14, y + h / 2 - g.th(0.6f) / 2, 0xFFFFFFFF, 0.6f);
+        }
+        g.alpha = sa;
     }
 
     /** Bezel colour and corner sizes of the phone (points). */
     static final int BEZEL = 0xFF111216;
-    static final float BODY_RADIUS = 27f, SCREEN_RADIUS = 15f;
+    // the rounded screen must sit fully inside the rounded body: (R - bezel) * sqrt2 <= R
+    static final float BODY_RADIUS = 17.5f, SCREEN_RADIUS = BODY_RADIUS - BEZ_X;
 
     /** Rounds the screen's corners (drawn over the finished screen, so apps never have to care). */
     private void screenCorners(class_332 ctx, float p) {
@@ -965,7 +1083,7 @@ public final class PhoneScreen extends class_437 {
         this.mouseDown = true;
         this.dragging = false;
         this.dragStartY = this.dragLastY = (float) ((y - this.sy0) / this.g.p);
-        this.dragLastX = (float) ((x - this.sx0) / this.g.p);
+        this.dragStartX = this.dragLastX = (float) ((x - this.sx0) / this.g.p);
         if (click.method_74245() == 1 && this.app != null) {
             // right click = back
             if (!this.app.back(this)) closeApp();
@@ -982,6 +1100,7 @@ public final class PhoneScreen extends class_437 {
             return true;
         }
         if (this.app != null) this.app.press(this, this.dragLastX, this.dragLastY);
+        else if (this.deleting == null) this.home.press(this, this.dragLastX, this.dragLastY);
         this.pending = -1;
         for (int i = this.hits.size() - 1; i >= 0; i--) {
             float[] r = this.hits.get(i);
@@ -1002,7 +1121,7 @@ public final class PhoneScreen extends class_437 {
     public boolean method_25403(class_11909 click, double dx, double dy) {
         float s = scale();
         float y = (float) ((click.comp_4799() * s - this.sy0) / this.g.p), x = (float) ((click.comp_4798() * s - this.sx0) / this.g.p);
-        if (Math.abs(y - this.dragStartY) > 4f) this.dragging = true;
+        if (Math.abs(y - this.dragStartY) > 4f || Math.abs(x - this.dragStartX) > 4f) this.dragging = true;
         if (this.homeSwipe) {
             this.swipeUp = Math.max(0f, this.dragStartY - y);
             this.dragLastY = y;
@@ -1010,7 +1129,7 @@ public final class PhoneScreen extends class_437 {
             return true;
         }
         if (this.dragging && this.app != null) this.app.drag(this, x - this.dragLastX, y - this.dragLastY);
-        else if (this.dragging && this.app == null) this.home.drag(this, y - this.dragLastY);
+        else if (this.dragging && this.app == null) this.home.drag(this, x - this.dragLastX, y - this.dragLastY);
         this.dragLastY = y;
         this.dragLastX = x;
         return true;
@@ -1050,6 +1169,14 @@ public final class PhoneScreen extends class_437 {
         int code = key.comp_4795();
         if (code == 256 && this.replying != null) { // Esc closes the reply box first
             closeReply();
+            return true;
+        }
+        if (code == 256 && this.deleting != null) {
+            this.deleting = null;
+            return true;
+        }
+        if (code == 256 && this.app == null && this.home.editing) {
+            this.home.editing = false;
             return true;
         }
         PhoneModule pm = PhoneModule.instance;

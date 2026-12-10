@@ -42,7 +42,7 @@ final class PhoneInstall {
 
     private static final List<File> FILES = List.of(
         new File("icon_game.png", "beeline", "icon_v2.png", "95a055ad9f1eb1178fc19c9ed039bab2e7f32b39b851cb95c62eccab57093c0c"),
-        new File("icon_tiktok.png", "tiktok", "icon_v2.png", "4afe7b049d5d3b9165bf8014d4bba67cd2fee711567e1365697391e4e78dc4c4"),
+        new File("icon_tiktok.png", "tiktok", "icon_v3.png", "65a1ed82809487380e63e57053aed42f04a80bffbfe8806645bb0ffd81d487be"),
         new File("icon_youtube.png", "youtube", "icon_v2.png", "525e4f0b5538f6afcd524447f536a2129d26a0f96f0c247349c0179ba78166f3"),
         new File("icon_whatsapp.png", "whatsapp", "icon_v2.png", "41e76dedf2e7fabbe13133a9114c188455bdb9f9d6cac9134eaa8af9699cdf45"),
         new File("icon_calc.png", "calc", "icon_v2.png", "e5a475ec62b9786c0bf46cdc4969d86af9ff14729dbce8b58d753c8e7c361223"),
@@ -153,6 +153,92 @@ final class PhoneInstall {
         });
     }
 
+    /** Apps that run a hidden browser with their own sign-in (deleting the app signs you out there). */
+    static boolean signsIn(String app) {
+        return switch (app) {
+            case "tiktok", "youtube", "whatsapp", "netflix" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Deletes an App Store app and everything it saved on this PC: its pictures, its data in the phone (notes, chess
+     * games, best score), its own files (Maps) and, for apps with a sign-in, their private browser profile.
+     */
+    static void uninstall(String app) {
+        PhoneData d = PhoneData.get();
+        synchronized (d) {
+            d.settings.installed.remove(app);
+            d.settings.dock.remove(app);
+            if (d.settings.order != null) d.settings.order.remove(app);
+            switch (app) {
+                case "notes" -> d.notes.clear();
+                case "chess" -> d.chess.clear();
+                case "beeline" -> d.gameBest = 0;
+                default -> {
+                }
+            }
+        }
+        d.changed();
+        // the icon stays in memory only (the App Store still shows it), nothing is fetched back to disk
+        PROGRESS.remove(app);
+        TRIED.put(app, System.currentTimeMillis() + 3_600_000L);
+        IO.execute(() -> {
+            deleteTree(dir().resolve(app));
+            Path profile = null;
+            try {
+                switch (app) {
+                    case "maps" -> {
+                        deleteTree(PhoneMaps.dir());
+                        PhoneMaps.forget();
+                    }
+                    case "tiktok" -> {
+                        PhoneTikTok.close();
+                        profile = PhoneTikTok.profile();
+                    }
+                    case "youtube" -> {
+                        PhoneYouTube.close();
+                        profile = PhoneYouTube.profile();
+                    }
+                    case "whatsapp" -> {
+                        PhoneWhatsApp.close();
+                        profile = PhoneWhatsApp.profile();
+                    }
+                    case "netflix" -> {
+                        PhoneNetflix.close();
+                        profile = PhoneNetflix.profile();
+                    }
+                    default -> {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            // the browser needs a moment to let go of its files
+            for (int i = 0; profile != null && i < 20 && Files.exists(profile); i++) {
+                deleteTree(profile);
+                if (!Files.exists(profile)) break;
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        });
+    }
+
+    private static void deleteTree(Path root) {
+        if (root == null || !Files.exists(root)) return;
+        try (var walk = Files.walk(root)) {
+            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (Exception ignored) {
+                }
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
     private static PhoneGfx.Tex placeholder() {
         if (placeholder == null) {
             // a grey icon with a small down arrow: "downloading" (drawn smooth, like the real icons)
@@ -181,6 +267,7 @@ final class PhoneInstall {
     /** Starts installing an app. Watch {@link #progress}. */
     static void install(String app) {
         PROGRESS.put(app, 0f);
+        TRIED.remove(app);
         IO.execute(() -> fetchApp(app, p -> PROGRESS.put(app, p)));
     }
 

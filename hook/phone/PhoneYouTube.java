@@ -181,7 +181,7 @@ final class PhoneYouTube {
         return canBack;
     }
 
-    private static Path profile() {
+    static Path profile() {
         String base = System.getenv("LOCALAPPDATA");
         // self-tests use their own profile, so they never touch the user's saved YouTube login
         String name = System.getProperty("hook.carttest") != null ? "youtube-window-test" : "youtube-window";

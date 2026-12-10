@@ -229,6 +229,7 @@ public final class PhoneTest {
             d.names.put(alex, "Alex");
             d.names.put(kai, "Kai");
             d.settings.volume = 0f; // silent test (voice playback does not go through the game sound)
+            d.settings.font = Integer.getInteger("hook.phoneFont", 0);
             PhoneData.Group gr = new PhoneData.Group();
             gr.id = "testgroup0001";
             gr.name = "Base builders";
@@ -328,6 +329,61 @@ public final class PhoneTest {
             PhoneApps.Messages m = new PhoneApps.Messages();
             s.launch(m, 90, 100);
             m.openChat(s, steve);
+        }
+        // swipe between home pages with the mouse (drag to the left, let go)
+        if (clock == 690 && s != null) {
+            s.closeApp();
+            PhoneApps.Home.page = 0;
+        }
+        if (clock >= 700 && clock < 706 && s != null) s.home.drag(s, -14f, 0.5f);
+        if (clock == 706 && s != null) System.out.println("CARTTEST PHONE swipe mid page=" + PhoneApps.Home.page + " swiping=" + s.home.swiping());
+        if (clock == 708 && s != null) {
+            s.home.release(s);
+            System.out.println("CARTTEST PHONE swipe done page=" + PhoneApps.Home.page);
+        }
+        if (clock >= 740 && clock < 744 && s != null) s.home.drag(s, 20f, 0f);
+        if (clock == 744 && s != null) {
+            s.home.release(s);
+            System.out.println("CARTTEST PHONE swipe back page=" + PhoneApps.Home.page);
+        }
+        String[] tour = {"settings", "contacts", "appstore", "facetime", "camera", "gallery", "notes", "calc", "world", "chess", "maps"};
+        for (int i = 0; i < tour.length; i++) {
+            if (clock != 780 + i * 36 || s == null) continue;
+            try {
+                s.launch(PhoneApps.create(tour[i]), 90, 100);
+            } catch (Throwable t) {
+                t.printStackTrace(System.out);
+            }
+            System.out.println("CARTTEST PHONE tour " + tour[i] + " app=" + (s.app == null ? "-" : s.app.getClass().getSimpleName()) + " current=" + (PhoneScreen.current == s));
+        }
+        if (clock == 1176 && s != null) {
+            s.launch(PhoneApps.create("settings"), 90, 100);
+            if (s.app instanceof PhoneApps.Settings st) st.page = "display";
+        }
+        // home editor: wiggle mode, the delete question, deleting an app with its files, moving an app
+        if (clock == 1260 && s != null) {
+            s.closeApp();
+            PhoneApps.Home.page = 0;
+            s.home.editing = true;
+        }
+        if (clock == 1290 && s != null) s.askDelete(PhoneApps.info("calc"));
+        if (clock == 1310 && s != null) {
+            s.home.testMove("chess", 0, false);
+            s.home.testMove("tiktok", 1, true);
+            PhoneInstall.uninstall("calc");
+            s.closeDelete();
+        }
+        if (clock == 1340) {
+            PhoneData.Settings st = PhoneData.get().settings;
+            System.out.println("CARTTEST PHONE edit calcInstalled=" + st.installed.contains("calc") + " calcFiles=" + java.nio.file.Files.exists(PhoneData.dir().resolve("apps").resolve("calc")) + " order=" + st.order + " dock=" + st.dock);
+        }
+        if (clock == 1215 && PhoneData.get().settings.installed.contains("chess")) {
+            // the App Store page of one app
+            if (s != null) {
+                PhoneApps.AppStore st = new PhoneApps.AppStore();
+                st.page = PhoneApps.info("chess");
+                s.launch(st, 90, 100);
+            }
         }
     }
 
