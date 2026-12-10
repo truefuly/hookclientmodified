@@ -36,8 +36,19 @@ import javax.imageio.ImageIO;
  */
 final class PhoneNetflix {
     static final String HOME = "https://www.netflix.com/browse";
-    /** CSS size of the page: the sideways phone screen (330 x 180 points). */
-    static final int CSS_W = 792, CSS_H = 432;
+    /** CSS size of the page: upright (the phone screen between status bar and home bar), sideways for full screen video. */
+    static final int PORT_W = 400, PORT_H = 671, LAND_W = 792, LAND_H = 432;
+    /** A video is in full screen: the phone turns sideways. */
+    static volatile boolean land;
+    private static volatile boolean landApplied;
+
+    static int cssW() {
+        return landApplied ? LAND_W : PORT_W;
+    }
+
+    static int cssH() {
+        return landApplied ? LAND_H : PORT_H;
+    }
 
     private static volatile float dpr = 2f, wantDpr = 2f;
     private static volatile long wantAt;
@@ -45,8 +56,8 @@ final class PhoneNetflix {
     /** The view is this many screen pixels wide right now: the page is rendered at exactly that resolution. */
     static void viewPixels(int px) {
         // never below 1.5x: the stream keeps its high resolution even while the phone is small at the side
-        float d = Math.max(1.5f, Math.min(4f, px / (float) CSS_W));
-        if (Math.abs(d - wantDpr) * CSS_W >= 0.5f) {
+        float d = Math.max(1.5f, Math.min(4f, px / (float) cssW()));
+        if (Math.abs(d - wantDpr) * cssW() >= 0.5f) {
             wantDpr = d;
             wantAt = System.currentTimeMillis();
         }
@@ -187,13 +198,17 @@ final class PhoneNetflix {
 
     private static void metrics(float scale) {
         JsonObject m = new JsonObject();
-        m.addProperty("width", CSS_W);
-        m.addProperty("height", CSS_H);
+        m.addProperty("width", cssW());
+        m.addProperty("height", cssH());
         m.addProperty("deviceScaleFactor", scale);
         m.addProperty("mobile", false);
         // a Full HD screen: Netflix picks its stream for the screen it thinks it plays on
-        m.addProperty("screenWidth", 1920);
-        m.addProperty("screenHeight", 1080);
+        m.addProperty("screenWidth", landApplied ? 1920 : 1080);
+        m.addProperty("screenHeight", landApplied ? 1080 : 1920);
+        JsonObject o = new JsonObject();
+        o.addProperty("type", landApplied ? "landscapePrimary" : "portraitPrimary");
+        o.addProperty("angle", landApplied ? 90 : 0);
+        m.add("screenOrientation", o);
         send("Emulation.setDeviceMetricsOverride", m);
     }
 
@@ -201,8 +216,8 @@ final class PhoneNetflix {
         JsonObject sc = new JsonObject();
         sc.addProperty("format", "jpeg");
         sc.addProperty("quality", 95);
-        sc.addProperty("maxWidth", Math.round(CSS_W * dpr));
-        sc.addProperty("maxHeight", Math.round(CSS_H * dpr));
+        sc.addProperty("maxWidth", Math.round(cssW() * dpr));
+        sc.addProperty("maxHeight", Math.round(cssH() * dpr));
         sc.addProperty("everyNthFrame", 1);
         send("Page.startScreencast", sc);
     }
@@ -235,7 +250,12 @@ final class PhoneNetflix {
         + "::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}"
         + "html,body{overscroll-behavior:none!important;scrollbar-width:none!important}';"
         + "const add=()=>{if(document.getElementById('hk-app'))return;const st=document.createElement('style');st.id='hk-app';st.textContent=css;(document.head||document.documentElement).appendChild(st)};"
-        + "add();document.addEventListener('DOMContentLoaded',add);window.open=(u)=>{if(u)location.href=u;return null}})()";
+        + "add();document.addEventListener('DOMContentLoaded',add);window.open=(u)=>{if(u)location.href=u;return null};"
+        // the player's full screen button turns the phone sideways (headless browsers cannot really go full screen)
+        + "const P=Element.prototype,D=Document.prototype;"
+        + "for(const n of ['requestFullscreen','webkitRequestFullscreen','webkitRequestFullScreen']){const o=P[n];P[n]=function(){window.__hkWantFs=true;try{const r=o&&o.apply(this,arguments);if(r&&r.catch)r.catch(()=>{})}catch(e){}return Promise.resolve()}}"
+        + "for(const n of ['exitFullscreen','webkitExitFullscreen','webkitCancelFullScreen']){const o=D[n];D[n]=function(){window.__hkWantFs=false;try{const r=o&&o.apply(this,arguments);if(r&&r.catch)r.catch(()=>{})}catch(e){}return Promise.resolve()}}"
+        + "document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&window.__hkRealFs)window.__hkWantFs=false;window.__hkRealFs=!!document.fullscreenElement})})()";
 
     private static void run() {
         try {
@@ -254,7 +274,7 @@ final class PhoneNetflix {
                 "--user-data-dir=" + profile.toAbsolutePath(),
                 "--remote-debugging-address=127.0.0.1",
                 "--remote-debugging-port=0",
-                "--window-size=" + CSS_W + "," + CSS_H,
+                "--window-size=" + PORT_W + "," + PORT_H,
                 "--no-first-run", "--no-default-browser-check", "--disable-sync",
                 "--autoplay-policy=no-user-gesture-required",
                 "--disable-renderer-backgrounding",
@@ -307,6 +327,7 @@ final class PhoneNetflix {
             status = "Loading Netflix…";
             socket = HTTP.newWebSocketBuilder().buildAsync(URI.create(wsUrl), new Listener()).get(8, TimeUnit.SECONDS);
             send("Page.enable", new JsonObject());
+            land = landApplied = false; // a fresh start is upright
             dpr = wantDpr;
             metrics(dpr);
             JsonObject early = new JsonObject();
@@ -340,8 +361,20 @@ final class PhoneNetflix {
             while (proc.isAlive() && socket != null && !closeRequested) {
                 Thread.sleep(150L);
                 if (System.currentTimeMillis() - shownAt > 1200L) break;
-                if (n++ % 4 == 0) applyVolume();
-                if (Math.abs(wantDpr - dpr) * CSS_W >= 0.5f && System.currentTimeMillis() - wantAt > 350L) {
+                if (n++ % 4 == 0) {
+                    applyVolume();
+                    land = watching && fullscreenNow();
+                }
+                if (land != landApplied) {
+                    // turn the page with the phone: new size, new stream
+                    landApplied = land;
+                    metrics(dpr);
+                    if (streaming) {
+                        send("Page.stopScreencast", new JsonObject());
+                        screencast();
+                    }
+                }
+                if (Math.abs(wantDpr - dpr) * cssW() >= 0.5f && System.currentTimeMillis() - wantAt > 350L) {
                     dpr = wantDpr;
                     metrics(dpr);
                     if (streaming) {
@@ -392,7 +425,12 @@ final class PhoneNetflix {
             }
         }
         frame = null;
+        land = landApplied = false;
+        freeTex = true;
     }
+
+    /** The picture of a closed Netflix is given back on the render thread (a few MB of graphics memory). */
+    private static volatile boolean freeTex;
 
     /** Closes Netflix and deletes its private browser profile (login, cookies, cache) from this PC. */
     static boolean signOut() {
@@ -528,7 +566,18 @@ final class PhoneNetflix {
 
     // ------------------------------------------------------------------ drawing
 
+    /** Called on the render thread: gives back the picture of a closed Netflix. */
+    static void tidy() {
+        if (!freeTex) return;
+        freeTex = false;
+        if (tex != null && frame == null) {
+            tex.destroy();
+            tex = null;
+        }
+    }
+
     static PhoneGfx.Tex texture() {
+        tidy();
         BufferedImage img = frame;
         if (img == null) return null;
         if (tex == null || tex.w != img.getWidth() || tex.h != img.getHeight()) {
@@ -625,6 +674,29 @@ final class PhoneNetflix {
 
     static void wheel(double x, double y, double dx, double dy) {
         mouse("mouseWheel", x, y, "none", dx, dy);
+    }
+
+    private static boolean fullscreenNow() {
+        try {
+            JsonObject p = new JsonObject();
+            p.addProperty("expression", "!!(window.__hkWantFs||document.fullscreenElement)");
+            p.addProperty("returnByValue", true);
+            JsonObject r = send("Runtime.evaluate", p).get(1500, TimeUnit.MILLISECONDS);
+            return r != null && r.has("result") && r.getAsJsonObject("result").has("value") && r.getAsJsonObject("result").get("value").getAsBoolean();
+        } catch (Throwable t) {
+            return land;
+        }
+    }
+
+    /** Leaves full screen video (Esc, back): the phone turns upright again. */
+    static void exitFullscreen() {
+        land = false;
+        if (!ready) return;
+        OUT.execute(() -> {
+            JsonObject p = new JsonObject();
+            p.addProperty("expression", "window.__hkWantFs=false;try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}");
+            send("Runtime.evaluate", p);
+        });
     }
 
     static void evalForTest(String js) {

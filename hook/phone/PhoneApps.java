@@ -30,7 +30,8 @@ final class PhoneApps {
         new Info("notes", "Notes", "icon_notes.png", true, "Coordinates, shopping lists, plans. Saved encrypted on this PC."),
         new Info("world", "Compass", "icon_world.png", true, "Live compass, coordinates, Nether coords, biome, light level and moon phase."),
         new Info("maps", "Maps", "icon_maps.png", true, "A map of every server you play on, drawn as you explore. Save waypoints, rename and recolour them, and send them to friends."),
-        new Info("netflix", "Netflix", "icon_netflix.png", true, "Real Netflix with your own account, full screen and in high quality. Sign in once, then just press play.")
+        new Info("netflix", "Netflix", "icon_netflix.png", true, "Real Netflix with your own account, full screen and in high quality. Sign in once, then just press play."),
+        new Info("chess", "Chess", "icon_chess.png", true, "Play chess with your friends, move by move, even when one of you is offline. Moves are end-to-end encrypted like your messages. No friends online? Practise against the phone.")
     );
 
     static Info info(String id) {
@@ -61,6 +62,7 @@ final class PhoneApps {
             case "world" -> new World();
             case "maps" -> new Maps();
             case "netflix" -> new Netflix();
+            case "chess" -> new PhoneChess.ChessApp();
             default -> null;
         };
     }
@@ -132,18 +134,44 @@ final class PhoneApps {
             List<Info> grid = new ArrayList<>();
             for (Info i : APPS) if (installed(i.id) && !st.dock.contains(i.id)) grid.add(i);
             float cw = PhoneGfx.W / 4f, top = 96;
-            for (int i = 0; i < grid.size(); i++) {
-                float cx = cw * (i % 4) + cw / 2, y = top + (i / 4) * 56;
+            float dy = PhoneGfx.H - 50;
+            // pages: as many rows as fit above the page arrows, then the next page
+            int perPage = Math.max(4, (int) ((dy - 18 - top) / 56) * 4);
+            int pages = Math.max(1, (grid.size() + perPage - 1) / perPage);
+            page = Math.max(0, Math.min(pages - 1, page));
+            for (int i = page * perPage; i < Math.min(grid.size(), (page + 1) * perPage); i++) {
+                int k = i - page * perPage;
+                float cx = cw * (k % 4) + cw / 2, y = top + (k / 4) * 56;
                 appIcon(s, g, grid.get(i), cx, y, true);
             }
+            if (pages > 1) pager(s, g, pages, dy - 17);
             // dock
-            float dy = PhoneGfx.H - 50;
             g.round(6, dy - 6, PhoneGfx.W - 12, 48, 14, 0x55FFFFFF);
             g.round(6, dy - 6, PhoneGfx.W - 12, 48, 14, 0x30000000);
             List<Info> dock = new ArrayList<>();
             for (String id : st.dock) if (installed(id)) dock.add(info(id));
             float dw = (PhoneGfx.W - 12) / Math.max(4, dock.size());
             for (int i = 0; i < dock.size(); i++) appIcon(s, g, dock.get(i), 6 + dw * i + dw / 2, dy, false);
+        }
+
+        /** Home screen page (more apps than fit on one page). */
+        static int page;
+
+        /** Small arrows and dots above the dock: the arrows flip between the pages of apps. */
+        private void pager(PhoneScreen s, PhoneGfx g, int pages, float y) {
+            float dotW = 7, cx = PhoneGfx.W / 2, dotsW = pages * dotW;
+            g.round(cx - dotsW / 2 - 22, y - 1, dotsW + 44, 12, 6, 0x33000000);
+            for (int i = 0; i < pages; i++) g.circle(cx - dotsW / 2 + dotW * i + dotW / 2, y + 5, 2f, i == page ? 0xFFFFFFFF : 0x77FFFFFF);
+            boolean canL = page > 0, canR = page < pages - 1;
+            float lx = cx - dotsW / 2 - 18, rx = cx + dotsW / 2 + 12;
+            if (canL) {
+                boolean h = s.hit(lx - 6, y - 4, 18, 18, () -> page--);
+                PhoneUi.glyph(g, "back", lx, y + 2, 6, h ? 0xFFFFFFFF : 0xCCFFFFFF);
+            } else PhoneUi.glyph(g, "back", lx, y + 2, 6, 0x44FFFFFF);
+            if (canR) {
+                boolean h = s.hit(rx - 6, y - 4, 18, 18, () -> page++);
+                PhoneUi.glyph(g, "next", rx, y + 2, 6, h ? 0xFFFFFFFF : 0xCCFFFFFF);
+            } else PhoneUi.glyph(g, "next", rx, y + 2, 6, 0x44FFFFFF);
         }
 
         private void widgets(PhoneScreen s, PhoneGfx g) {
@@ -192,6 +220,7 @@ final class PhoneApps {
                 case "messages" -> s.data.unreadAll();
                 case "contacts" -> PhoneNet.incoming.size();
                 case "facetime" -> FaceTime.missedBadge();
+                case "chess" -> PhoneChess.waiting();
                 default -> 0;
             };
             PhoneUi.badge(g, n, cx + size / 2 - 3, y + 3);
@@ -423,6 +452,7 @@ final class PhoneApps {
                 case "image" -> "Photo";
                 case "missed" -> "Missed call";
                 case "waypoint" -> "Waypoint";
+                case "chess" -> m.mine ? "Chess invite" : "Wants to play chess";
                 default -> m.text.replace('\n', ' ');
             };
             return (m.mine ? "You: " : "") + p;
@@ -483,6 +513,10 @@ final class PhoneApps {
                     ls = List.of();
                     w = maxW;
                     h = 52;
+                } else if ("chess".equals(m.kind)) {
+                    ls = List.of();
+                    w = maxW;
+                    h = 48;
                 } else if ("notice".equals(m.kind) || "missed".equals(m.kind)) {
                     ls = g.wrap(m.kind.equals("missed") ? (m.mine ? "You missed their call" : "Missed call") : m.text, PhoneGfx.W - 40, 0.6f);
                     w = PhoneGfx.W - 30;
@@ -531,6 +565,8 @@ final class PhoneApps {
                 int tc = m.mine ? 0xFFFFFFFF : s.fg();
                 if ("waypoint".equals(m.kind) && m.wp != null) {
                     waypointCard(s, g, m, bx, by, b[1], b[2]);
+                } else if ("chess".equals(m.kind)) {
+                    chessCard(s, g, m, bx, by, b[1], b[2]);
                 } else if ("image".equals(m.kind)) {
                     Path file = m.img == null ? null : PhoneData.photos().resolve(m.img);
                     PhoneGfx.Tex t = file != null && Files.exists(file) ? PhoneGfx.photo(file, 256) : null;
@@ -625,6 +661,33 @@ final class PhoneApps {
                 PhoneUi.button(s, g, x + 6, by, bw, 16, "Add to Maps", 0xFF34C759, 0xFFFFFFFF, () -> {
                     PhoneMaps.addShared(wp);
                     PhoneSounds.tap();
+                });
+            }
+        }
+
+        /** A chess invite: who plays, and a button that opens the game in Chess. */
+        private void chessCard(PhoneScreen s, PhoneGfx g, PhoneData.Msg m, float x, float y, float w, float h) {
+            g.round(x, y, w, h, 8, s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE);
+            g.round(x + 6, y + 6, 16, 16, 4, PhoneChess.ChessApp.DARK);
+            PhoneChess.piece(g, 6, x + 7, y + 7, 14);
+            g.text(g.fit(m.mine ? "Chess invite sent" : "Let's play chess!", w - 32, 0.7f), x + 27, y + 6, s.fg(), 0.7f);
+            PhoneChess.Game game = PhoneChess.game(m.game);
+            String sub = game == null ? (m.mine ? "Invite" : "Invite expired") : switch (game.state) {
+                case 0 -> "Waiting for an answer";
+                case 1 -> "Tap to answer";
+                case 2 -> game.myTurn() ? "Your move" : "Game running";
+                case 3 -> game.result > 0 ? "You won" : game.result < 0 ? "You lost" : "Draw";
+                default -> "Declined";
+            };
+            g.text(g.fit(sub, w - 32, 0.5f), x + 27, y + 16, s.sub(), 0.5f);
+            float by = y + h - 20, bw = w - 12;
+            if (!PhoneApps.installed("chess")) {
+                PhoneUi.button(s, g, x + 6, by, bw, 16, "Get Chess to play", s.accent(), 0xFFFFFFFF, () -> s.launch(create("appstore"), x + w / 2, by + 8));
+            } else if (game != null) {
+                PhoneUi.button(s, g, x + 6, by, bw, 16, game.state == 1 ? "Open invite" : "Open game", m.mine ? s.accent() : 0xFF34C759, 0xFFFFFFFF, () -> {
+                    PhoneChess.ChessApp c = new PhoneChess.ChessApp();
+                    c.show(game);
+                    s.launch(c, x + w / 2, by + 8);
                 });
             }
         }
@@ -1807,17 +1870,18 @@ final class PhoneApps {
 
     static final class AppStore extends App {
         private final java.util.Map<String, Long> installing = new java.util.HashMap<>();
+        private final java.util.Set<String> failed = new java.util.HashSet<>();
         /** The app whose page is open, or null for the list. */
         Info page;
         private final long openedAt = System.currentTimeMillis();
-        private static final String[] FEATURED = {"netflix", "maps", "beeline"};
+        private static final String[] FEATURED = {"chess", "netflix", "maps", "beeline"};
         private static final java.util.Map<String, String> CATEGORY = java.util.Map.of(
             "beeline", "Game", "tiktok", "Social", "youtube", "Video", "whatsapp", "Chat", "calc", "Utilities",
-            "notes", "Productivity", "world", "Navigation", "maps", "Navigation", "netflix", "Films & series");
+            "notes", "Productivity", "world", "Navigation", "maps", "Navigation", "netflix", "Films & series", "chess", "Board game");
         private static final java.util.Map<String, String> TAGLINE = java.util.Map.of(
-            "netflix", "Films and series", "maps", "Your worlds, mapped", "beeline", "How far can you fly?");
+            "netflix", "Films and series", "maps", "Your worlds, mapped", "beeline", "How far can you fly?", "chess", "Checkmate your friends");
         private static final java.util.Map<String, String> ART = java.util.Map.of(
-            "netflix", "wall_nether.jpg", "maps", "wall_taiga.jpg", "beeline", "wall_badlands.jpg");
+            "netflix", "wall_nether.jpg", "maps", "wall_taiga.jpg", "beeline", "wall_badlands.jpg", "chess", "wall_cabin.jpg");
 
         static String category(String id) {
             return CATEGORY.getOrDefault(id, "App");
@@ -1836,8 +1900,17 @@ final class PhoneApps {
         private void tickInstall(PhoneScreen s) {
             for (var it = this.installing.entrySet().iterator(); it.hasNext(); ) {
                 var e = it.next();
-                if (System.currentTimeMillis() - e.getValue() < 1200L) continue;
+                Float p = PhoneInstall.progress(e.getKey());
+                if (p != null && p < 0f) {
+                    // the download failed or did not pass the safety check: nothing is installed
+                    it.remove();
+                    PhoneInstall.forget(e.getKey());
+                    this.failed.add(e.getKey());
+                    continue;
+                }
+                if (p == null || p < 2f || System.currentTimeMillis() - e.getValue() < 700L) continue;
                 it.remove();
+                PhoneInstall.forget(e.getKey());
                 if (!s.data.settings.installed.contains(e.getKey())) s.data.settings.installed.add(e.getKey());
                 s.data.changed();
                 PhoneSounds.message();
@@ -1849,7 +1922,8 @@ final class PhoneApps {
             Long started = this.installing.get(i.id);
             float cx = x + w / 2, cy = y + h / 2;
             if (started != null) {
-                float t01 = Math.min(1f, (System.currentTimeMillis() - started) / 1200f);
+                Float prog = PhoneInstall.progress(i.id);
+                float t01 = prog == null ? 0f : Math.max(0f, Math.min(1f, prog));
                 float r = h / 2 - 1;
                 g.circle(cx, cy, r, onDark ? 0x55FFFFFF : s.sep());
                 g.circle(cx, cy, r - 1.6f, onDark ? 0xFF1C1C1E : s.bg());
@@ -1865,7 +1939,12 @@ final class PhoneApps {
             int bg = onDark ? 0x40FFFFFF : (s.dark() ? 0xFF2C2D35 : 0xFFE9E9EE);
             int fg = onDark ? 0xFFFFFFFF : s.accent();
             if (has) PhoneUi.button(s, g, x, y, w, h, "OPEN", bg, fg, () -> s.launch(create(i.id), cx, cy));
-            else PhoneUi.button(s, g, x, y, w, h, "GET", bg, fg, () -> this.installing.put(i.id, System.currentTimeMillis()));
+            else PhoneUi.button(s, g, x, y, w, h, this.failed.contains(i.id) ? "RETRY" : "GET", bg, this.failed.contains(i.id) ? 0xFFFF9F0A : fg, () -> {
+                // the app is downloaded from the Hook server and checked before it shows up
+                this.failed.remove(i.id);
+                this.installing.put(i.id, System.currentTimeMillis());
+                PhoneInstall.install(i.id);
+            });
         }
 
         @Override
@@ -3019,7 +3098,9 @@ final class PhoneApps {
 
     static final class Netflix extends App {
         static final int RED = 0xFFE50914;
-        private boolean touching, moved;
+        /** Upright the page sits between the status bar and the home bar. */
+        static final float TOP = 18, SAFE = 10, VIEW_H = PhoneGfx.H - TOP - SAFE;
+        private boolean touching, moved, land;
         private float sx, sy, tx, ty;
 
         @Override
@@ -3032,12 +3113,19 @@ final class PhoneApps {
             PhoneNetflix.close();
         }
 
-        private static double cssX(float x) {
-            return Math.max(0, Math.min(PhoneNetflix.CSS_W - 1, x / PhoneGfx.H * PhoneNetflix.CSS_W));
+        private double cssX(float x) {
+            float w = this.land ? PhoneGfx.H : PhoneGfx.W;
+            return Math.max(0, Math.min(PhoneNetflix.cssW() - 1, x / w * PhoneNetflix.cssW()));
         }
 
-        private static double cssY(float y) {
-            return Math.max(0, Math.min(PhoneNetflix.CSS_H - 1, y / PhoneGfx.W * PhoneNetflix.CSS_H));
+        private double cssY(float y) {
+            if (this.land) return Math.max(0, Math.min(PhoneNetflix.cssH() - 1, y / PhoneGfx.W * PhoneNetflix.cssH()));
+            return Math.max(0, Math.min(PhoneNetflix.cssH() - 1, (y - TOP) / VIEW_H * PhoneNetflix.cssH()));
+        }
+
+        private boolean inView(float x, float y) {
+            if (this.land) return x >= 0 && x <= PhoneGfx.H && y >= 0 && y <= PhoneGfx.W;
+            return x >= 0 && x <= PhoneGfx.W && y >= TOP && y <= TOP + VIEW_H;
         }
 
         private static boolean live() {
@@ -3046,6 +3134,10 @@ final class PhoneApps {
 
         @Override
         boolean back(PhoneScreen s) {
+            if (PhoneNetflix.land) {
+                PhoneNetflix.exitFullscreen();
+                return true;
+            }
             if (PhoneNetflix.ready && PhoneNetflix.canGoBack()) {
                 PhoneNetflix.back();
                 return true;
@@ -3055,7 +3147,8 @@ final class PhoneApps {
 
         @Override
         void press(PhoneScreen s, float x, float y) {
-            this.touching = s.isLand() && live() && x >= 0 && x <= PhoneGfx.H && y >= 0 && y <= PhoneGfx.W;
+            this.land = s.isLand();
+            this.touching = live() && inView(x, y) && (this.land || !PhoneNetflix.land);
             this.moved = false;
             this.sx = this.tx = x;
             this.sy = this.ty = y;
@@ -3069,7 +3162,8 @@ final class PhoneApps {
             this.ty += dy;
             if (Math.abs(this.tx - this.sx) + Math.abs(this.ty - this.sy) > 5) this.moved = true;
             // dragging scrolls the page like a finger (rows sideways, the page up and down)
-            if (this.moved) PhoneNetflix.wheel(cssX(this.sx), cssY(this.sy), -dx * PhoneNetflix.CSS_W / PhoneGfx.H * 1.6, -dy * PhoneNetflix.CSS_H / PhoneGfx.W * 1.6);
+            float w = this.land ? PhoneGfx.H : PhoneGfx.W, h = this.land ? PhoneGfx.W : VIEW_H;
+            if (this.moved) PhoneNetflix.wheel(cssX(this.sx), cssY(this.sy), -dx * PhoneNetflix.cssW() / w * 1.6, -dy * PhoneNetflix.cssH() / h * 1.6);
         }
 
         @Override
@@ -3081,7 +3175,8 @@ final class PhoneApps {
 
         @Override
         void scroll(PhoneScreen s, float v) {
-            if (v != 0 && live()) PhoneNetflix.wheel(cssX(s.mx), cssY(s.my), 0, -v * 120);
+            this.land = s.isLand();
+            if (v != 0 && live() && inView(s.mx, s.my)) PhoneNetflix.wheel(cssX(s.mx), cssY(s.my), 0, -v * 120);
         }
 
         @Override
@@ -3103,38 +3198,59 @@ final class PhoneApps {
             PhoneNetflix.type(c);
         }
 
-        /** Upright for a moment while the phone turns: just the logo. */
+        /** Upright: the page edge to edge between status bar and home bar (only full screen video turns the phone). */
         @Override
         void render(PhoneScreen s, PhoneGfx g) {
             PhoneNetflix.shown();
             g.rect(0, 0, PhoneGfx.W, PhoneGfx.H, 0xFF000000);
-            g.image(PhoneGfx.asset("icon_netflix.png"), PhoneGfx.W / 2 - 24, PhoneGfx.H / 2 - 24, 48, 48);
+            this.land = false;
+            if (PhoneNetflix.land || s.landT > 0f) {
+                // turning: just the logo
+                g.image(PhoneGfx.asset("icon_netflix.png"), PhoneGfx.W / 2 - 24, PhoneGfx.H / 2 - 24, 48, 48);
+                return;
+            }
+            PhoneGfx.Tex t = PhoneNetflix.loggingIn() ? null : PhoneNetflix.texture();
+            if (t != null && t.h() > t.w()) {
+                PhoneNetflix.viewPixels(g.X(PhoneGfx.W) - g.X(0));
+                g.pixelImage(t, 0, TOP, PhoneGfx.W, VIEW_H);
+                if (!this.touching && inView(s.mx, s.my)) PhoneNetflix.hover(cssX(s.mx), cssY(s.my));
+                return;
+            }
+            start(s, g, PhoneGfx.W, PhoneGfx.H, t != null);
         }
 
-        /** Sideways: the page edge to edge, or the start screen while it loads / signs in. */
+        /** Sideways: the full screen video edge to edge. */
         void renderLand(PhoneScreen s, PhoneGfx g) {
             PhoneNetflix.shown();
+            this.land = true;
             float w = PhoneGfx.H, h = PhoneGfx.W;
             g.rect(0, 0, w, h, 0xFF000000);
             PhoneGfx.Tex t = PhoneNetflix.loggingIn() ? null : PhoneNetflix.texture();
-            if (t != null) {
+            if (t != null && t.w() > t.h()) {
                 PhoneNetflix.viewPixels(g.X(w) - g.X(0));
                 g.pixelImage(t, 0, 0, w, h);
-                if (!this.touching && s.mx >= 0 && s.mx <= w && s.my >= 0 && s.my <= h) PhoneNetflix.hover(cssX(s.mx), cssY(s.my));
+                if (!this.touching && inView(s.mx, s.my)) PhoneNetflix.hover(cssX(s.mx), cssY(s.my));
                 return;
             }
+            start(s, g, w, h, t != null);
+        }
+
+        /** The start screen while Netflix loads or signs in (or turns). */
+        private void start(PhoneScreen s, PhoneGfx g, float w, float h, boolean turning) {
             g.gradient(0, 0, w, h, 0xFF1A0003, 0xFF000000);
-            g.image(PhoneGfx.asset("icon_netflix.png"), w / 2 - 20, 30, 40, 40);
-            float y = 84;
+            float top = h > w ? 96 : 30;
+            g.image(PhoneGfx.asset("icon_netflix.png"), w / 2 - 20, top, 40, 40);
+            float y = top + 54;
             if (PhoneNetflix.loggingIn()) {
+                List<String> l1 = g.wrap("Close that window when you are done. You stay signed in.", w - 30, 0.55f);
                 g.textC("Sign in in the Netflix window", w / 2, y, 0xFFFFFFFF, 0.72f);
-                g.textC("Close that window when you are done. You stay signed in.", w / 2, y + 13, 0xAAFFFFFF, 0.55f);
-                PhoneUi.button(s, g, w / 2 - 45, y + 30, 90, 18, "Cancel", 0xFF2C2D35, 0xFFFFFFFF, PhoneNetflix::cancelLogin);
+                for (int i = 0; i < l1.size(); i++) g.textC(l1.get(i), w / 2, y + 13 + i * 9, 0xAAFFFFFF, 0.55f);
+                PhoneUi.button(s, g, w / 2 - 45, y + 20 + l1.size() * 9, 90, 18, "Cancel", 0xFF2C2D35, 0xFFFFFFFF, PhoneNetflix::cancelLogin);
                 return;
             }
             String p = PhoneNetflix.problem;
             if (p != null) {
-                List<String> lines = g.wrap(p, w - 60, 0.6f);
+                List<String> lines = g.wrap(p, w - 30, 0.6f);
                 for (int i = 0; i < Math.min(3, lines.size()); i++) g.textC(lines.get(i), w / 2, y + i * 10, 0xFFFF9F0A, 0.6f);
                 PhoneUi.button(s, g, w / 2 - 45, y + 36, 90, 18, "Try again", RED, 0xFFFFFFFF, PhoneNetflix::retry);
                 return;
@@ -3143,8 +3259,11 @@ final class PhoneApps {
                 float k = (float) (Math.sin(System.currentTimeMillis() / 180.0 - i * 0.9) * 0.5 + 0.5);
                 g.circle(w / 2 - 10 + i * 10, y + 4, 2.5f, PhoneGfx.alpha(RED, 0.35f + k * 0.65f));
             }
-            PhoneUi.button(s, g, w / 2 - 60, h - 40, 120, 18, "Sign in in a window", RED, 0xFFFFFFFF, PhoneNetflix::openLogin);
-            g.textC("or sign in right here once Netflix has loaded", w / 2, h - 16, 0x88FFFFFF, 0.5f);
+            if (turning) return;
+            float by = h > w ? h - 62 : h - 40;
+            PhoneUi.button(s, g, w / 2 - 60, by, 120, 18, "Sign in in a window", RED, 0xFFFFFFFF, PhoneNetflix::openLogin);
+            List<String> hint = g.wrap("or sign in right here once Netflix has loaded", w - 30, 0.5f);
+            for (int i = 0; i < hint.size(); i++) g.textC(hint.get(i), w / 2, by + 24 + i * 8, 0x88FFFFFF, 0.5f);
         }
     }
 

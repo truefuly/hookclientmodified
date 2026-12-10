@@ -128,7 +128,7 @@ final class PhoneHud {
             b.round(0.5f, y + 0.5f, bw - 1, Math.min(bh, 20), 18, 0x0DFFFFFF);
             float hs = 30;
             b.headRound(banner.uuid(), banner.title(), 9, y + 8, hs);
-            String kind = "request".equals(banner.kind()) ? "Friends" : "missed".equals(banner.kind()) ? "FaceTime" : "whatsapp".equals(banner.kind()) ? "WhatsApp" : "Messages";
+            String kind = "request".equals(banner.kind()) ? "Friends" : "missed".equals(banner.kind()) ? "FaceTime" : "whatsapp".equals(banner.kind()) ? "WhatsApp" : "chess".equals(banner.kind()) ? "Chess" : "Messages";
             b.text(b.fit(banner.title(), bw - 110, 0.78f), 47, y + 8, 0xFFFFFFFF, 0.78f);
             b.textR(kind + " · now", bw - 12, y + 9, 0xFF8E8E96, 0.55f);
             for (int i = 0; i < lines.size(); i++) b.text(lines.get(i), 47, y + 21 + i * 10, 0xFFD6D6DC, 0.66f);

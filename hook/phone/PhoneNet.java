@@ -308,6 +308,14 @@ public final class PhoneNet {
             byte[] plain = PhoneCrypto.open(identity().getPrivate(), f.pub, from, meUuid, mail.get("ct").getAsString());
             JsonObject p = JsonParser.parseString(new String(plain, StandardCharsets.UTF_8)).getAsJsonObject();
             String kind = p.has("k") ? p.get("k").getAsString() : "text";
+            if ("chess".equals(kind)) {
+                // game moves go to the Chess app, not into the chat
+                PhoneChess.receive(from, p);
+                synchronized (ack) {
+                    ack.add(id);
+                }
+                return;
+            }
             m.kind = switch (kind) {
                 case "image", "missed", "score", "text", "waypoint" -> kind;
                 default -> "text";
@@ -350,6 +358,7 @@ public final class PhoneNet {
             case "missed" -> "Tried to call you";
             case "score" -> m.text;
             case "waypoint" -> "Sent you a waypoint";
+            case "chess" -> "Wants to play chess";
             default -> m.text;
         };
         if (!d.settings.previews) text = "New message";
@@ -469,6 +478,32 @@ public final class PhoneNet {
         m.wp = wp.toString();
         PhoneData.get().add(to, m);
         deliver(to, p, m);
+    }
+
+    /** Sends a sealed payload that is not a chat message (chess moves). */
+    static void sendRaw(String to, JsonObject payload, Runnable ok, Runnable failed) {
+        action(() -> {
+            try {
+                Friend f = friend(to);
+                if (f == null) throw new IllegalStateException("not a friend");
+                String ct = PhoneCrypto.seal(identity().getPrivate(), f.pub, meUuid, to, payload.toString().getBytes(StandardCharsets.UTF_8));
+                JsonObject b = new JsonObject();
+                b.addProperty("to", to);
+                b.addProperty("ct", ct);
+                post("/v1/ph/send", b, true);
+                ok.run();
+            } catch (Exception e) {
+                failed.run();
+            }
+        });
+    }
+
+    /** A pop-up from an app (chess), with the same banner, preview and sound settings as messages. */
+    static void alert(String from, String text, String kind) {
+        PhoneData d = PhoneData.get();
+        banners.add(new Banner(from, d.name(from), d.settings.previews ? text : "New activity", kind, System.currentTimeMillis()));
+        while (banners.size() > 6) banners.poll();
+        if (d.settings.sounds && !d.settings.dnd) PhoneSounds.message();
     }
 
     static void sendMissed(String to) {

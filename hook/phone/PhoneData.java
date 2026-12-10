@@ -35,6 +35,7 @@ public final class PhoneData {
         public String text = "";
         public String img;            // photo file name
         public String wp;             // a shared waypoint (JSON), kind "waypoint"
+        public String game;           // a chess game id, kind "chess"
         public long at;
         public int state;             // 0 sending, 1 sent, 2 failed, 3 read
     }
@@ -82,6 +83,7 @@ public final class PhoneData {
     public List<Call> calls = new ArrayList<>();
     public List<String> notes = new ArrayList<>();
     public int gameBest;
+    public List<PhoneChess.Game> chess = new ArrayList<>();
     public transient volatile boolean dirty;
 
     public static synchronized PhoneData get() {
@@ -136,6 +138,9 @@ public final class PhoneData {
         if (d.readUpTo == null) d.readUpTo = new LinkedHashMap<>();
         if (d.calls == null) d.calls = new ArrayList<>();
         if (d.notes == null) d.notes = new ArrayList<>();
+        if (d.chess == null) d.chess = new ArrayList<>();
+        d.chess.removeIf(java.util.Objects::isNull);
+        for (PhoneChess.Game g : d.chess) if (g.moves == null) g.moves = new ArrayList<>();
         return d;
     }
 

@@ -115,8 +115,96 @@ public final class PhoneTest {
         if (clock == 931 + 6 * 40 && s != null) s.closeApp();
     }
 
+    private static com.google.gson.JsonObject chessMsg(String a, String id, boolean senderWhite, String... moves) {
+        com.google.gson.JsonObject p = new com.google.gson.JsonObject();
+        p.addProperty("k", "chess");
+        p.addProperty("a", a);
+        p.addProperty("g", id);
+        p.addProperty("w", senderWhite);
+        com.google.gson.JsonArray m = new com.google.gson.JsonArray();
+        for (String x : moves) m.add(x);
+        p.add("m", m);
+        return p;
+    }
+
+    private static void chess(class_310 mc, int clock, PhoneScreen s) {
+        String steve = "069a79f4-44e9-4726-a5be-fca90e38aaf5", alex = "853c80ef-3c37-49fd-aa49-938b674adae6";
+        if (clock == 60) {
+            PhoneModule.ensureOn();
+            PhoneData d = PhoneData.get();
+            d.settings.installed.clear();
+            for (PhoneApps.Info i : PhoneApps.APPS) if (i.store() && !i.id().equals("chess")) d.settings.installed.add(i.id());
+            try {
+                // a damaged file on disk must be thrown away and downloaded again
+                java.nio.file.Path bad = PhoneData.dir().resolve("apps").resolve("calc").resolve("icon.png");
+                java.nio.file.Files.createDirectories(bad.getParent());
+                java.nio.file.Files.writeString(bad, "not a picture");
+            } catch (Exception ignored) {
+            }
+            PhoneInstall.install("chess");
+            d.names.put(steve, "Steve");
+            d.names.put(alex, "Alex");
+            PhoneApps.Home.page = 0;
+            mc.method_1507(new PhoneScreen());
+        }
+        if (clock == 100) {
+            System.out.println("CARTTEST PHONE install chess=" + PhoneInstall.progress("chess") + " complete=" + PhoneInstall.complete("chess") + " calcRepaired=" + PhoneInstall.complete("calc") + " tiktok=" + PhoneInstall.complete("tiktok"));
+            if (Float.valueOf(2f).equals(PhoneInstall.progress("chess"))) PhoneData.get().settings.installed.add("chess");
+        }
+        if (clock == 110) PhoneApps.Home.page = 1;
+        if (clock == 150) {
+            PhoneApps.Home.page = 0;
+            PhoneChess.receive(steve, chessMsg("invite", "tsteve000001", true));
+            PhoneChess.receive(alex, chessMsg("invite", "talex0000001", false));
+            PhoneChess.Game ga = PhoneChess.game("talex0000001");
+            PhoneChess.accept(ga);
+            for (String u : new String[]{"e2e4", "c7c5", "g1f3", "d7d6", "d2d4"}) {
+                if (ga.myTurn()) PhoneChess.move(ga, ga.pos().find(u));
+                else {
+                    java.util.List<String> all = new java.util.ArrayList<>(ga.moves);
+                    all.add(u);
+                    PhoneChess.receive(alex, chessMsg("move", "talex0000001", false, all.toArray(new String[0])));
+                }
+            }
+            PhoneChess.Game done = PhoneChess.practice(true);
+            PhoneChess.resign(done);
+            if (s != null) s.launch(PhoneApps.create("chess"), 90, 100);
+            System.out.println("CARTTEST PHONE chess games=" + PhoneChess.games().size() + " waiting=" + PhoneChess.waiting() + " alex=" + ga.moves + " state=" + ga.state);
+        }
+        if (clock == 220 && s != null && s.app instanceof PhoneChess.ChessApp c) {
+            PhoneChess.Game g = PhoneChess.practice(true);
+            c.show(g);
+            PhoneChess.move(g, g.pos().find("e2e4"));
+        }
+        if (clock == 260 && s != null && s.app instanceof PhoneChess.ChessApp c && c.open != null) {
+            PhoneChess.Game g = c.open;
+            if (g.myTurn()) PhoneChess.move(g, g.pos().find("g1f3"));
+        }
+        if (clock == 290 && s != null && s.app instanceof PhoneChess.ChessApp c && c.open != null) {
+            c.sel = 5; // f1 bishop: shows where it may go
+            System.out.println("CARTTEST PHONE chess practice moves=" + c.open.moves);
+        }
+        if (clock == 330 && s != null && s.app instanceof PhoneChess.ChessApp c) c.show(PhoneChess.game("talex0000001"));
+        if (clock == 370 && s != null && s.app instanceof PhoneChess.ChessApp c) c.show(PhoneChess.game("tsteve000001"));
+        if (clock == 410 && s != null) {
+            PhoneApps.Messages m = new PhoneApps.Messages();
+            m.chat = steve;
+            s.launch(m, 90, 100);
+        }
+        if (clock == 460 && s != null) s.launch(PhoneApps.create("netflix"), 90, 100);
+        if (clock == 600 || clock == 800) System.out.println("CARTTEST PHONE nf tex=" + (PhoneNetflix.texture() == null ? "null" : PhoneNetflix.texture().w() + "x" + PhoneNetflix.texture().h()) + " status=" + PhoneNetflix.status);
+        if (clock == 820) System.out.println("CARTTEST PHONE netflix ready=" + PhoneNetflix.ready + " land=" + PhoneNetflix.land + " landT=" + (s == null ? -1 : s.landT) + " problem=" + PhoneNetflix.problem);
+        if (clock == 830) PhoneNetflix.evalForTest("location.href.slice(0,50)+' w='+innerWidth+'x'+innerHeight+' dpr='+devicePixelRatio");
+        if (clock == 880 && s != null) s.homeButton();
+        if (clock == 900) System.out.println("CARTTEST PHONE after close app=" + (s == null ? "none" : String.valueOf(s.app)));
+    }
+
     public static void tick(class_310 mc, int clock) {
         PhoneScreen s = screen();
+        if (System.getProperty("hook.chessTest") != null) {
+            chess(mc, clock, s);
+            return;
+        }
         if (System.getProperty("hook.mapsTest") != null) {
             maps(mc, clock, s);
             return;

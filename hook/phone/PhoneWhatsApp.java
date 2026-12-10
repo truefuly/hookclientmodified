@@ -683,6 +683,14 @@ final class PhoneWhatsApp {
     // ------------------------------------------------------------------ drawing
 
     /** The newest picture of the page as a texture (one reused texture, updated in place). */
+    /** Gives back the page picture once the app has shut down (render thread; several MB of memory). */
+    static void tidy() {
+        if (tex != null && frame == null) {
+            tex.destroy();
+            tex = null;
+        }
+    }
+
     static PhoneGfx.Tex texture() {
         BufferedImage img = frame;
         if (img == null) return null;

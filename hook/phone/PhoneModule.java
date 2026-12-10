@@ -113,6 +113,11 @@ public final class PhoneModule extends Module {
     public void onTick(TickEvent event) {
         PhoneNet.start();
         PhoneSounds.tick();
+        // closed video apps give their screen pictures back
+        PhoneTikTok.tidy();
+        PhoneYouTube.tidy();
+        PhoneWhatsApp.tidy();
+        PhoneNetflix.tidy();
         PhoneWhatsApp.keepAlive();
         if (PhoneApps.installed("maps")) PhoneMaps.tick();
         // a WhatsApp call comes in while the phone is out: WhatsApp opens, its answer button is right there

@@ -848,6 +848,13 @@ final class CartTest {
             cmd("weather clear");
         }
         hook.phone.PhoneTest.tick(mc, clock);
+        if (System.getProperty("hook.chessTest") != null) {
+            int[] cat = {100, 140, 200, 310, 350, 390, 440, 600, 810, 910};
+            String[] cnames = {"cs_home1", "cs_home2", "cs_lobby", "cs_board", "cs_friend", "cs_invite", "cs_chat", "cs_netflix", "cs_netflix2", "cs_closed"};
+            for (int i = 0; i < cat.length; i++) if (clock == cat[i]) shot(mc, cnames[i]);
+            if (clock == 930) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
+            return;
+        }
         if (System.getProperty("hook.mapsTest") != null) {
             int[] mat = {140, 175, 330, 360, 390, 440, 560, 690, 770, 830, 870, 925, 965, 1005, 1045, 1085, 1125, 1165, 1200};
             String[] mnames = {"mp_store", "mp_storepage", "mp_maps", "mp_list", "mp_edit", "mp_chat", "mp_netflix1", "mp_netflix2", "mp_menu_x0", "mp_menu_x1", "mp_menu_x2", "mp_home", "mp_settings", "mp_contacts", "mp_notes", "mp_calc", "mp_world", "mp_gallery", "mp_home2"};

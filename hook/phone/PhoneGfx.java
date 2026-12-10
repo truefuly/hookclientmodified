@@ -204,6 +204,8 @@ final class PhoneGfx {
     private static int dynId;
 
     static Tex asset(String name) {
+        // App Store apps bring their own pictures: downloaded and checked when installed (see PhoneInstall)
+        if (PhoneInstall.remote(name)) return PhoneInstall.tex(name);
         return ASSETS.computeIfAbsent(name, n -> {
             try (InputStream in = PhoneGfx.class.getResourceAsStream("/assets/hook/phone/" + n)) {
                 if (in == null) return null;
@@ -269,7 +271,16 @@ final class PhoneGfx {
 
     static void forget(Path file) {
         synchronized (DYNAMIC) {
-            DYNAMIC.keySet().removeIf(k -> k.startsWith(file.toAbsolutePath() + "@"));
+            // a deleted photo also frees its texture (it used to stay loaded until the game closed)
+            String prefix = file.toAbsolutePath() + "@";
+            var it = DYNAMIC.entrySet().iterator();
+            while (it.hasNext()) {
+                var e = it.next();
+                if (!e.getKey().startsWith(prefix)) continue;
+                Tex t = e.getValue();
+                it.remove();
+                if (t != null) class_310.method_1551().execute(() -> class_310.method_1551().method_1531().method_4615(t.id));
+            }
         }
     }
 

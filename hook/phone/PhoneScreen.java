@@ -207,6 +207,11 @@ public final class PhoneScreen extends class_437 {
         if (appId != null) s.launch(PhoneApps.create(appId), PhoneGfx.W / 2, PhoneGfx.H / 2);
     }
 
+    static boolean viewingChess(String id) {
+        PhoneScreen s = current;
+        return s != null && s.closingAt < 0 && s.app instanceof PhoneChess.ChessApp c && c.open != null && id.equals(c.open.id);
+    }
+
     static boolean viewingChat(String uuid) {
         PhoneScreen s = current;
         return s != null && s.closingAt < 0 && s.app instanceof PhoneApps.Messages m && uuid.equals(m.chat);
@@ -404,7 +409,8 @@ public final class PhoneScreen extends class_437 {
         float s = scale();
         float[] L = layout();
         // YouTube full screen: the phone turns sideways
-        boolean wantLand = (this.app instanceof PhoneApps.YouTube && PhoneYouTube.land || this.app instanceof PhoneApps.Netflix) && !this.appClosing && this.closingAt < 0;
+        boolean wantLand = (this.app instanceof PhoneApps.YouTube && PhoneYouTube.land || this.app instanceof PhoneApps.Netflix && PhoneNetflix.land) && !this.appClosing && this.closingAt < 0;
+        if (!(this.app instanceof PhoneApps.Netflix)) PhoneNetflix.tidy();
         float lt = wantLand ? 1f : 0f;
         if (this.landT < 0) this.landT = lt;
         this.landT += (lt - this.landT) * Math.min(1f, this.dt * 9f);
@@ -491,12 +497,14 @@ public final class PhoneScreen extends class_437 {
                 g.rect(0, 0, PhoneGfx.H, PhoneGfx.W, 0xFF000000);
                 yt.renderLand(this, g);
                 drawVolume(g);
+                landHomeBar(g);
                 g.unclip();
             } else if (this.landT >= 1f && this.app instanceof PhoneApps.Netflix nf) {
                 PhoneGfx g = this.g;
                 g.clip(0, 0, PhoneGfx.H, PhoneGfx.W);
                 nf.renderLand(this, g);
                 drawVolume(g);
+                landHomeBar(g);
                 g.unclip();
             } else if (this.app instanceof PhoneApps.Netflix || this.closingApp instanceof PhoneApps.Netflix) {
                 PhoneNetflix.shown(); // keeps running while it turns
@@ -583,6 +591,14 @@ public final class PhoneScreen extends class_437 {
         g.unclip();
     }
 
+    /** Sideways the home bar sits on the long bottom edge: swipe it up to close the app. */
+    private void landHomeBar(PhoneGfx g) {
+        float lift = this.homeSwipe ? Math.min(10f, this.swipeUp * 0.15f) : 0f;
+        float hw = this.homeSwipe ? 62 : 56, cx = PhoneGfx.H / 2;
+        g.round(cx - hw / 2 - 0.6f, PhoneGfx.W - 6.6f - lift, hw + 1.2f, 4.2f, 2.1f, 0x55000000);
+        g.round(cx - hw / 2, PhoneGfx.W - 6f - lift, hw, 3f, 1.5f, 0xCCFFFFFF);
+    }
+
     float appAnim() {
         if (this.app == null && this.closingApp == null) return 0f;
         return Math.min(1f, (System.nanoTime() - this.appAt) / 1e6f / (this.appClosing ? 200f : 260f));
@@ -655,6 +671,16 @@ public final class PhoneScreen extends class_437 {
         switch (b.kind()) {
             case "request" -> launch(PhoneApps.create("contacts"), PhoneGfx.W / 2, 20);
             case "missed" -> launch(PhoneApps.create("facetime"), PhoneGfx.W / 2, 20);
+            case "chess" -> {
+                PhoneChess.ChessApp c = new PhoneChess.ChessApp();
+                for (PhoneChess.Game g : PhoneChess.games()) {
+                    if (b.uuid().equals(g.opp)) {
+                        c.show(g);
+                        break;
+                    }
+                }
+                launch(c, PhoneGfx.W / 2, 20);
+            }
             default -> {
                 PhoneApps.Messages m = new PhoneApps.Messages();
                 m.chat = b.uuid();
@@ -848,7 +874,9 @@ public final class PhoneScreen extends class_437 {
         }
         if (click.method_74245() != 0) return true;
         this.swipeUp = 0f;
-        this.homeSwipe = this.dragLastY >= PhoneGfx.H - 10 && this.dragLastY <= PhoneGfx.H + 4 && this.dragLastX >= 0 && this.dragLastX <= PhoneGfx.W;
+        this.homeSwipe = isLand()
+            ? this.dragLastY >= PhoneGfx.W - 10 && this.dragLastY <= PhoneGfx.W + 4 && this.dragLastX >= 0 && this.dragLastX <= PhoneGfx.H
+            : this.dragLastY >= PhoneGfx.H - 10 && this.dragLastY <= PhoneGfx.H + 4 && this.dragLastX >= 0 && this.dragLastX <= PhoneGfx.W;
         if (this.homeSwipe) {
             this.pending = -1;
             this.pendingAction = null;
