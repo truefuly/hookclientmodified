@@ -2,6 +2,7 @@ package hook.feature;
 
 import hook.event.EventListener;
 import hook.event.events.AttackEvent;
+import hook.event.events.Render3DEvent;
 import hook.event.events.TickEvent;
 import hook.module.Category;
 import hook.module.Module;
@@ -47,6 +48,9 @@ public final class MaceSwapModule extends Module {
     private static boolean slamming;
     private class_1297 slamTarget;
     private int slamTicks = -1;
+    /** Stun Slam: the mace hit waits 1.5 ticks (75 ms) after the axe broke the shield; checked every frame. */
+    private static final long STUN_DELAY_MS = 75L;
+    private long slamAt;
     private int slamOriginal = -1;
     private int returnSlot = -1;
     private int returnTicks;
@@ -154,16 +158,11 @@ public final class MaceSwapModule extends Module {
             } finally {
                 slamming = false;
             }
-            if (this.followUp.getIntValue() == 0) {
-                InventoryUtil.swap(mace);
-                this.maceAttack(target);
-                this.message("Shield break + " + this.maceName(mace) + " slam", class_124.field_1075);
-                this.queueReturn(original);
-            } else {
-                this.slamTarget = target;
-                this.slamTicks = this.followUp.getIntValue();
-                this.slamOriginal = original;
-            }
+            // the mace slam follows 1.5 ticks after the shield break (plus any extra follow-up ticks)
+            this.slamTarget = target;
+            this.slamTicks = 0;
+            this.slamAt = System.currentTimeMillis() + STUN_DELAY_MS + this.followUp.getIntValue() * 50L;
+            this.slamOriginal = original;
             return;
         }
         if (mace != selected) {
@@ -189,11 +188,18 @@ public final class MaceSwapModule extends Module {
                 this.returnSlot = -1;
             }
         }
-        if (this.slamTarget == null) {
-            return;
-        }
-        if (this.slamTicks > 0) {
-            --this.slamTicks;
+        this.fireSlam();
+    }
+
+    @EventListener
+    public void onFrame(Render3DEvent event) {
+        this.fireSlam();
+    }
+
+    /** Sends the delayed mace hit of a stun slam once its 1.5-tick delay is over. */
+    private void fireSlam() {
+        class_746 player = this.mc.field_1724;
+        if (this.slamTarget == null || player == null || System.currentTimeMillis() < this.slamAt) {
             return;
         }
         class_1297 target = this.slamTarget;
