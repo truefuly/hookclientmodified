@@ -48,8 +48,8 @@ public final class MaceSwapModule extends Module {
     private static boolean slamming;
     private class_1297 slamTarget;
     private int slamTicks = -1;
-    /** Stun Slam: the mace hit waits 1.5 ticks (75 ms) after the axe broke the shield; checked every frame. */
-    private static final long STUN_DELAY_MS = 75L;
+    /** Stun Slam: the mace hit waits 2 ticks (100 ms) after the axe broke the shield; checked every frame. */
+    private static final long STUN_DELAY_MS = 100L;
     private long slamAt;
     private int slamOriginal = -1;
     private int returnSlot = -1;
@@ -158,7 +158,7 @@ public final class MaceSwapModule extends Module {
             } finally {
                 slamming = false;
             }
-            // the mace slam follows 1.5 ticks after the shield break (plus any extra follow-up ticks)
+            // the mace slam follows 2 ticks after the shield break (plus any extra follow-up ticks)
             this.slamTarget = target;
             this.slamTicks = 0;
             this.slamAt = System.currentTimeMillis() + STUN_DELAY_MS + this.followUp.getIntValue() * 50L;
@@ -196,7 +196,7 @@ public final class MaceSwapModule extends Module {
         this.fireSlam();
     }
 
-    /** Sends the delayed mace hit of a stun slam once its 1.5-tick delay is over. */
+    /** Sends the delayed mace hit of a stun slam once its 2-tick delay is over. */
     private void fireSlam() {
         class_746 player = this.mc.field_1724;
         if (this.slamTarget == null || player == null || System.currentTimeMillis() < this.slamAt) {
