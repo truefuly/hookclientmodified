@@ -79,7 +79,6 @@ extends ClientModule {
     private static final float MODEL_PIXEL = 0.05859375f;
     private static volatile Character3dModule active;
     private static volatile Character3dModule instance;
-    private static final java.util.Set<String> SHAREABLE = java.util.Set.of("cj", "neighbor", "tung_sahur");
     private final BooleanSetting showOthers;
     private final ActionSetting picker = this.addSetting("picker", new ActionSetting("Open Character Picker", () -> class_310.method_1551().method_1507(new CharacterPickerScreen(this))));
     private final ModeSetting character = this.addSetting("character", Character3dModule.characterSetting());
@@ -243,7 +242,7 @@ extends ClientModule {
         Character3dModule var0 = active;
         if (var0 == null) return null;
         CharacterDefinition var1 = Character3dHelper.byName(var0.character.get());
-        return var1 != null && SHAREABLE.contains(var1.id()) ? var1.id() : null;
+        return var1 != null && Character3dHelper.shareable(var1.id()) ? var1.id() : null;
     }
 
     /** The character another HookVisuals player wears, when you allow seeing them. */
@@ -253,7 +252,7 @@ extends ClientModule {
         class_310 var3 = class_310.method_1551();
         if (var3.field_1724 != null && var0 == var3.field_1724) return null;
         String var4 = hook.manager.HookUsers.character(var0.method_5667());
-        if (var4 == null || !SHAREABLE.contains(var4)) return null;
+        if (var4 == null || !Character3dHelper.shareable(var4)) return null;
         for (CharacterDefinition var5 : Character3dHelper.all()) {
             if (var5.id().equals(var4)) return CharacterModelCache.readyOther(var5, CharacterDetailLevel.MEDIUM);
         }

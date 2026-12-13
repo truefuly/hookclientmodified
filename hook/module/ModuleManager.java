@@ -151,6 +151,15 @@ public final class ModuleManager {
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Signs());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.EntityClues());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Tunnels());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.SusChunks());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.CaveAnalyzer());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.BlockEntityEsp());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.ClusterEsp());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.TunnelBases());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.MediaBases());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.HoleEsp());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.SpawnerBeam());
+        this.in(Category.DONUT, new hook.feature.BaseHuntModules.Radar());
         // Render: seeing things in the world
         this.in(Category.RENDER, new FreecamModule());
         this.a(new FreelookModule());

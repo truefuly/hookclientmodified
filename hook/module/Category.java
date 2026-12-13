@@ -8,7 +8,7 @@ import hook.utils.EncryptedString;
 public enum Category {
     COMBAT(EncryptedString.of("Combat")),
     RENDER(EncryptedString.of("Vision")),
-    DONUT(EncryptedString.of("Base Hunt")),
+    DONUT(EncryptedString.of("Base Hunting")),
     MISC(EncryptedString.of("Player")),
     AUTOMATION(EncryptedString.of("Automation")),
     MACROS(EncryptedString.of("Macros")),

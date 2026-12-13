@@ -241,6 +241,8 @@ public final class BaseFinder {
         @SuppressWarnings("unchecked")
         final List<class_2338>[] hits = new List[KINDS];
         long scannedAt;
+        /** What this scan looked at: cave air (tunnels, lit caves) and lit rooms above ground. */
+        boolean air, lit;
         /** Zone radius this chunk's own structure blocks mark (-1 = none) and which block did it. */
         int zone = -1;
         String zoneBlock;
@@ -493,7 +495,10 @@ public final class BaseFinder {
                     for (int dz = -ring; dz <= ring; dz++) {
                         if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
                         long k = key(pcx + dx, pcz + dz);
-                        if (!DATA.containsKey(k) && QUEUED.add(k)) QUEUE.add(k);
+                        ChunkData known = DATA.get(k);
+                        // a module that also needs caves was turned on after this chunk was read: read it again
+                        boolean again = known != null && (wantAir && !known.air || wantLit && !known.lit);
+                        if ((known == null || again) && QUEUED.add(k)) QUEUE.add(k);
                     }
                 }
             }
@@ -533,6 +538,8 @@ public final class BaseFinder {
     private static ChunkData scan(class_2818 chunk, int cx, int cz, boolean air, boolean lit) {
         ChunkData d = new ChunkData(cx, cz);
         d.scannedAt = System.currentTimeMillis();
+        d.air = air;
+        d.lit = lit;
         class_2826[] sections = chunk.method_12006();
         int minSec = chunk.method_32891();
         int bx = cx << 4, bz = cz << 4;
@@ -615,7 +622,7 @@ public final class BaseFinder {
     }
 
     /** Shipwreck / ocean ruin chests (underwater) and buried treasure (sealed in sand, nothing above to open it). */
-    private static boolean naturalContainer(class_2680 st, String id, class_2338 pos) {
+    static boolean naturalContainer(class_2680 st, String id, class_2338 pos) {
         if (!id.equals("chest") && !id.equals("barrel") && !id.equals("trapped_chest")) return false;
         if (boolProp(st, "waterlogged")) return true;
         String above = id(world.method_8320(pos.method_10084()).method_26204());

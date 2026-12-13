@@ -25,14 +25,16 @@ public final class ModuleLayout {
 
         tab(Category.RENDER, "Entities", "Player ESP", "Mob ESP", "Item ESP", "Clean Hitboxes", "Hit Glow");
         tab(Category.RENDER, "Info", "Nametags", "Target HUD", "Trajectories", "Effect Timer", "Armor HUD");
-        tab(Category.RENDER, "Blocks", "Block ESP", "Block Notifier", "Spawner Notify");
+        tab(Category.RENDER, "Blocks", "Block ESP", "Block Notifier");
         tab(Category.RENDER, "Cleanup", "No Fog", "No Particles", "No Render", "Force Render");
         tab(Category.RENDER, "Camera", "Freecam");
         tab(Category.RENDER, "World", "Chunk Borders", "Slime Chunks");
 
-        tab(Category.DONUT, "Bases", "Base ESP", "Storage ESP", "Storage", "Sign ESP", "Portal ESP", "Light ESP", "Spawner Finder", "Entity Clues");
+        tab(Category.DONUT, "Finders", "Sus Chunk Finder", "Base ESP", "Cluster ESP", "Media Base Finder", "Base Radar", "Entity Clues");
+        tab(Category.DONUT, "Blocks", "Storage ESP", "Storage", "Block Entity ESP", "Sign ESP", "Portal ESP", "Light ESP");
+        tab(Category.DONUT, "Spawners", "Spawner Finder", "Spawner Beam", "Spawner Notify");
         tab(Category.DONUT, "Chunks", "New Chunks", "Growth Detector", "Kelp ESP", "Amethyst ESP");
-        tab(Category.DONUT, "Underground", "Tunnel Finder", "Tunnel ESP", "Deepslate Rotation ESP", "Bedrock ESP");
+        tab(Category.DONUT, "Underground", "Cave Analyzer", "Tunnel Base Finder", "Tunnel Finder", "Tunnel ESP", "Hole ESP", "Deepslate Rotation ESP", "Bedrock ESP");
         tab(Category.DONUT, "Seed", "Seed Cracker");
 
         tab(Category.MISC, "Movement", "Fly", "Creative");
