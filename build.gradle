@@ -13,6 +13,7 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     compileOnly files('libs/versefall-runtime.jar')
     compileOnly files('libs/swordcore-runtime.jar')
+    compileOnly files('libs/hook-phone.jar')
 }
 
 sourceSets.main.java.srcDirs = ['.']
@@ -46,6 +47,9 @@ jar {
     from(zipTree(file('libs/swordcore-runtime.jar'))) {
         exclude 'fabric.mod.json', 'swordcore.client.mixins.json', 'META-INF/**'
         exclude 'assets/swordcore/lang/en_us.json'
+    }
+    from(zipTree(file('libs/hook-phone.jar'))) {
+        exclude 'fabric.mod.json', 'META-INF/**'
     }
     exclude 'build/**', '.gradle/**', 'gradle/**'
     exclude 'third_party/**'

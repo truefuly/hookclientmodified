@@ -840,39 +840,14 @@ final class CartTest {
         if (clock == 405) { System.out.println("CARTTEST DONE lightesp"); mc.method_1592(); phase = 99; }
     }
 
-    /** -Dhook.carttest.only=phone: the Hook Phone against a local test relay with a bot friend (see phone/PhoneTest). */
+    /** -Dhook.carttest.only=phone -Dhookphone.selftest=folder: goes through the whole phone by itself, saves pictures and quits. */
     private static void phone(class_310 mc, net.minecraft.class_746 p) {
-        if (clock == 20) {
+        if (clock == 5) {
             cmd("gamemode creative");
             cmd("time set 6000");
             cmd("weather clear");
         }
-        hook.phone.PhoneTest.tick(mc, clock);
-        if (System.getProperty("hook.groupTest") != null) {
-            int[] gat = {110, 150, 195, 235, 270, 310, 338, 375, 440, 490, 540, 620, 680, 703, 730, 760, 810, 846, 882, 918, 954, 990, 1026, 1062, 1098, 1134, 1170, 1205, 1240, 1280, 1302, 1345};
-            String[] gnames = {"gt_home", "gt_list", "gt_chat", "gt_react", "gt_voice", "gt_info", "gt_banner_phone", "gt_reply_phone", "gt_banner_hud", "gt_reply_hud", "gt_call", "gt_newgroup", "gt_dm", "gt_swipe_mid", "gt_page2", "gt_page1", "tr_settings", "tr_contacts", "tr_appstore", "tr_facetime", "tr_camera", "tr_gallery", "tr_notes", "tr_calc", "tr_world", "tr_chess", "tr_maps", "tr_display", "tr_storepage", "gt_edit", "gt_delete", "gt_moved"};
-            for (int i = 0; i < gat.length; i++) if (clock == gat[i]) shot(mc, gnames[i]);
-            if (clock == 1360) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
-            return;
-        }
-        if (System.getProperty("hook.chessTest") != null) {
-            int[] cat = {100, 140, 200, 310, 350, 390, 440, 600, 810, 910};
-            String[] cnames = {"cs_home1", "cs_home2", "cs_lobby", "cs_board", "cs_friend", "cs_invite", "cs_chat", "cs_netflix", "cs_netflix2", "cs_closed"};
-            for (int i = 0; i < cat.length; i++) if (clock == cat[i]) shot(mc, cnames[i]);
-            if (clock == 930) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
-            return;
-        }
-        if (System.getProperty("hook.mapsTest") != null) {
-            int[] mat = {140, 175, 330, 360, 390, 440, 560, 690, 770, 830, 870, 925, 965, 1005, 1045, 1085, 1125, 1165, 1200};
-            String[] mnames = {"mp_store", "mp_storepage", "mp_maps", "mp_list", "mp_edit", "mp_chat", "mp_netflix1", "mp_netflix2", "mp_menu_x0", "mp_menu_x1", "mp_menu_x2", "mp_home", "mp_settings", "mp_contacts", "mp_notes", "mp_calc", "mp_world", "mp_gallery", "mp_home2"};
-            for (int i = 0; i < mat.length; i++) if (clock == mat[i]) shot(mc, mnames[i]);
-            if (clock == 1220) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
-            return;
-        }
-        int[] at = {100, 300, 420, 470, 495, 530, 600, 690, 760, 800, 840, 900, 975, 1070, 1135, 1160, 1330, 1470, 1530, 1560, 1612, 1660, 1682, 1710, 1900, 2100, 2300};
-        String[] names = {"ph_home", "ph_contacts", "ph_chat", "ph_settings", "ph_display", "ph_store", "ph_game", "ph_camera", "ph_gallery", "ph_world", "ph_home2", "ph_ringing", "ph_call", "ph_third", "ph_ring", "ph_banner", "ph_tiktok1", "ph_tt_before", "ph_tt_after", "ph_side_tiktok", "ph_side_tiktok2", "ph_side_cam", "ph_selfie", "ph_focus_cam", "ph_fuzz1", "ph_fuzz2", "ph_fuzz3"};
-        for (int i = 0; i < at.length; i++) if (clock == at[i]) shot(mc, names[i]);
-        if (clock == 2420) { System.out.println("CARTTEST DONE phone"); mc.method_1592(); phase = 99; }
+        hook.phone.PhoneModule.selfTest(mc);
     }
 
     /** -Dhook.carttest.only=lightspot: Light ESP spawn spots + numbers in a dark room with one torch, and Spawner Finder. */

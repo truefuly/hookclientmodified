@@ -53,6 +53,7 @@ public class MinecraftClientMixin {
     @Inject(method={"tick"}, at={@At(value="HEAD")})
     private void onTick(CallbackInfo ci) {
         hook.feature.SwordcoreModuleSupport.onClientTick((class_310)(Object)this);
+        hook.phone.PhoneModule.clientTick((class_310)(Object)this);
         if (this.field_1687 != null) {
             EventManager.b(new TickEvent());
         }

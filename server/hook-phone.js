@@ -6,8 +6,9 @@
 //    AES-256-GCM). This server only ever sees ciphertext, public keys and who is friends with whom.
 //  - Accounts are proven with the official Minecraft session server ("hasJoined", the same check every
 //    Minecraft server does): the client's access token only ever goes to Mojang, never to this server.
-//  - Messages can only be sent between accepted friends. Undelivered mail is kept at most 30 days and is
-//    deleted as soon as the recipient confirms it.
+//  - Messages can only be sent between accepted friends. Undelivered mail is kept at most 4 weeks and is
+//    deleted as soon as the recipient confirms it. The sender is told when it could not be delivered.
+//  - Videos wait here in sealed pieces until every receiver has them (at most 4 weeks). The key travels inside the sealed message.
 //  - Session tokens are random 256-bit values; only their SHA-256 is kept in memory.
 //  - Everything stored on disk is AES-256-GCM encrypted with a key derived from the gateway secret.
 //  - Calls are relayed frame by frame between the two sockets of an accepted call; frames are opaque.
@@ -15,7 +16,8 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 
 const UUID_RE = /^[0-9a-f]{32}$/, NAME_RE = /^[A-Za-z0-9_]{1,16}$/, PUB_RE = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
 const CT_RE = /^[A-Za-z0-9+/]+={0,2}$/, CALL_RE = /^[0-9a-f]{32}$/;
-const MAIL_KEEP = 30 * 86400e3, MAIL_MAX = 400, CT_MAX = 700000, FRIENDS_MAX = 300, ONLINE_MS = 75e3, HELD_MS = 7e3;
+const MAIL_KEEP = 28 * 86400e3, MAIL_MAX = 400, CT_MAX = 700000, FRIENDS_MAX = 300, ONLINE_MS = 75e3, HELD_MS = 15e3;
+const MANY_MAX = 32, PIECE = 512 * 1024, FILE_MAX = 42e6, FILES_PER_USER = 400e6, FILES_ALL = 4e9, FILE_RE = /^[0-9a-f]{32}$/;
 const SESSION_MS = 7 * 86400e3;
 const now = () => Date.now();
 const sha = v => crypto.createHash('sha256').update(v).digest('hex');
@@ -52,7 +54,7 @@ class PhoneStore {
         this.data = JSON.parse(Buffer.concat([d.update(raw.subarray(32)), d.final()]).toString('utf8'));
       }
     } catch (e) { console.error('Phone store could not be read:', e.message); }
-    for (const k of ['users', 'friends', 'requests', 'mail']) this.data[k] ||= {};
+    for (const k of ['users', 'friends', 'requests', 'mail', 'failed', 'files']) this.data[k] ||= {};
   }
   save() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 1500); this.timer.unref?.(); }
   flush() {
@@ -70,26 +72,48 @@ module.exports = function hookPhone(app, opt) {
   const { throttled, ipOf } = opt;
   const store = new PhoneStore(opt.file, opt.master), D = store.data;
   const sessions = new Map(), challenges = new Map(), seen = new Map(), held = new Map(), sockets = new Map(), calls = new Map();
-  const byName = new Map();
+  const byName = new Map(), uploads = new Map(), presenceAt = new Map();
+  const FILES = path.join(path.dirname(opt.file), 'phone-files');
+  fs.mkdirSync(FILES, { recursive: true, mode: 0o700 });
   for (const [u, x] of Object.entries(D.users)) byName.set(x.name.toLowerCase(), u);
 
   const sweep = setInterval(() => {
     const t = now();
     for (const [k, s] of sessions) if (s.exp < t) sessions.delete(k);
     for (const [k, c] of challenges) if (c.exp < t) challenges.delete(k);
-    for (const [k, at] of held) if (t - at > HELD_MS) held.delete(k);
+    for (const [k, at] of held) if (t - at > HELD_MS && !sockets.has(k)) held.delete(k);
+    for (const [k, at] of presenceAt) if (t - at > 60e3) presenceAt.delete(k);
     let changed = false;
     for (const [u, box] of Object.entries(D.mail)) {
       const keep = box.filter(m => t - m.at < MAIL_KEEP);
-      if (keep.length !== box.length) { changed = true; if (keep.length) D.mail[u] = keep; else delete D.mail[u]; }
+      if (keep.length !== box.length) { changed = true; for (const m of box) if (t - m.at >= MAIL_KEEP) lost(m); if (keep.length) D.mail[u] = keep; else delete D.mail[u]; }
     }
+    for (const [u, list] of Object.entries(D.failed)) {
+      const keep = list.filter(f => t - f.at < MAIL_KEEP);
+      if (keep.length !== list.length) { changed = true; if (keep.length) D.failed[u] = keep; else delete D.failed[u]; }
+    }
+    for (const [id, f] of Object.entries(D.files)) if (t - f.at > MAIL_KEEP || (!f.ready && t - f.at > 3600e3)) { dropFile(id); changed = true; }
     if (changed) store.save();
   }, 60e3); sweep.unref?.();
+
+  // the sender of mail that nobody picked up hears about it on the next sync
+  const lost = m => { const l = D.failed[m.from] ||= []; if (l.length < 200) l.push({ id: m.id, at: now() }); };
+  const dropFile = id => { uploads.delete(id); delete D.files[id]; fs.rm(path.join(FILES, id), { force: true }, () => {}); };
+  // files on disk that nobody knows any more (a crash while uploading)
+  fs.readdir(FILES, (err, names) => { if (!err) for (const n of names) if (FILE_RE.test(n) && !D.files[n]) fs.rm(path.join(FILES, n), { force: true }, () => {}); });
+  for (const [id, f] of Object.entries(D.files)) if (!f.ready) dropFile(id); // half uploads do not survive a restart. the phone sends them again
+  const holding = u => held.has(u) && (sockets.has(u) || held.get(u) > now() - HELD_MS);
 
   const friendsOf = u => D.friends[u] || (D.friends[u] = []);
   const areFriends = (a, b) => (D.friends[a] || []).includes(b);
   const online = u => sockets.has(u) || (seen.get(u) || 0) > now() - ONLINE_MS;
   const push = (u, msg) => { const ws = sockets.get(u); if (ws && ws.readyState === 1) try { ws.send(JSON.stringify(msg)); } catch {} };
+  // online friends hear it when someone comes online or leaves, at most every few seconds per player
+  const presence = u => {
+    const t = now(); if ((presenceAt.get(u) || 0) > t - 5000) return;
+    presenceAt.set(u, t);
+    for (const f of D.friends[u] || []) push(f, { t: 'presence' });
+  };
   const card = u => { const x = D.users[u] || {}; return { uuid: u, name: x.name || '?', pub: x.pub || '', keyAt: x.keyAt || 0 }; };
 
   const auth = (req, res, next) => {
@@ -137,6 +161,13 @@ module.exports = function hookPhone(app, opt) {
     res.json({ ok: true, token, uuid: who.uuid, name: who.name });
   });
 
+  // one answer holds at most 60 messages and about 4 MB. the phone asks again at once for the rest
+  const mailFor = u => {
+    const out = []; let n = 0;
+    for (const m of D.mail[u] || []) { if (out.length >= 60 || (out.length && n + m.ct.length > 4e6)) break; out.push(m); n += m.ct.length; }
+    return out;
+  };
+
   app.post('/v1/ph/sync', auth, (req, res) => {
     const me = req.phone, b = req.body || {};
     if (b.held === true) held.set(me, now()); else if (b.held === false) held.delete(me);
@@ -146,12 +177,16 @@ module.exports = function hookPhone(app, opt) {
       const keep = D.mail[me].filter(m => !ack.has(m.id));
       if (keep.length !== D.mail[me].length) { if (keep.length) D.mail[me] = keep; else delete D.mail[me]; store.save(); }
     }
+    if (Array.isArray(b.ack) && D.failed[me]) {
+      const ack = new Set(b.ack.slice(0, 500).map(String)), keep = D.failed[me].filter(f => !ack.has(f.id));
+      if (keep.length !== D.failed[me].length) { if (keep.length) D.failed[me] = keep; else delete D.failed[me]; store.save(); }
+    }
     const t = now();
-    const friends = friendsOf(me).filter(u => D.users[u]).map(u => ({ ...card(u), online: online(u), held: (held.get(u) || 0) > t - HELD_MS }));
+    const friends = friendsOf(me).filter(u => D.users[u]).map(u => ({ ...card(u), online: online(u), held: holding(u) }));
     const incoming = Object.entries(D.requests[me] || {}).filter(([u]) => D.users[u]).map(([u, at]) => ({ ...card(u), at }));
     const outgoing = [];
     for (const [to, from] of Object.entries(D.requests)) if (from[me] && D.users[to]) outgoing.push({ uuid: to, name: D.users[to].name, at: from[me] });
-    res.json({ ok: true, me: card(me), open: D.users[me]?.open !== false, friends, incoming, outgoing, mail: (D.mail[me] || []).slice(0, 60), now: t });
+    res.json({ ok: true, me: card(me), open: D.users[me]?.open !== false, friends, incoming, outgoing, mail: mailFor(me), failed: (D.failed[me] || []).map(f => f.id), now: t });
   });
 
   app.post('/v1/ph/request', auth, (req, res) => {
@@ -203,20 +238,135 @@ module.exports = function hookPhone(app, opt) {
     if (throttled('phsd:' + me, 25)) return res.status(429).json({ ok: false, error: 'Slow down a little.' });
     if (!UUID_RE.test(to) || !areFriends(me, to)) return res.status(403).json({ ok: false, error: 'You can only message friends.' });
     if (typeof ct !== 'string' || ct.length > CT_MAX || ct.length < 40 || !CT_RE.test(ct)) return res.status(400).json({ ok: false, error: 'Message too big.' });
+    res.json({ ok: true, ...deliver(me, to, ct) });
+  });
+
+  const goodCt = ct => typeof ct === 'string' && ct.length <= CT_MAX && ct.length >= 40 && CT_RE.test(ct);
+  function deliver(me, to, ct) {
     const box = D.mail[to] ||= [];
-    if (box.length >= MAIL_MAX) box.shift();
+    if (box.length >= MAIL_MAX) lost(box.shift());
     const id = crypto.randomBytes(9).toString('hex'), at = now();
     box.push({ id, from: me, at, ct }); store.save();
     push(to, { t: 'mail' });
-    res.json({ ok: true, id, at });
+    return { id, at };
+  }
+
+  // a group message: one request with one sealed copy for every member
+  app.post('/v1/ph/sendmany', auth, (req, res) => {
+    const me = req.phone, items = req.body?.items;
+    if (throttled('phsd:' + me, 25)) return res.status(429).json({ ok: false, error: 'Slow down a little.' });
+    if (!Array.isArray(items) || !items.length || items.length > MANY_MAX) return res.status(400).json({ ok: false, error: 'bad list' });
+    let sent = 0;
+    for (const it of items) {
+      const to = uid(it?.to);
+      if (!UUID_RE.test(to) || !areFriends(me, to) || !goodCt(it.ct)) continue;
+      deliver(me, to, it.ct); sent++;
+    }
+    if (!sent) return res.status(403).json({ ok: false, error: 'You can only message friends.' });
+    res.json({ ok: true, sent });
+  });
+
+  // ---- videos: sealed pieces that wait on disk until everyone has them ----------------------
+  const readPiece = req => new Promise(resolve => {
+    const parts = []; let n = 0;
+    req.on('data', c => { n += c.length; if (n <= PIECE) parts.push(c); });
+    req.on('end', () => resolve(n <= PIECE ? Buffer.concat(parts) : null));
+    req.on('error', () => resolve(null)); req.on('close', () => resolve(null));
+  });
+  const guard = fn => (req, res) => fn(req, res).catch(e => { console.error('phone file:', e.code || e.name); if (!res.headersSent) res.status(500).json({ ok: false, error: 'try again' }); });
+
+  app.post('/v1/ph/file/new', auth, (req, res) => {
+    const me = req.phone, size = req.body?.size;
+    if (throttled('phfn:' + me, 5)) return res.status(429).json({ ok: false, error: 'Slow down a little.' });
+    const to = Array.isArray(req.body?.to) ? [...new Set(req.body.to.slice(0, MANY_MAX).map(uid))].filter(u => UUID_RE.test(u) && areFriends(me, u)) : [];
+    if (!Number.isInteger(size) || size < 1 || size > FILE_MAX) return res.status(400).json({ ok: false, error: 'File too big.' });
+    if (!to.length) return res.status(403).json({ ok: false, error: 'You can only send to friends.' });
+    let mine = 0, all = 0;
+    for (const f of Object.values(D.files)) { all += f.size; if (f.owner === me) mine += f.size; }
+    if (mine + size > FILES_PER_USER) return res.status(409).json({ ok: false, error: 'Too many videos are still waiting for your friends.' });
+    if (all + size > FILES_ALL) return res.status(503).json({ ok: false, error: 'busy, try again later' });
+    const id = crypto.randomBytes(16).toString('hex');
+    D.files[id] = { owner: me, size, at: now(), to, ready: false };
+    uploads.set(id, { next: 0, bytes: 0, writing: false });
+    res.json({ ok: true, id });
+  });
+
+  app.post('/v1/ph/file/put', auth, guard(async (req, res) => {
+    const me = req.phone, id = String(req.query.id || ''), n = Number(req.query.n);
+    const data = await readPiece(req);
+    if (throttled('phfp:' + me, 120)) return res.status(429).json({ ok: false, error: 'slow down' });
+    const f = FILE_RE.test(id) ? D.files[id] : null, up = uploads.get(id);
+    if (!data || !f || f.owner !== me || f.ready || !up) return res.status(404).json({ ok: false, error: 'no such file' });
+    if (n === up.next - 1 && !up.writing) return res.json({ ok: true }); // sent twice, because the answer got lost
+    if (n !== up.next || up.writing) return res.status(409).json({ ok: false, error: 'wrong piece' });
+    const last = up.bytes + data.length === f.size;
+    if (!data.length || up.bytes + data.length > f.size || (!last && data.length !== PIECE)) return res.status(400).json({ ok: false, error: 'wrong size' });
+    up.writing = true;
+    try {
+      const h = await fs.promises.open(path.join(FILES, id), up.next ? 'r+' : 'w', 0o600);
+      try { await h.write(data, 0, data.length, up.bytes); } finally { await h.close(); }
+    } finally { up.writing = false; }
+    if (uploads.get(id) !== up) return res.status(404).json({ ok: false, error: 'no such file' });
+    up.next++; up.bytes += data.length;
+    if (last) { f.ready = true; uploads.delete(id); store.save(); }
+    res.json({ ok: true });
+  }));
+
+  app.post('/v1/ph/file/get', auth, guard(async (req, res) => {
+    const me = req.phone, id = String(req.query.id || ''), n = Number(req.query.n);
+    if (throttled('phfg:' + me, 200)) return res.status(429).json({ ok: false, error: 'slow down' });
+    const f = FILE_RE.test(id) ? D.files[id] : null;
+    if (!f || !f.ready || !f.to.includes(me)) return res.status(404).json({ ok: false, error: 'no such file' });
+    if (!Number.isInteger(n) || n < 0 || n * PIECE >= f.size) return res.status(400).json({ ok: false, error: 'wrong piece' });
+    const buf = Buffer.alloc(Math.min(PIECE, f.size - n * PIECE));
+    const h = await fs.promises.open(path.join(FILES, id), 'r');
+    try { await h.read(buf, 0, buf.length, n * PIECE); } finally { await h.close(); }
+    res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(buf.length) }); res.end(buf);
+  }));
+
+  app.post('/v1/ph/file/done', auth, (req, res) => {
+    const me = req.phone, id = String(req.body?.id || ''), f = FILE_RE.test(id) ? D.files[id] : null;
+    if (f && f.to.includes(me)) { f.to = f.to.filter(u => u !== me); if (!f.to.length) dropFile(id); store.save(); }
+    res.json({ ok: true });
+  });
+
+  // which of these players have a phone, and which hold it right now
+  app.post('/v1/ph/near', (req, res) => {
+    if (throttled('phnr:' + ipOf(req), 12)) return res.status(429).json({ ok: false, error: 'slow down' });
+    const list = Array.isArray(req.body?.uuids) ? req.body.uuids.slice(0, 300) : [], heldOut = [], users = [];
+    for (const v of list) {
+      const u = uid(v); if (!UUID_RE.test(u)) continue;
+      if (D.users[u]) users.push(u);
+      if (holding(u)) heldOut.push(u);
+    }
+    res.json({ ok: true, held: heldOut, users });
+  });
+
+  // ---- App Store packages: pictures of the phone apps, downloaded when an app is installed.
+  // Read only, fixed folder, strict names, PNG only. The client also checks every file against a SHA-256 built into the mod.
+  const APP_DIR = opt.appsDir || '/opt/auroraafk/phone-apps';
+  const APP_RE = /^[a-z0-9]{2,20}$/, APP_FILE_RE = /^[a-z0-9_]{1,40}\.png$/;
+  const appCache = new Map();
+  app.get('/v1/ph/app/:id/:file', (req, res) => {
+    if (throttled('phapp:' + ipOf(req), 40)) return res.status(429).end();
+    const id = String(req.params.id || ''), file = String(req.params.file || '');
+    if (!APP_RE.test(id) || !APP_FILE_RE.test(file)) return res.status(404).end();
+    const key = id + '/' + file;
+    const send = buf => { res.set({ 'Content-Type': 'image/png', 'Content-Length': String(buf.length), 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); res.end(buf); };
+    if (appCache.has(key)) return send(appCache.get(key));
+    fs.readFile(path.join(APP_DIR, id, file), (err, buf) => {
+      if (err || buf.length > 262144) return res.status(404).end();
+      if (appCache.size < 200) appCache.set(key, buf);
+      send(buf);
+    });
   });
 
   // Which of these players hold their phone right now (to draw it in their hand). Public, like the HK badge.
   app.post('/v1/ph/held', (req, res) => {
     if (throttled('phhd:' + ipOf(req), 12)) return res.status(429).json({ ok: false });
     const list = Array.isArray(req.body?.uuids) ? req.body.uuids.slice(0, 300) : [];
-    const t = now(), out = [];
-    for (const v of list) { const u = uid(v); if ((held.get(u) || 0) > t - HELD_MS) out.push(u); }
+    const out = [];
+    for (const v of list) { const u = uid(v); if (holding(u)) out.push(u); }
     res.json({ ok: true, held: out });
   });
 
@@ -259,6 +409,7 @@ module.exports = function hookPhone(app, opt) {
           const old = sockets.get(me); if (old && old !== ws) try { old.close(4002, 'replaced'); } catch {}
           sockets.set(me, ws); seen.set(me, now());
           ws.send(JSON.stringify({ t: 'ready' }));
+          presence(me);
           return;
         }
         if (throttled('phwm:' + me, 40)) return;
@@ -297,7 +448,7 @@ module.exports = function hookPhone(app, opt) {
       ws.on('close', () => {
         clearTimeout(hello); clearInterval(alive);
         if (!me) return;
-        if (sockets.get(me) === ws) sockets.delete(me);
+        if (sockets.get(me) === ws) { sockets.delete(me); seen.set(me, now()); presence(me); }
         if (ws.call) end(ws.call, 'ended');
       });
       ws.on('error', () => {});
