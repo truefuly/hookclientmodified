@@ -59,7 +59,6 @@ import hook.feature.PlayerEspModule;
 import hook.feature.MobEspModule;
 import hook.feature.ItemEspModule;
 import hook.feature.SkinProtectModule;
-import hook.feature.SpawnerNotifyModule;
 import hook.feature.SwingSpeedModule;
 import hook.feature.TargetHudModule;
 import hook.feature.TriggerBotModule;
@@ -139,18 +138,13 @@ public final class ModuleManager {
         this.in(Category.MISC, new hook.feature.SchematicBuilderModule());
         this.in(Category.MISC, new hook.feature.SeedCrackerModule());
         this.in(Category.MISC, new hook.feature.CreativeModule());
-        this.in(Category.DONUT, new hook.feature.BaseFinderModules.BaseBlocks());
-        this.in(Category.DONUT, new hook.feature.BaseFinderModules.Storage());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.NewChunks());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.KelpEsp());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.AmethystEsp());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Growth());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Light());
-        this.in(Category.DONUT, new hook.feature.BaseFinderModules.Spawners());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.Portals());
-        this.in(Category.DONUT, new hook.feature.BaseFinderModules.Signs());
         this.in(Category.DONUT, new hook.feature.BaseFinderModules.EntityClues());
-        this.in(Category.DONUT, new hook.feature.BaseFinderModules.Tunnels());
         this.in(Category.DONUT, new hook.feature.BaseHuntModules.SusChunks());
         this.in(Category.DONUT, new hook.feature.BaseHuntModules.CaveAnalyzer());
         this.in(Category.DONUT, new hook.feature.BaseHuntModules.BlockEntityEsp());
@@ -171,7 +165,6 @@ public final class ModuleManager {
         this.in(Category.RENDER, new DeepslateRotationEspModule());
         this.in(Category.RENDER, new BlockNotifierModule());
         this.in(Category.RENDER, new BedrockEspModule());
-        this.in(Category.RENDER, new SpawnerNotifyModule());
         this.in(Category.RENDER, new TargetHudModule());
         this.in(Category.RENDER, new NametagsModule());
         this.in(Category.RENDER, new NoFogModule());
@@ -233,6 +226,7 @@ public final class ModuleManager {
 
     public void d() {
         hook.Hook.INSTANCE.getEventBus().register(this);
+        hook.Hook.INSTANCE.getEventBus().register(new hook.feature.SbGhost());
         for (Module var2 : this.modules) {
             hook.module.SettingHelp.apply(var2);
             var2.addSetting(new BindSetting(EncryptedString.of("Keybind"), var2.getKeybind(), true).setDescription(EncryptedString.of("Press this key to turn the module on or off")));

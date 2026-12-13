@@ -256,6 +256,7 @@ public final class BaseHuntModules {
         private final NumberSetting minScore = new NumberSetting(EncryptedString.of("Sus Score"), 5.0, 100.0, 30.0, 1.0);
         private final BooleanSetting neighbours = new BooleanSetting(EncryptedString.of("Count Neighbours"), true);
         private final BooleanSetting chunks = new BooleanSetting(EncryptedString.of("Highlight Chunks"), true);
+        private final BooleanSetting blocks = new BooleanSetting(EncryptedString.of("Show Blocks"), true);
         private final BooleanSetting hideStructures = new BooleanSetting(EncryptedString.of("Hide Structures"), true);
         private Map<Long, Integer> found = Map.of();
 
@@ -265,7 +266,8 @@ public final class BaseHuntModules {
             this.neighbours.setDescription(EncryptedString.of("Chunks next to other suspicious chunks score higher - real bases are bigger than one chunk."));
             this.chunks.setDescription(EncryptedString.of("Colours the whole chunk at your feet height."));
             this.hideStructures.setDescription(EncryptedString.of("Skips villages, trial chambers, mineshafts and other natural structures unless blocks only players make are inside."));
-            this.addSettings(this.minScore, this.neighbours, this.chunks, this.beams, this.tags, this.hideStructures, this.range, this.fill, this.tracers, this.walls, this.alerts);
+            this.blocks.setDescription(EncryptedString.of("Boxes around every block a player placed in those chunks."));
+            this.addSettings(this.minScore, this.neighbours, this.chunks, this.blocks, this.beams, this.tags, this.hideStructures, this.range, this.fill, this.tracers, this.walls, this.alerts);
             this.moreSettings(this.hideStructures, this.range, this.fill, this.walls);
         }
 
@@ -313,10 +315,13 @@ public final class BaseHuntModules {
             if (this.found.isEmpty()) return;
             BaseFinder.Draw d = new BaseFinder.Draw();
             double y = BaseFinder.feetY();
+            int n = 0;
             for (Map.Entry<Long, Integer> e : this.found.entrySet()) {
                 int cx = net.minecraft.class_1923.method_8325(e.getKey()), cz = net.minecraft.class_1923.method_8332(e.getKey());
                 Color c = BaseFinder.col(heat(e.getValue(), this.minScore.getIntValue()), 230);
                 if (this.chunks.getValue()) d.chunk(cx, cz, y, c, Math.min(160, this.fill.getIntValue() + e.getValue() / 3));
+                BaseFinder.ChunkData cd = this.blocks.getValue() ? BaseFinder.get(cx, cz) : null;
+                if (cd != null) n = BaseFinderModules.drawList(this, d, c, playerBlocks(cd), n);
                 this.beam(d, (cx << 4) + 8, (cz << 4) + 8, y, 0.4, c);
                 if (this.tracers.getValue()) d.tracer(new class_243((cx << 4) + 8, y, (cz << 4) + 8), c);
             }
@@ -425,17 +430,30 @@ public final class BaseHuntModules {
         private final BooleanSetting natural = new BooleanSetting(EncryptedString.of("Show Natural"), false);
         private final BooleanSetting debug = new BooleanSetting(EncryptedString.of("Chunk Counter"), false);
         private final NumberSetting minCount = new NumberSetting(EncryptedString.of("Counter Alert"), 2.0, 200.0, 20.0, 1.0);
+        private final BooleanSetting movers = new BooleanSetting(EncryptedString.of("Chest Minecarts & Donkeys"), true);
+        private final BooleanSetting signText = new BooleanSetting(EncryptedString.of("Signs In Chat"), false);
+        private final hook.module.setting.StorageBlocksSetting kinds = new hook.module.setting.StorageBlocksSetting(EncryptedString.of("Containers"))
+                .add("chest", "Chest", net.minecraft.class_1802.field_8106, true, new Color(255, 179, 71))
+                .add("ender_chest", "Ender Chest", net.minecraft.class_1802.field_8466, true, new Color(60, 210, 170))
+                .add("shulker", "Shulker Box", net.minecraft.class_1802.field_8545, true, new Color(200, 110, 255))
+                .add("barrel", "Barrel", net.minecraft.class_1802.field_16307, true, new Color(232, 151, 70))
+                .add("bookshelf", "Bookshelves & Shelves", net.minecraft.class_1802.field_40215, true, new Color(189, 126, 255));
+        private final Set<Long> read = new HashSet<>();
         private static final int[] COLORS = {0xFFFFB347, 0xFFFF5A5A, 0xFF66A8FF, 0xFFC77DFF, 0xFF8BE28B};
         private static final Set<String> REDSTONE = Set.of("hopper", "dropper", "dispenser", "comparator", "crafter", "daylight_detector", "moving_piston", "calibrated_sculk_sensor", "command_block");
         private static final Set<String> WORK = Set.of("furnace", "blast_furnace", "smoker", "brewing_stand", "enchanting_table", "beacon", "conduit", "lectern", "jukebox", "campfire", "soul_campfire", "beehive");
         private List<Entity> shown = List.of();
 
         public BlockEntityEsp() {
-            super("Block Entity ESP", "Marks every block with data in it: storage (orange), redstone (red), workstations (blue), decoration like beds, signs, banners and heads (purple), everything else (green). Chunk Counter writes over each chunk how many of which it holds.", 0xFFFFB347);
+            super("Block Entity ESP", "Marks every block with data in it: storage (pick which containers, each with its own color, plus chest minecarts and donkeys), redstone (red), workstations (blue), decoration like beds, signs, banners and heads (purple), everything else (green). Chunk Counter writes over each chunk how many of which it holds.", 0xFFFFB347);
             this.natural.setDescription(EncryptedString.of("Also shows block entities that generate on their own (spawners, bee nests, structure loot...)."));
             this.debug.setDescription(EncryptedString.of("Writes the number and kinds of block entities over every chunk that has some."));
             this.minCount.setDescription(EncryptedString.of("Chat alert when one chunk holds this many of them."));
-            this.addSettings(this.storage, this.redstone, this.work, this.deco, this.other, this.natural, this.debug, this.minCount, this.range, this.fill, this.tracers, this.walls, this.alerts);
+            this.movers.setDescription(EncryptedString.of("Also shows chest minecarts, chest boats and donkeys or llamas with chests."));
+            this.signText.setDescription(EncryptedString.of("Writes the text of every player sign with its coordinates in chat, once per sign."));
+            SettingVisibility.set(this.kinds, this.storage::getValue);
+            SettingVisibility.set(this.movers, this.storage::getValue);
+            this.addSettings(this.storage, this.kinds, this.movers, this.redstone, this.work, this.deco, this.signText, this.other, this.natural, this.debug, this.minCount, this.range, this.fill, this.tracers, this.walls, this.alerts);
             this.moreSettings(this.minCount, this.range, this.fill, this.walls);
         }
 
@@ -445,6 +463,44 @@ public final class BaseHuntModules {
             if (WORK.contains(id)) return 2;
             if (id.endsWith("_bed") || id.endsWith("sign") || id.endsWith("banner") || id.endsWith("head") || id.endsWith("skull") || id.equals("decorated_pot") || id.equals("bell") || id.endsWith("statue")) return 3;
             return 4;
+        }
+
+        private hook.module.setting.StorageBlocksSetting.Entry kind(String id) {
+            return this.kinds.get(id.endsWith("shulker_box") ? "shulker" : id.equals("ender_chest") || id.equals("barrel") ? id : id.endsWith("shelf") ? "bookshelf" : "chest");
+        }
+
+        private Color colorOf(String id) {
+            int g = group(id);
+            hook.module.setting.StorageBlocksSetting.Entry k = g == 0 ? this.kind(id) : null;
+            return k == null ? BaseFinder.col(COLORS[g], 235) : new Color(k.color().getRed(), k.color().getGreen(), k.color().getBlue(), 235);
+        }
+
+        private boolean shown(String id) {
+            int g = group(id);
+            if (!this.on(g)) return false;
+            hook.module.setting.StorageBlocksSetting.Entry k = g == 0 ? this.kind(id) : null;
+            return k == null || k.enabled();
+        }
+
+        @Override
+        public void onDisable() {
+            this.read.clear();
+            super.onDisable();
+        }
+
+        private static String signText(net.minecraft.class_8242 t) {
+            StringBuilder sb = new StringBuilder();
+            for (net.minecraft.class_2561 line : t.method_49877(false)) {
+                String s = line.getString().trim();
+                if (!s.isEmpty()) sb.append(sb.length() > 0 ? " | " : "").append(s);
+            }
+            return sb.toString();
+        }
+
+        private void readSign(class_2338 p) {
+            if (!(this.mc.field_1687.method_8321(p) instanceof net.minecraft.class_2625 sign) || !this.read.add(p.method_10063())) return;
+            String text = (signText(sign.method_49853()) + " " + signText(sign.method_49854())).trim();
+            if (!text.isEmpty()) BaseFinder.chat("Sign", BaseFinderModules.pos(p) + ": §e" + text);
         }
 
         private boolean on(int group) {
@@ -466,7 +522,8 @@ public final class BaseHuntModules {
             List<Entity> list = new ArrayList<>();
             Map<Long, Map<String, Integer>> per = new HashMap<>();
             for (Entity e : blockEntities()) {
-                if (e.natural && !this.natural.getValue() || !this.on(group(e.id))) continue;
+                if (e.natural && !this.natural.getValue() || !this.shown(e.id)) continue;
+                if (this.signText.getValue() && !e.natural && e.id.endsWith("sign")) this.readSign(e.pos);
                 per.computeIfAbsent(BaseFinder.key(e.pos.method_10263() >> 4, e.pos.method_10260() >> 4), k -> new HashMap<>()).merge(e.id, 1, Integer::sum);
                 if (list.size() < 2500 && this.inRange(e.pos)) list.add(e);
             }
@@ -483,12 +540,25 @@ public final class BaseHuntModules {
 
         @EventListener
         public void onRender3D(Render3DEvent event) {
-            if (this.shown.isEmpty()) return;
             BaseFinder.Draw d = new BaseFinder.Draw().soft();
             for (Entity e : this.shown) {
-                Color c = BaseFinder.col(COLORS[group(e.id)], 235);
+                Color c = this.colorOf(e.id);
                 d.block(e.pos, c, this.fill.getIntValue());
                 if (this.tracers.getValue()) d.tracer(class_243.method_24953(e.pos), c);
+            }
+            if (this.storage.getValue() && this.movers.getValue() && this.mc.field_1687 != null && this.mc.field_1724 != null) {
+                Color c = this.colorOf("chest");
+                for (net.minecraft.class_1297 e : this.mc.field_1687.method_18112()) {
+                    boolean animal = e instanceof net.minecraft.class_1492 h && h.method_6703();
+                    String t = BaseFinder.entityId(e);
+                    if (animal ? t.equals("trader_llama") : !(t.equals("chest_minecart") || t.equals("hopper_minecart") || t.endsWith("chest_boat") || t.endsWith("chest_raft"))) continue;
+                    // mineshaft loot carts are natural
+                    if (t.equals("chest_minecart") && !this.natural.getValue() && BaseFinder.naturalAt(e.method_23317(), e.method_23321())) continue;
+                    if (e.method_5707(this.mc.field_1724.method_33571()) > this.range.getValue() * this.range.getValue()) continue;
+                    net.minecraft.class_238 b = e.method_5829();
+                    d.box(b.field_1323, b.field_1322, b.field_1321, b.field_1320, b.field_1325, b.field_1324, c, this.fill.getIntValue());
+                    if (this.tracers.getValue()) d.tracer(new class_243(e.method_23317(), e.method_23318(), e.method_23321()), c);
+                }
             }
             d.render(event, this.walls.getValue());
         }
@@ -595,6 +665,7 @@ public final class BaseHuntModules {
         private final NumberSetting minBlocks = new NumberSetting(EncryptedString.of("Min Blocks"), 1.0, 30.0, 4.0, 1.0);
         private final BooleanSetting path = new BooleanSetting(EncryptedString.of("Show Tunnel"), true);
         private final RgbSetting pathColor = new RgbSetting(EncryptedString.of("Tunnel Color"), 0xFF4FA3FF);
+        private final BooleanSetting every = new BooleanSetting(EncryptedString.of("All Tunnels"), false);
         private List<List<class_2338>> bases = List.of();
         private List<class_2338> tunnel = List.of();
 
@@ -603,8 +674,9 @@ public final class BaseHuntModules {
             this.minTunnel.setDescription(EncryptedString.of("Blocks of straight tunnel that have to be connected (over several chunks)."));
             this.minBlocks.setDescription(EncryptedString.of("Player blocks needed in or next to the tunnel's chunks."));
             this.path.setDescription(EncryptedString.of("Also draws the tunnel that leads there."));
-            SettingVisibility.set(this.pathColor, this.path::getValue);
-            this.addSettings(this.color, this.minTunnel, this.minBlocks, this.path, this.pathColor, this.beams, this.tags, this.range, this.fill, this.tracers, this.walls, this.alerts);
+            this.every.setDescription(EncryptedString.of("Draws every dug tunnel, also the ones without a base - strip mines and travel tunnels show where players were."));
+            SettingVisibility.set(this.pathColor, () -> this.path.getValue() || this.every.getValue());
+            this.addSettings(this.color, this.minTunnel, this.minBlocks, this.path, this.every, this.pathColor, this.beams, this.tags, this.range, this.fill, this.tracers, this.walls, this.alerts);
             this.moreSettings(this.range, this.fill, this.walls);
         }
 
@@ -660,7 +732,7 @@ public final class BaseHuntModules {
                     f.add(blocks);
                     out.add(new Label(p.method_10263() + 0.5, p.method_10264() + 1.8, p.method_10260() + 0.5, "Tunnel Base", blocks.size() + " blocks, " + length + " tunnel", this.color.getArgb()));
                 }
-                if (any) for (BaseFinder.ChunkData cd : group) line.addAll(cd.hits[BaseFinder.TUNNEL]);
+                if (any && this.path.getValue() || this.every.getValue()) for (BaseFinder.ChunkData cd : group) line.addAll(cd.hits[BaseFinder.TUNNEL]);
             }
             this.bases = f;
             this.tunnel = line;
@@ -668,7 +740,7 @@ public final class BaseHuntModules {
 
         @EventListener
         public void onRender3D(Render3DEvent event) {
-            if (this.bases.isEmpty()) return;
+            if (this.bases.isEmpty() && this.tunnel.isEmpty()) return;
             BaseFinder.Draw d = new BaseFinder.Draw();
             Color c = BaseFinder.col(this.color.getArgb(), 230), pc = BaseFinder.col(this.pathColor.getArgb(), 150);
             int n = 0;
@@ -677,7 +749,7 @@ public final class BaseHuntModules {
                 class_2338 p = blocks.get(0);
                 this.beam(d, p.method_10263() + 0.5, p.method_10260() + 0.5, p.method_10264() + 1.0, 0.3, c);
             }
-            if (this.path.getValue()) {
+            if (!this.tunnel.isEmpty()) {
                 int m = 0;
                 for (class_2338 p : this.tunnel) {
                     if (!this.inRange(p)) continue;
@@ -948,16 +1020,92 @@ public final class BaseHuntModules {
         private final NumberSetting width = new NumberSetting(EncryptedString.of("Beam Width"), 0.1, 1.5, 0.4, 0.1);
         private final BooleanSetting box = new BooleanSetting(EncryptedString.of("Spawner Box"), true);
         private final BooleanSetting trial = new BooleanSetting(EncryptedString.of("Trial Spawners"), false);
+        private final BooleanSetting used = new BooleanSetting(EncryptedString.of("Find Used Ones"), true);
+        private final BooleanSetting usedOnly = new BooleanSetting(EncryptedString.of("Used Only"), false);
+        /** pos -> 0 untouched, 1 lit / farm blocks, 2 its timer ran (someone stood close). */
+        private final Map<Long, Integer> verdicts = new HashMap<>();
+        private final Map<Long, String> why = new HashMap<>();
+        private static java.lang.reflect.Field delayField;
         private List<Entity> found = List.of();
 
         public SpawnerBeam() {
-            super("Spawner Beam", "A beam of light over every mob spawner and a name tag with the mob in it, how many spawners stand there and the distance - easy to find from far away, even several stacked ones.", 0xFFB45CFF);
+            super("Spawner Beam", "A beam of light over every mob spawner and a name tag with the mob in it, how many spawners stand there and the distance - easy to find from far away, even several stacked ones. Spawners a player was at turn red (somebody stood next to it) or orange (lit up or farm blocks around it).", 0xFFB45CFF);
             this.width.setDescription(EncryptedString.of("How thick the beams are."));
             this.box.setDescription(EncryptedString.of("A box around the spawner itself."));
             this.trial.setDescription(EncryptedString.of("Also the spawners in trial chambers."));
             SettingVisibility.set(this.width, this.beams::getValue);
-            this.addSettings(this.color, this.beams, this.width, this.tags, this.box, this.trial, this.range, this.fill, this.tracers, this.walls, this.alerts);
+            this.used.setDescription(EncryptedString.of("A spawner's timer only runs with a player within 16 blocks: one that already ran when you see it from far away was used by somebody."));
+            this.usedOnly.setDescription(EncryptedString.of("Hides spawners nobody was at."));
+            SettingVisibility.set(this.usedOnly, this.used::getValue);
+            this.addSettings(this.color, this.used, this.usedOnly, this.beams, this.width, this.tags, this.box, this.trial, this.range, this.fill, this.tracers, this.walls, this.alerts);
             this.moreSettings(this.range, this.fill, this.walls);
+        }
+
+        @Override
+        public void onDisable() {
+            this.verdicts.clear();
+            this.why.clear();
+            super.onDisable();
+        }
+
+        /** Self-test: pos -> verdict / reason. */
+        String testSeen() {
+            StringBuilder b = new StringBuilder();
+            for (Map.Entry<Long, Integer> e : this.verdicts.entrySet()) b.append(BaseFinderModules.pos(class_2338.method_10092(e.getKey()))).append('=').append(e.getValue()).append(' ').append(this.why.getOrDefault(e.getKey(), "")).append("; ");
+            return b.toString();
+        }
+
+        private static int delay(net.minecraft.class_1917 logic) {
+            try {
+                if (delayField == null) {
+                    for (String n : new String[]{"field_9154", "spawnDelay"}) {
+                        try { delayField = net.minecraft.class_1917.class.getDeclaredField(n); break; } catch (NoSuchFieldException ignored) { }
+                    }
+                    if (delayField == null) return 20;
+                    delayField.setAccessible(true);
+                }
+                return delayField.getInt(logic);
+            } catch (Throwable t) {
+                return 20;
+            }
+        }
+
+        private static final java.util.Set<String> FARM = java.util.Set.of("water", "oak_sign", "oak_wall_sign", "hopper", "oak_trapdoor", "spruce_trapdoor", "iron_trapdoor",
+                "stone_slab", "smooth_stone_slab", "oak_slab", "glass", "chest", "magma_block", "soul_sand", "kelp", "campfire", "lantern", "torch", "wall_torch", "sea_lantern", "glowstone");
+
+        private int farmBlocks(net.minecraft.class_638 w, class_2338 sp) {
+            int n = 0;
+            class_2338.class_2339 m = new class_2338.class_2339();
+            for (int dx = -4; dx <= 4; dx++) for (int dy = -4; dy <= 4; dy++) for (int dz = -4; dz <= 4; dz++) {
+                m.method_10103(sp.method_10263() + dx, sp.method_10264() + dy, sp.method_10260() + dz);
+                String id = BaseFinder.id(w.method_8320(m).method_26204());
+                if (FARM.contains(id) || id.endsWith("_sign") || id.endsWith("_trapdoor")) n++;
+            }
+            return n;
+        }
+
+        private int verdict(class_2338 p) {
+            long k = p.method_10063();
+            Integer old = this.verdicts.get(k);
+            if (old != null && old == 2) return 2;
+            if (!(this.mc.field_1687.method_8321(p) instanceof net.minecraft.class_2636 sp)) return old == null ? 0 : old;
+            int v = 0;
+            // only a value seen from out of activation range tells about someone else
+            int del = delay(sp.method_11390());
+            if (old == null && BaseFinder.distSq(p) > 17.5 * 17.5 && del != 20) { v = 2; this.why.put(k, "someone stood here"); }
+            else if (this.mc.field_1687.method_8314(net.minecraft.class_1944.field_9282, p.method_10084()) >= 3) { v = 1; this.why.put(k, "lit up"); }
+            else {
+                int farm = this.farmBlocks(this.mc.field_1687, p);
+                if (farm >= 3) { v = 1; this.why.put(k, farm + " farm blocks"); }
+            }
+            if (old != null && old > v) return old;
+            this.verdicts.put(k, v);
+            return v;
+        }
+
+        private int argb(class_2338 p) {
+            int v = this.used.getValue() ? this.verdicts.getOrDefault(p.method_10063(), 0) : 0;
+            return v == 2 ? 0xFFFF5A4A : v == 1 ? 0xFFFFA03C : this.color.getArgb();
         }
 
         private String mob(class_2338 p) {
@@ -976,8 +1124,13 @@ public final class BaseHuntModules {
         @Override
         void refresh(List<Label> out) {
             List<Entity> f = new ArrayList<>();
-            for (Entity e : blockEntities())
-                if ((e.id.equals("spawner") || e.id.equals("trial_spawner") && this.trial.getValue()) && this.inRange(e.pos)) f.add(e);
+            for (Entity e : blockEntities()) {
+                if (!e.id.equals("spawner") && !(e.id.equals("trial_spawner") && this.trial.getValue())) continue;
+                int v = this.used.getValue() ? this.verdict(e.pos) : 0;
+                if (v == 0 && this.used.getValue() && this.usedOnly.getValue()) continue;
+                if (this.inRange(e.pos)) f.add(e);
+            }
+            if (this.used.getValue()) f.sort((a, b) -> this.verdicts.getOrDefault(b.pos.method_10063(), 0) - this.verdicts.getOrDefault(a.pos.method_10063(), 0));
             List<class_2338> tagged = new ArrayList<>();
             for (Entity e : f) {
                 boolean near = false;
@@ -990,8 +1143,9 @@ public final class BaseHuntModules {
                 int n = 0;
                 for (Entity o : f) if (o.pos.method_10262(e.pos) < 9 * 9) n++;
                 String name = (n > 1 ? n + "x " : "") + (e.id.equals("spawner") ? this.mob(e.pos) : "Trial Spawner");
-                this.alertOnce(e.pos.method_10063(), name + " at " + BaseFinderModules.pos(e.pos));
-                out.add(new Label(e.pos.method_10263() + 0.5, e.pos.method_10264() + 1.9, e.pos.method_10260() + 0.5, name, BaseFinderModules.pos(e.pos), this.color.getArgb()));
+                String note = this.used.getValue() && this.verdicts.getOrDefault(e.pos.method_10063(), 0) > 0 ? this.why.get(e.pos.method_10063()) : null;
+                this.alertOnce(e.pos.method_10063(), name + " at " + BaseFinderModules.pos(e.pos) + (note == null ? "" : " - " + note));
+                out.add(new Label(e.pos.method_10263() + 0.5, e.pos.method_10264() + 1.9, e.pos.method_10260() + 0.5, name, note == null ? BaseFinderModules.pos(e.pos) : note, this.argb(e.pos)));
             }
             this.found = f;
         }
@@ -1000,8 +1154,8 @@ public final class BaseHuntModules {
         public void onRender3D(Render3DEvent event) {
             if (this.found.isEmpty()) return;
             BaseFinder.Draw d = new BaseFinder.Draw();
-            Color c = BaseFinder.col(this.color.getArgb(), 230);
             for (Entity e : this.found) {
+                Color c = BaseFinder.col(this.argb(e.pos), 230);
                 if (this.box.getValue()) d.block(e.pos, c, this.fill.getIntValue());
                 this.beam(d, e.pos.method_10263() + 0.5, e.pos.method_10260() + 0.5, e.pos.method_10264() + 1.0, this.width.getValue() / 2.0, c);
                 if (this.tracers.getValue()) d.tracer(class_243.method_24953(e.pos), c);

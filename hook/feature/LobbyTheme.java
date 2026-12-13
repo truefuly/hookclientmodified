@@ -36,8 +36,10 @@ public enum LobbyTheme {
     }
 
     public static LobbyTheme selected() {
+        if (AntiScreenshareModule.CLEAN_PASS) return Standard; // recordings see the normal Minecraft menus
         try {
             Enum<?> value = hook.module.modules.client.Hook.lobbyTheme.getValue();
+            if (value != Standard) AntiScreenshareModule.drew(false);
             if (value == HookVisuals) return HookVisualsDark;
             return value instanceof LobbyTheme theme ? theme : OverworldCastle;
         } catch (Throwable t) {

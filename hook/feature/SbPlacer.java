@@ -63,6 +63,9 @@ final class SbPlacer {
      */
     static boolean forced = false;
 
+    /** Looking for a spot to walk to: the player's own body is no obstacle for blocks placed from there. */
+    static boolean elsewhere;
+
     /** Where the crosshair lands when looking with that rotation (like Entity#raycast). */
     static class_3965 rayRot(class_638 w, class_746 pl, class_243 eye, float yaw, float pitch, double reach) {
         double f = Math.toRadians(pitch), g = Math.toRadians(-yaw);
@@ -227,6 +230,23 @@ final class SbPlacer {
         }
     }
 
+    /** Test only: why nothing fits. */
+    static void trace(class_310 mc, class_2338 target, class_2680 want, class_1747 item, class_243 eye, double reach) {
+        class_638 w = mc.field_1687;
+        class_746 pl = mc.field_1724;
+        StringBuilder b = new StringBuilder("CARTTEST SB trace " + target.method_23854() + " eye=" + eye);
+        for (class_2350 dir : class_2350.values()) {
+            class_2338 nb = target.method_10093(dir);
+            if (w.method_8320(nb).method_26218(w, nb).method_1110()) continue;
+            class_243 pt = new class_243(target.method_10263() + 0.5 + dir.method_10148() * 0.5, target.method_10264() + 0.5 + dir.method_10164() * 0.5, target.method_10260() + 0.5 + dir.method_10165() * 0.5);
+            class_3965 r = ray(w, pl, eye, pt);
+            float[] rot = lookAt(eye, pt);
+            class_2680 st = r == null ? null : simulate(pl, w, item, r, rot, target, w.method_8320(target));
+            b.append(" | ").append(dir).append(" dist=").append(String.format(java.util.Locale.ROOT, "%.2f", Math.sqrt(eye.method_1025(pt)))).append(" ray=").append(r == null ? "none" : r.method_17777().method_23854() + " " + r.method_17780()).append(" state=").append(st).append(" robust=").append(st != null && robust(pl, w, item, r, rot, target, w.method_8320(target), want, eye, reach));
+        }
+        System.out.println(b);
+    }
+
     private static java.lang.reflect.Method getPlacementState;
 
     /**
@@ -252,7 +272,9 @@ final class SbPlacer {
     /** {@code planning}: the player will stand somewhere else by then, so overlapping the target is fine. */
     static class_2680 simulate(class_746 pl, class_638 w, class_1747 item, class_3965 hit, float[] rot, class_2338 target, class_2680 cur, boolean planning) {
         float oy = pl.method_36454(), op = pl.method_36455();
+        class_238 box = elsewhere ? pl.method_5829() : null;
         try {
+            if (box != null) pl.method_5857(box.method_989(0.0, 2000.0, 0.0)); // we won't stand here any more by then
             pl.method_36456(rot[0]);
             pl.method_36457(rot[1]);
             class_1750 ctx = new class_1750(pl, class_1268.field_5808, new class_1799(item), hit);
@@ -265,6 +287,7 @@ final class SbPlacer {
         } catch (Throwable t) {
             return null;
         } finally {
+            if (box != null) pl.method_5857(box);
             pl.method_36456(oy);
             pl.method_36457(op);
         }

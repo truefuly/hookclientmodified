@@ -57,14 +57,51 @@ public final class AntiScreenshareModule extends Module {
     public static String status = "off";
 
     final hook.module.setting.NumberSetting captureFps = new hook.module.setting.NumberSetting(EncryptedString.of("Capture FPS"), 10.0, 240.0, 30.0, 5.0);
+    final hook.module.setting.BooleanSetting hideCursor = new hook.module.setting.BooleanSetting(EncryptedString.of("Hide Mouse In Menus"), true);
+    private static final int CURSOR = 0x33001, CURSOR_NORMAL = 0x34001, CURSOR_HIDDEN = 0x34002;
+    private boolean cursorHidden;
+    private int errors;
+    private long lastError;
+
+    // ------------------------------------------------------------------ texts written by the client
+    private static final java.util.Map<Object, Boolean> OWN = new java.util.IdentityHashMap<>();
+    private static final java.util.ArrayDeque<Object> OWN_ORDER = new java.util.ArrayDeque<>();
+
+    /** Whether the text that is being shown right now was written by the client (and not by the server or the game). */
+    public static boolean fromClient() {
+        try {
+            return StackWalker.getInstance().walk(s -> s.limit(10).anyMatch(f -> f.getClassName().startsWith("hook.") && !f.getClassName().startsWith("hook.mixin.")));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void own(Object o) {
+        if (OWN.put(o, Boolean.TRUE) == null) OWN_ORDER.addLast(o);
+        while (OWN_ORDER.size() > 600) OWN.remove(OWN_ORDER.pollFirst());
+    }
+
+    public static void markMessage(net.minecraft.class_2561 text) { own(text); }
+    public static boolean ownMessage(net.minecraft.class_2561 text) { return OWN.containsKey(text); }
+    public static void markLine(Object line) { own(line); }
+    public static boolean ownLine(Object line) { return OWN.containsKey(line); }
+
+    /** Something of the client is in this frame; world = it may sit in the world image itself (name tags). */
+    public static void drew(boolean world) {
+        if (!FULL_PASS) return;
+        CLIENT_DREW = true;
+        if (world && !LAYER_ON && !PAST_WORLD) WORLD_DIRTY = true;
+    }
+
     /** Last clean frame, shown to recorders on frames where no new clean frame is drawn. */
     private com.mojang.blaze3d.textures.GpuTexture cleanCache;
     private long lastClean;
 
     public AntiScreenshareModule() {
-        super(EncryptedString.of("Anti Screenshare"), EncryptedString.of("Screen recordings, screenshots and Discord/OBS shares only see the plain game - no client GUI, HUD, ESP or nametags. You still see everything. Windowed/borderless, Windows 10 2004+. Capture FPS keeps the cost low."), -1, Category.MISC);
+        super(EncryptedString.of("Anti Screenshare"), EncryptedString.of("Screen recordings, screenshots and Discord/OBS shares only see the plain game - no client GUI, HUD, ESP, name tags, client chat messages or menu cursor. You still see everything. Windowed/borderless, Windows 10 2004+. Capture FPS keeps the cost low."), -1, Category.MISC);
         this.captureFps.setDescription(EncryptedString.of("How often the clean frame for recordings is drawn per second. Lower = more FPS for you. Discord streams at 30, OBS usually 60. 240 = every frame"));
-        this.addSettings(this.captureFps);
+        this.hideCursor.setDescription(EncryptedString.of("While a client menu is open, recordings do not see your mouse moving around over the game either"));
+        this.addSettings(this.captureFps, this.hideCursor);
         instance = this;
     }
 
@@ -255,6 +292,7 @@ public final class AntiScreenshareModule extends Module {
     @Override
     public void onEnable() {
         this.failed = false;
+        this.errors = 0;
         super.onEnable();
     }
 
@@ -272,11 +310,26 @@ public final class AntiScreenshareModule extends Module {
             if (!m.isEnabled() || m.failed) { m.destroy(); return; }
             m.present(colorTexId, texW, texH);
         } catch (Throwable t) {
-            m.failed = true;
-            status = "failed: " + t;
             System.err.println("[AntiScreenshare] " + t);
             try { m.destroy(); } catch (Throwable ignored) {}
+            long now = System.currentTimeMillis();
+            if (now - m.lastError > 30_000L) m.errors = 0;
+            m.lastError = now;
+            status = "error: " + t;
+            // a hiccup (graphics driver reset, monitor unplugged): the window is made again next frame
+            if (++m.errors < 5) return;
+            m.failed = true;
+            status = "failed: " + t;
+            warn(t);
         }
+    }
+
+    /** Never fail silently: otherwise you would think you are hidden. */
+    private static void warn(Throwable t) {
+        class_310 mc = class_310.method_1551();
+        mc.execute(() -> {
+            if (mc.field_1724 != null) mc.field_1724.method_7353(net.minecraft.class_2561.method_43470("\u00a7c[Anti Screenshare] \u00a7fdoes not work right now - recordings CAN see the client! Turn it off and on again. (" + t.getMessage() + ")"), false);
+        });
     }
 
     /** Called every frame when the module is off, to clean up. */
@@ -462,13 +515,15 @@ public final class AntiScreenshareModule extends Module {
 
     private void present(int tex, int texW, int texH) {
         long main = this.mainHandle();
-        if (GLFW.glfwGetWindowAttrib(main, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) {
+        if (GLFW.glfwGetWindowAttrib(main, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE || GLFW.glfwGetWindowAttrib(main, GLFW.GLFW_VISIBLE) == GLFW.GLFW_FALSE) {
+            this.cursor(main, false);
             if (this.overlay != 0L) GLFW.glfwHideWindow(this.overlay);
             if (AntiScreenshareTest.ENABLED) System.out.println("ASTEST overlay hidden (iconified)");
             return;
         }
         this.keepBorderless(main);
         if (this.overlay == 0L) this.create();
+        this.cursor(main, CLIENT_SCREEN && this.hideCursor.getValue());
         // follow the game window's client area exactly
         int[] x = new int[1], y = new int[1], w = new int[1], h = new int[1];
         GLFW.glfwGetWindowPos(main, x, y);
@@ -504,6 +559,7 @@ public final class AntiScreenshareModule extends Module {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, 0);
             GL11.glViewport(0, 0, fw[0], fh[0]);
             GL30.glBlitFramebuffer(0, 0, texW, texH, 0, 0, fw[0], fh[0], GL11.GL_COLOR_BUFFER_BIT, texW == fw[0] && texH == fh[0] ? GL11.GL_NEAREST : GL11.GL_LINEAR);
+            if (this.cursorHidden) this.drawCursor(main, fw[0], fh[0]);
             if (AntiScreenshareTest.ENABLED) AntiScreenshareTest.overlayProbe(fw[0], fh[0]);
             GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, 0, 0);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);
@@ -519,7 +575,53 @@ public final class AntiScreenshareModule extends Module {
         }
     }
 
+    /** A client screen is open this frame (recordings see the game without it). */
+    public static boolean CLIENT_SCREEN = false;
+
+    /** Hides the real mouse pointer over the game while a client menu is open (our own one is drawn in the overlay). */
+    private void cursor(long main, boolean hide) {
+        int mode = GLFW.glfwGetInputMode(main, CURSOR);
+        if (hide && mode == CURSOR_NORMAL) GLFW.glfwSetInputMode(main, CURSOR, CURSOR_HIDDEN);
+        else if (!hide && this.cursorHidden && mode == CURSOR_HIDDEN) GLFW.glfwSetInputMode(main, CURSOR, CURSOR_NORMAL);
+        this.cursorHidden = hide && (mode == CURSOR_NORMAL || mode == CURSOR_HIDDEN);
+    }
+
+    // the usual Windows arrow: X = black, o = white
+    private static final String[] ARROW = {
+        "X", "XX", "XoX", "XooX", "XoooX", "XooooX", "XoooooX", "XooooooX", "XoooooooX", "XooooooooX", "XoooooooooX", "XooooooXXXXX",
+        "XoooXooX", "XooX XooX", "XoX  XooX", "XX    XooX", "X     XooX", "       XX"};
+
+    private void drawCursor(long main, int fw, int fh) {
+        double[] cx = new double[1], cy = new double[1];
+        GLFW.glfwGetCursorPos(main, cx, cy);
+        if (cx[0] < 0 || cy[0] < 0 || cx[0] >= this.ow || cy[0] >= this.oh) return;
+        float[] sx = new float[1], sy = new float[1];
+        GLFW.glfwGetWindowContentScale(main, sx, sy);
+        float s = Math.max(1.0f, sx[0]);
+        int px = (int) (cx[0] * fw / Math.max(1, this.ow)), py = (int) (cy[0] * fh / Math.max(1, this.oh));
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        for (int r = 0; r < ARROW.length; r++) {
+            String row = ARROW[r];
+            int y0 = Math.round(r * s), y1 = Math.round((r + 1) * s);
+            for (int a = 0; a < row.length(); ) {
+                char c = row.charAt(a);
+                int b = a;
+                while (b < row.length() && row.charAt(b) == c) b++;
+                if (c != ' ') {
+                    float v = c == 'o' ? 1.0f : 0.0f;
+                    int x0 = Math.round(a * s), x1 = Math.round(b * s);
+                    GL11.glScissor(px + x0, fh - py - y1, x1 - x0, y1 - y0);
+                    GL11.glClearColor(v, v, v, 1.0f);
+                    GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+                }
+                a = b;
+            }
+        }
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+    }
+
     private void destroy() {
+        try { this.cursor(this.mainHandle(), false); } catch (Throwable ignored) {}
         this.freeCache();
         this.freeLayer();
         try { this.restoreFullscreen(); } catch (Throwable ignored) {}

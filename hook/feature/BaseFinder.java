@@ -781,7 +781,7 @@ public final class BaseFinder {
         hook.utils.MergedShape.Style style = hook.utils.MergedShape.Style.SHAPE;
         double inset = 0.02;
 
-        /** Storage ESP: soft shaded containers, no lines. */
+        /** Block Entity ESP: soft shaded containers, no lines. */
         Draw soft() {
             this.style = hook.utils.MergedShape.Style.SOFT;
             this.inset = 0.0625;

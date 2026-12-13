@@ -384,7 +384,7 @@ public final class HookUiController {
         float var5 = this.d(502.0f);
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 0.4f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw, true);
-        this.christmas.panel(var1, var2, var3, var4, var5, this.d(22.0f), this.u, this.time, this.xm, 0.4f);
+        this.christmas.panel(var1, "side", var2, var3, 236.0f, this.u, this.time, this.xm);
         float var6 = this.d(86.0f);
         this.hit(var2, var3, var4, var6, var1x -> this.startDrag());
         float var8 = var2 + this.d(20.0f);
@@ -392,7 +392,7 @@ public final class HookUiController {
         var1.glow(var8 + this.d(48.0f), var9 + this.d(20.0f), this.d(54.0f), UiEasing.mix(UiRenderer.white(0.035f), UiPalette.light(0.045f), 0.6f));
         float var11 = var1.text("HookVisuals", var8, var9 + this.d(2.0f), this.d(23.0f), 1, TEXT);
         HalloweenGhostOverlay.lantern(var1, var8 + this.d(6.0f) + var11, var9 + this.d(4.0f), this.d(19.0f), this.time, this.hw);
-        ChristmasDecor.tree(var1, var8 + this.d(8.0f) + var11, var9 + this.d(1.0f), this.d(24.0f), this.time, this.xm * (1.0f - this.hw));
+        ChristmasDecor.hat(var1, var8, var9 + this.d(2.0f), this.u, this.xm * (1.0f - this.hw));
         var1.text("Minecraft 1.21.11", var8 + this.d(1.0f), var9 + this.d(27.0f), this.d(10.5f), 0, FAINT);
         var1.rect(var2 + this.d(18.0f), var3 + var6, var4 - this.d(36.0f), Math.max(1.0f, this.u), UiRenderer.white(0.06f));
         Category[] var12 = Category.values();
@@ -502,6 +502,7 @@ public final class HookUiController {
         float var4 = this.wy + this.d(WIN_H) - var3;
         float var5 = this.d(236.0f);
         this.glass(var1, var2, var4, var5, var3, this.d(22.0f), 2.2f);
+        this.christmas.panel(var1, "card", var2, var4, 236.0f, this.u, this.time, this.xm);
         float var6 = this.d(52.0f);
         float var7 = var2 + this.d(18.0f);
         float var8 = var4 + (var3 - var6) / 2.0f;
@@ -532,7 +533,7 @@ public final class HookUiController {
         float var5 = this.mainH();
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 4.1f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw * 0.8f, false);
-        this.christmas.panel(var1, var2, var3, var4, var5, this.d(22.0f), this.u, this.time, this.xm, 4.1f);
+        this.christmas.panel(var1, "main", var2, var3, 750.0f, this.u, this.time, this.xm);
         float var6 = Math.max(this.configs.visibility(), this.friends.visibility());
         if (!(var6 >= 0.995f)) {
             var1.pushAlpha(1.0f - var6);
@@ -1661,6 +1662,7 @@ public final class HookUiController {
         boolean var8 = this.hot(var2, var3, var7, var4);
         float var9 = this.an("search:f", this.searchFocus ? 1.0f : (var8 ? 0.45f : 0.0f), 13.0f);
         this.glass(var1, var2, var3, var7, var4, var4 / 2.0f, 6.3f);
+        this.christmas.panel(var1, "search", var2, var3, 486.0f, this.u, this.time, this.xm);
         var1.round(var2, var3, var7, var4, var4 / 2.0f, UiRenderer.white(0.035f * var9));
         var1.outline(var2, var3, var7, var4, var4 / 2.0f, Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.14f * var9), UiPalette.accent(0.32f * var9), var9));
         float var10 = this.d(19.0f);

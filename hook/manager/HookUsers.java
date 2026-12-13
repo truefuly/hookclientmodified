@@ -32,6 +32,7 @@ public final class HookUsers {
     }
 
     public static boolean enabled() {
+        if (hook.feature.AntiScreenshareModule.CLEAN_PASS) return false;
         try {
             return hook.module.modules.client.Hook.hookBadge.getValue();
         } catch (Throwable t) {
@@ -40,11 +41,14 @@ public final class HookUsers {
     }
 
     public static boolean uses(UUID id) {
-        if (id == null || !enabled()) return false;
+        if (id == null || hook.feature.AntiScreenshareModule.CLEAN_PASS || !enabled()) return false;
         if (thread == null) start();
         class_310 mc = class_310.method_1551();
-        if (mc.field_1724 != null && id.equals(mc.field_1724.method_5667())) return true;
-        return users.contains(id) || testUsers.contains(id);
+        if (mc.field_1724 != null && id.equals(mc.field_1724.method_5667()) || users.contains(id) || testUsers.contains(id)) {
+            hook.feature.AntiScreenshareModule.drew(true);
+            return true;
+        }
+        return false;
     }
 
     /** The HK icon followed by a space, to put in front of a name. */

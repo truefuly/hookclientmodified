@@ -63,6 +63,8 @@ final class CartTest {
         if ("character".equals(ONLY)) { character(mc, p); return; }
         if ("autominer".equals(ONLY)) { autominer(mc, p); return; }
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
+        if (AntiScreenshareLeakTest.ON) { AntiScreenshareLeakTest.tick(mc, p); return; }
+        if ("hitbox".equals(ONLY)) { HitboxTest.tick(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
         if ("xbowhl".equals(ONLY)) { xbowHighlight(mc, p); return; }
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
@@ -81,6 +83,7 @@ final class CartTest {
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
         if ("newchunks".equals(ONLY)) { newChunks(mc, p); return; }
         if ("builder".equals(ONLY)) { builder(mc, p); return; }
+        if ("ownsb".equals(ONLY)) { if (SbOwnTest.tick(mc, p, clock)) phase = 99; return; }
         if ("seedcracker".equals(ONLY)) { seedcracker(mc, p); return; }
         if (clock == 100) {
             cmd("gamemode creative");
@@ -328,25 +331,23 @@ final class CartTest {
             cmd("summon item_frame 45 153 46 {Facing:2}");
             cmd("summon wolf 44 152 44 {Owner:[I;0,0,0,1]}");
             cmd("tp @s 20 160 20 -45 30");
-            for (Class<?> c : new Class<?>[]{BaseFinderModules.BaseBlocks.class, BaseFinderModules.Storage.class, BaseFinderModules.NewChunks.class,
-                    BaseFinderModules.KelpEsp.class, BaseFinderModules.AmethystEsp.class, BaseFinderModules.Growth.class, BaseFinderModules.Light.class, BaseFinderModules.Portals.class, BaseFinderModules.Signs.class,
-                    BaseFinderModules.EntityClues.class, BaseFinderModules.Tunnels.class, NoFogModule.class}) {
+            for (Class<?> c : new Class<?>[]{BaseHuntModules.SusChunks.class, BaseHuntModules.BlockEntityEsp.class, BaseFinderModules.NewChunks.class,
+                    BaseFinderModules.KelpEsp.class, BaseFinderModules.AmethystEsp.class, BaseFinderModules.Growth.class, BaseFinderModules.Light.class, BaseFinderModules.Portals.class, 
+                    BaseFinderModules.EntityClues.class, BaseHuntModules.TunnelBases.class, NoFogModule.class}) {
                 @SuppressWarnings("unchecked") hook.module.Module m = hook.Hook.INSTANCE.getModuleManager().getModuleByClass((Class) c);
                 if (m != null && !m.isEnabled()) m.setEnabled(true);
             }
         }
         if (clock == 460) {
             hook.module.ModuleManager mm = hook.Hook.INSTANCE.getModuleManager();
-            BaseFinderModules.BaseBlocks base = (BaseFinderModules.BaseBlocks) mm.getModuleByClass(BaseFinderModules.BaseBlocks.class);
             BaseFinderModules.KelpEsp kelp = (BaseFinderModules.KelpEsp) mm.getModuleByClass(BaseFinderModules.KelpEsp.class);
             BaseFinderModules.AmethystEsp ame = (BaseFinderModules.AmethystEsp) mm.getModuleByClass(BaseFinderModules.AmethystEsp.class);
-            BaseFinderModules.Tunnels tun = (BaseFinderModules.Tunnels) mm.getModuleByClass(BaseFinderModules.Tunnels.class);
             int chunks = 0, settled = 0;
             StringBuilder bases = new StringBuilder(), kelps = new StringBuilder(), ames = new StringBuilder(), tunnels = new StringBuilder(), stor = new StringBuilder(), lights = new StringBuilder(), signs = new StringBuilder();
             for (BaseFinder.ChunkData cd : BaseFinder.all()) {
                 chunks++;
                 if (BaseFinder.settled(cd)) settled++;
-                if (base.isBase(cd)) {
+                if (BaseFinder.settled(cd) && BaseFinder.baseScore(cd) >= 10) {
                     java.util.TreeMap<String, Integer> types = new java.util.TreeMap<>();
                     for (int k : new int[]{BaseFinder.BASE, BaseFinder.STORAGE, BaseFinder.LIGHT})
                         for (net.minecraft.class_2338 q : cd.hits[k]) types.merge(BaseFinder.id(mc.field_1687.method_8320(q).method_26204()), 1, Integer::sum);
@@ -354,7 +355,7 @@ final class CartTest {
                 }
                 if (kelp.grown(cd)) kelps.append(cd.cx).append(',').append(cd.cz).append(' ');
                 if (ame.grown(cd)) ames.append(cd.cx).append(',').append(cd.cz).append(' ');
-                if (tun.ok(cd)) tunnels.append(cd.cx).append(',').append(cd.cz).append(' ');
+                if (cd.count(BaseFinder.TUNNEL) >= 4 && BaseFinder.settled(cd) && !BaseFinder.natural(cd)) tunnels.append(cd.cx).append(',').append(cd.cz).append(' ');
                 int sc = BaseFinder.finds(cd, BaseFinder.STORAGE, BaseFinder.STORAGE_W).size();
                 if (sc > 0) stor.append(cd.cx).append(',').append(cd.cz).append('=').append(sc).append(' ');
                 int lc = BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W).size();
@@ -420,8 +421,8 @@ final class CartTest {
             for (int i = 0; i < 3; i++) cmd("setblock " + (-60 + i) + " 151 60 spawner{SpawnData:{entity:{id:\"minecraft:skeleton\"}}}");
             cmd("tp @s 10 165 10 -60 35");
             cmd("effect give @s night_vision infinite 0 true");
-            for (Class<?> c : new Class<?>[]{BaseFinderModules.BaseBlocks.class, BaseFinderModules.Storage.class, BaseFinderModules.NewChunks.class, BaseFinderModules.KelpEsp.class, BaseFinderModules.AmethystEsp.class,
-                    BaseFinderModules.Growth.class, BaseFinderModules.Light.class, BaseFinderModules.Portals.class, BaseFinderModules.Signs.class, BaseFinderModules.EntityClues.class, BaseFinderModules.Tunnels.class}) {
+            for (Class<?> c : new Class<?>[]{BaseFinderModules.NewChunks.class, BaseFinderModules.KelpEsp.class, BaseFinderModules.AmethystEsp.class,
+                    BaseFinderModules.Growth.class, BaseFinderModules.Light.class, BaseFinderModules.Portals.class, BaseFinderModules.EntityClues.class}) {
                 @SuppressWarnings("unchecked") hook.module.Module m = mm.getModuleByClass((Class) c);
                 if (m != null && m.isEnabled()) m.setEnabled(false);
             }
@@ -937,7 +938,7 @@ final class CartTest {
         hook.phone.PhoneModule.selfTest(mc);
     }
 
-    /** -Dhook.carttest.only=lightspot: Light ESP spawn spots + numbers in a dark room with one torch, and Spawner Finder. */
+    /** -Dhook.carttest.only=lightspot: Light ESP spawn spots + numbers in a dark room with one torch, and Spawner Beam. */
     private static void lightSpot(class_310 mc, net.minecraft.class_746 p) {
         if (clock == 100) {
             cmd("gamemode creative");
@@ -945,7 +946,7 @@ final class CartTest {
             cmd("time set midnight");
             cmd("weather clear");
             for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
-                if ((m instanceof BaseFinderModules.Light || m instanceof BaseFinderModules.Spawners) && !m.isEnabled()) m.setEnabled(true);
+                if ((m instanceof BaseFinderModules.Light || m instanceof BaseHuntModules.SpawnerBeam) && !m.isEnabled()) m.setEnabled(true);
                 if (m instanceof SchematicBuilderModule && m.isEnabled()) m.setEnabled(false);
             }
         }
@@ -961,7 +962,7 @@ final class CartTest {
         if (clock == 260) {
             for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
                 if (m instanceof BaseFinderModules.Light l) System.out.println("CARTTEST LIGHTSPOT room " + l.testSpots());
-                if (m instanceof BaseFinderModules.Spawners sp) System.out.println("CARTTEST SPAWNERS " + sp.testSeen());
+                if (m instanceof BaseHuntModules.SpawnerBeam sp) System.out.println("CARTTEST SPAWNERS " + sp.testSeen());
             }
             shot(mc, "light_room");
         }
@@ -994,11 +995,11 @@ final class CartTest {
             cmd("summon item -2 151 4 {Item:{id:\"minecraft:gold_ingot\",count:12},PickupDelay:32767}");
             cmd("summon item 3 151 5 {Item:{id:\"minecraft:emerald\",count:1},PickupDelay:32767}");
             for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
-                boolean on = m instanceof PlayerEspModule || m instanceof MobEspModule || m instanceof ItemEspModule || m instanceof TunnelEspModule || m instanceof BaseFinderModules.Storage;
+                boolean on = m instanceof PlayerEspModule || m instanceof MobEspModule || m instanceof ItemEspModule || m instanceof TunnelEspModule || m instanceof BaseHuntModules.BlockEntityEsp;
                 if (on && !m.isEnabled()) m.setEnabled(true);
                 if (m instanceof SchematicBuilderModule && m.isEnabled()) m.setEnabled(false);
                 // the test world's chests count as "natural" (weak finds); show them anyway
-                if (m instanceof BaseFinderModules.Storage) for (hook.module.setting.Setting st : m.getSettings()) if (st instanceof hook.module.setting.BooleanSetting b && "Show Structure Loot".contentEquals(st.getName())) b.setValue(true);
+                if (m instanceof BaseHuntModules.BlockEntityEsp) for (hook.module.setting.Setting st : m.getSettings()) if (st instanceof hook.module.setting.BooleanSetting b && "Show Natural".contentEquals(st.getName())) b.setValue(true);
             }
         }
         if (clock == 120) {
@@ -1452,7 +1453,7 @@ final class CartTest {
         System.out.println(sb);
     }
 
-    private static void shot(class_310 mc, String name) {
+    static void shot(class_310 mc, String name) {
         System.out.println("CARTTEST FOG shot " + name + " medium=" + mc.field_1773.method_19418().method_19334());
         net.minecraft.class_318.method_22690(mc.field_1697, name + ".png", mc.method_1522(), 1, msg -> {});
     }
@@ -1609,7 +1610,7 @@ final class CartTest {
         }
     }
 
-    private static void cmd(String c) {
+    static void cmd(String c) {
         class_310 mc = class_310.method_1551();
         if (mc.method_1562() != null) mc.method_1562().method_45730(c);
     }
@@ -1898,7 +1899,7 @@ final class CartTest {
         hook.module.Module client = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class);
         if (clock == 100) mc.method_1507(new HookClickGuiScreen());
         if (clock == 125 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(client);
-        String[] names = {"Clear", "MatteWhite", "Custom", "MatteBlack"};
+        String[] names = System.getProperty("hook.themes") != null ? System.getProperty("hook.themes").split(",") : new String[]{"Clear", "MatteWhite", "Custom", "MatteBlack"};
         for (int i = 0; i < names.length; i++) {
             int at = 140 + i * 40;
             if (clock == at) hook.module.modules.client.Hook.theme.setModeIndex(UiPalette.valueOf(names[i]).ordinal());

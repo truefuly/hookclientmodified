@@ -41,6 +41,8 @@ public class CameraMixin {
     private boolean field_18719;
     @Unique
     private float tickDelta;
+    @Unique
+    private boolean hook$turned;
 
     @Unique
     private static FreecamModule hook$freecam() {
@@ -65,6 +67,7 @@ public class CameraMixin {
     @Inject(method={"update"}, at={@At(value="HEAD")})
     private void onUpdateHead(class_1937 var1, class_1297 var2, boolean var3, boolean var4, float var5, CallbackInfo var6) {
         this.tickDelta = var5;
+        this.hook$turned = false;
         try {
             hook.feature.SchematicBuilderModule.cameraFrame(var5);
         } catch (Throwable ignored) {
@@ -104,7 +107,15 @@ public class CameraMixin {
             if (var3 != null && var3.isEnabled()) {
                 var1.set(0, (Object)Float.valueOf(var3.getCameraYaw()));
                 var1.set(1, (Object)Float.valueOf(var3.getCameraPitch()));
+            } else if (!this.hook$turned) {
+                // only the first turn: the front view flips it afterwards
+                float[] view = hook.feature.SchematicBuilderModule.cameraView();
+                if (view != null) {
+                    var1.set(0, (Object)Float.valueOf(view[0]));
+                    var1.set(1, (Object)Float.valueOf(view[1]));
+                }
             }
+            this.hook$turned = true;
         }
     }
 

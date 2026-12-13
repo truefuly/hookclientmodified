@@ -21,7 +21,7 @@ import net.minecraft.class_332;
 import net.minecraft.class_437;
 
 /**
- * Block / item picker for Block ESP, Storage ESP, Block Notifier ... in the client's glass style:
+ * Block / item picker for Block ESP, Block Entity ESP, Block Notifier ... in the client's glass style:
  * scales with the window, category tabs, search, smooth scrolling, name tooltips, select/clear
  * visible, right-click for the colour picker. Enter saves, Esc cancels, Ctrl+A selects visible.
  */

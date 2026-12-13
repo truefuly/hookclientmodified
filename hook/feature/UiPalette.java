@@ -25,8 +25,8 @@ public enum UiPalette {
     MatteWhite(0xF4F4F6, 0xFFFFFF, 0.0f, 0x26272D, 0xE7E8EC, 0xE7E8EC, 0xFFFFFF, 0x9A9BA3),
     // your own colors (Accent, Background, Panels, Glow in the client settings)
     Custom(0x7C9CFF, 0x7C9CFF, 1.3f, 0x151826, 0x161A2A, 0x07080D, 0xFFFFFF, 0x7C9CFF),
-    // limited edition (December to 6 January): candy red, warm fairy-light gold, pine green night, snow
-    Christmas(0xFF5A63, 0xFFD27A, 1.35f, 0x0E1F17, 0x123522, 0x050E09, 0xFFFFFF, 0xFF5A63);
+    // limited edition (December to 6 January): a starry winter night, candy red and warm window light
+    Christmas(0xFF5A63, 0xFFD27A, 0.8f, 0x0D1830, 0x0E2347, 0x050A1A, 0xFFFFFF, 0xFF5A63);
 
     /** Order of the theme tiles (the enum order is fixed: configs store the index). */
     private static final UiPalette[] SHOWN_ALL = {Christmas, Clear, Black, White, Purple, Ocean, Rose, Mint, Amber, Crimson, MatteBlack, MatteWhite, Custom};
@@ -178,6 +178,8 @@ public enum UiPalette {
         // Clear: more see-through; Matte White: solid panels on the white background
         float a = var0 * (1.0f - 0.45f * v[24]);
         a = a + (Math.min(1.0f, var0 * 1.6f) - a) * v[25];
+        // Christmas: the bright snow behind the panels must not shine through the text
+        a = a + (Math.min(1.0f, var0 * 1.42f) - a) * v[26];
         return UiPalette.rgb(v, 6, a);
     }
 

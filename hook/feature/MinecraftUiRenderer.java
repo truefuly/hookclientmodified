@@ -262,6 +262,17 @@ extends UiRenderer {
         m.popMatrix();
     }
 
+    /** A picture drawn into a render target (those are stored upside down), at its own pixel size. */
+    public void targetPicture(class_2960 id, float x, float y, int w, int h) {
+        this.barrier();
+        this.state.method_71059();
+        Matrix3x2fStack m = this.ctx.method_51448();
+        m.pushMatrix();
+        m.translate(x, y);
+        this.ctx.method_25293(class_10799.field_56883, id, 0, 0, 0.0f, h, w, h, w, -h, w, h, this.mul(0xFFFFFFFF));
+        m.popMatrix();
+    }
+
     @Override
     public void item(Object var1, float var2, float var3, float var4) {
         this.barrier();

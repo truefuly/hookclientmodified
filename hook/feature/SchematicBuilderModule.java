@@ -10,8 +10,11 @@ import hook.module.Module;
 import hook.module.setting.BindSetting;
 import hook.module.setting.BooleanSetting;
 import hook.module.setting.ButtonSetting;
+import hook.module.setting.ChoiceSetting;
 import hook.module.setting.ItemSetting;
 import hook.module.setting.NumberSetting;
+import hook.module.setting.SettingVisibility;
+import hook.module.setting.StringSetting;
 import hook.utils.EncryptedString;
 import java.awt.Color;
 import java.nio.file.Files;
@@ -36,7 +39,7 @@ import net.minecraft.class_1747;
 import net.minecraft.class_1792;
 import net.minecraft.class_1799;
 import net.minecraft.class_1802;
-import net.minecraft.class_1937;
+import net.minecraft.class_1922;
 import net.minecraft.class_2246;
 import net.minecraft.class_2338;
 import net.minecraft.class_2350;
@@ -50,7 +53,7 @@ import net.minecraft.class_638;
 import net.minecraft.class_746;
 
 /**
- * Builds the Litematica placement you have loaded: finds what is missing or wrong, walks there on a safe path
+ * Builds the schematic placed with the Schematics screen (or loaded in Litematica): finds what is missing or wrong, walks there on a safe path
  * (bridging / pillaring with your scaffold block, breaking soft obstacles, never into lava), places every block with
  * the right facing while really looking at it, fetches materials from chests you marked and shows the progress with
  * an estimated finish time on the HUD.
@@ -81,6 +84,18 @@ public final class SchematicBuilderModule extends Module {
     private final BooleanSetting defend = new BooleanSetting(EncryptedString.of("Defend Yourself"), true);
     private final BooleanSetting lightUp = new BooleanSetting(EncryptedString.of("Light Up Area"), false);
     private final BooleanSetting redstoneLast = new BooleanSetting(EncryptedString.of("Redstone Last"), true);
+
+    private final ChoiceSetting buildMode = new ChoiceSetting(EncryptedString.of("Build Mode"), "Full Auto", List.of("Full Auto", "Assist", "Pick Block", "Take Down"));
+    private final BindSetting screenKey = new BindSetting(EncryptedString.of("Schematics Key"), -1, false);
+    private final BooleanSetting hologram = new BooleanSetting(EncryptedString.of("Hologram"), true);
+    private final NumberSetting hologramOpacity = new NumberSetting(EncryptedString.of("Hologram Opacity"), 10.0, 100.0, 60.0, 5.0);
+    private final NumberSetting hologramRange = new NumberSetting(EncryptedString.of("Hologram Range"), 16.0, 256.0, 96.0, 8.0);
+    private final BooleanSetting hologramBox = new BooleanSetting(EncryptedString.of("Hologram Box"), true);
+    private final NumberSetting keepHotbar = new NumberSetting(EncryptedString.of("Keep Hotbar Slots"), 0.0, 8.0, 0.0, 1.0);
+    private final BooleanSetting finishSound = new BooleanSetting(EncryptedString.of("Finish Sound"), true);
+    private final BooleanSetting team = new BooleanSetting(EncryptedString.of("Team Build"), false);
+    private final StringSetting teammates = new StringSetting(EncryptedString.of("Teammates"), "");
+    private final ChoiceSetting teamSplit = new ChoiceSetting(EncryptedString.of("Team Split"), "Nearest", List.of("Nearest", "Sides"));
 
     static SchematicBuilderModule instance;
     private final Random rnd = new Random();
@@ -180,7 +195,7 @@ public final class SchematicBuilderModule extends Module {
     private final Set<Long> visitedThisTrip = new HashSet<>();
 
     public SchematicBuilderModule() {
-        super(EncryptedString.of("Schematic Builder"), EncryptedString.of("Builds the Litematica schematic you have loaded: walks safely, bridges and pillars with your scaffold block, places every block facing the right way, takes materials from chests you marked and shows the progress with the time left."), -1, Category.MISC);
+        super(EncryptedString.of("Schematic Builder"), EncryptedString.of("Builds a schematic for you - place one with Open Schematics (no Litematica needed) or load it in Litematica: walks safely, bridges and pillars with your scaffold block, places every block facing the right way, takes materials from chests you marked and shows the progress with the time left."), -1, Category.MISC);
         this.scaffold.setDescription(EncryptedString.of("Block used to bridge gaps and build up (removed again when done)."));
         this.speed.setDescription(EncryptedString.of("Fastest it places blocks one after another (it never clicks before the crosshair is really on the spot)."));
         this.human.setDescription(EncryptedString.of("Smooth head turns that speed up, glide and brake softly (off = straight snappy turns)."));
@@ -206,14 +221,33 @@ public final class SchematicBuilderModule extends Module {
         this.autoMend.setDescription(EncryptedString.of("When XP orbs are around, puts a damaged Mending item in the offhand so it gets repaired."));
         this.placeWater.setDescription(EncryptedString.of("Places the water sources of the schematic (farms...) with water buckets - always last."));
         this.finishStates.setDescription(EncryptedString.of("Clicks repeaters, comparators, note blocks and trapdoors to the right setting, makes double slabs / more candles, tills farmland, strips logs and waterlogs blocks like the schematic."));
-        this.layersOnly.setDescription(EncryptedString.of("Only builds the layers Litematica shows (its layer range): build a big schematic layer by layer."));
+        this.layersOnly.setDescription(EncryptedString.of("Only builds the layers that are shown (Layers in the Schematics screen, or Litematica's layer range): build a big schematic layer by layer."));
         this.lightUp.setDescription(EncryptedString.of("Places torches on dark ground around the build (block light 0, where mobs spawn at night) - like you light up around your base. Needs torches."));
         this.defend.setDescription(EncryptedString.of("Hits hostile mobs that come close (with your best sword or axe) instead of letting them kill you."));
         this.redstoneLast.setDescription(EncryptedString.of("Places observers, pistons, redstone and power sources after the blocks around them, so half-built machines don't fire."));
+        this.buildMode.setDescription(EncryptedString.of("Full Auto: does everything. Assist: you walk, it looks at and places what is in reach. Pick Block: you build, it puts the block you look at in your hand. Take Down: removes the schematic's blocks again, top down."));
+        this.screenKey.setDescription(EncryptedString.of("Opens the Schematics screen."));
+        this.hologram.setDescription(EncryptedString.of("Shows the missing blocks of the placed schematic see-through in the world, wrong ones boxed red (for schematics placed with Open Schematics)."));
+        this.hologramOpacity.setDescription(EncryptedString.of("How solid the hologram looks (%)."));
+        this.hologramRange.setDescription(EncryptedString.of("How far away the hologram is drawn (blocks)."));
+        this.hologramBox.setDescription(EncryptedString.of("Draws the outer box of the schematic."));
+        this.keepHotbar.setDescription(EncryptedString.of("The first hotbar slots it never swaps anything into (0 = it may use all of them)."));
+        this.finishSound.setDescription(EncryptedString.of("Plays a sound when the schematic is finished."));
+        this.team.setDescription(EncryptedString.of("Shares the work with teammates who build the same schematic: no server or code needed, everyone turns this on."));
+        this.teammates.setDescription(EncryptedString.of("Names of your teammates, separated by commas (empty = your friends)."));
+        this.teamSplit.setDescription(EncryptedString.of("Nearest: everyone takes what is closest to them. Sides: the schematic is cut into one part per builder, then you help each other."));
+        SettingVisibility.set(this.teammates, this.team::getValue);
+        SettingVisibility.set(this.teamSplit, this.team::getValue);
+        SettingVisibility.set(this.hologramOpacity, this.hologram::getValue);
+        SettingVisibility.set(this.hologramRange, this.hologram::getValue);
+        SettingVisibility.set(this.hologramBox, this.hologram::getValue);
+        ButtonSetting open = new ButtonSetting(EncryptedString.of("Open Schematics"), SchematicScreen::open);
+        open.setDescription(EncryptedString.of("Pick a schematic, see it in 3D, place, turn and move it, and see the materials."));
         ButtonSetting mats = new ButtonSetting(EncryptedString.of("Show Missing Materials"), this::listMaterials);
-        this.addSettings(this.scaffold, this.speed, this.human, this.antiCheat, this.breakWrong, this.clearArea, this.breakObstacles, this.useScaffold,
+        this.addSettings(open, this.screenKey, this.buildMode, this.hologram, this.hologramOpacity, this.hologramRange, this.hologramBox, this.team, this.teammates, this.teamSplit,
+                this.scaffold, this.speed, this.human, this.antiCheat, this.breakWrong, this.clearArea, this.breakObstacles, this.useScaffold,
                 this.cleanup, this.maxFall, this.useStorage, this.markKey, clear, mats, this.pauseHealth, this.autoEat, this.eatBelow, this.saveTools,
-                this.autoMend, this.placeWater, this.finishStates, this.redstoneLast, this.layersOnly, this.defend, this.lightUp, this.render);
+                this.autoMend, this.placeWater, this.finishStates, this.redstoneLast, this.layersOnly, this.defend, this.lightUp, this.keepHotbar, this.finishSound, this.render);
         instance = this;
     }
 
@@ -222,6 +256,118 @@ public final class SchematicBuilderModule extends Module {
     public void onRender2D(Render2DEvent event) {
         HudModule h = HudModule.instance;
         if (h != null && !h.isEnabled() && progress() != null) h.renderEffectsOnly(event);
+    }
+
+    // ================================================================== modes, hologram, team
+
+    private String lastBuildMode = "";
+    private boolean sneakHeld;
+
+    /** You walk yourself (Assist, Pick Block): the movement keys are never touched. */
+    private boolean youWalk() {
+        String m = this.buildMode.getMode();
+        return m.equals("Assist") || m.equals("Pick Block");
+    }
+
+    private boolean takeDown() {
+        return this.buildMode.getMode().equals("Take Down");
+    }
+
+    boolean hologram() {
+        return this.hologram.getValue();
+    }
+
+    float hologramAlpha() {
+        return (float) (this.hologramOpacity.getValue() / 100.0);
+    }
+
+    double hologramRange() {
+        return this.hologramRange.getValue();
+    }
+
+    boolean hologramBox() {
+        return this.hologramBox.getValue();
+    }
+
+    int screenKey() {
+        return this.screenKey.getValue();
+    }
+
+    static String worldId() {
+        return instance == null ? "" : instance.worldKey();
+    }
+
+    int carried(class_1792 it) {
+        return this.mc.field_1724 == null ? 0 : this.count(it);
+    }
+
+    /** How much of it lies in the marked storage chests, as far as they were opened. */
+    int stored(class_1792 it) {
+        int n = 0;
+        for (Map<class_1792, Integer> m : this.storageSeen.values()) n += m.getOrDefault(it, 0);
+        return n;
+    }
+
+    void testMode(String mode, boolean team) {
+        this.buildMode.setMode(mode);
+        this.team.setValue(team);
+    }
+
+    void testMates(String names) {
+        this.teammates.setValue(names);
+    }
+
+    /** Teammates that are near enough to be seen. */
+    private List<class_1657> mates() {
+        List<class_1657> out = new ArrayList<>();
+        if (!this.team.getValue() || this.mc.field_1687 == null) return out;
+        Set<String> names = new HashSet<>();
+        for (String n : this.teammates.getValue().split("[,;\\s]+")) if (!n.isEmpty()) names.add(n.toLowerCase(java.util.Locale.ROOT));
+        for (class_1657 p : this.mc.field_1687.method_18456()) {
+            if (p == this.mc.field_1724 || !p.method_5805() || p.method_7325()) continue;
+            if (names.isEmpty() ? hook.manager.Friends.is(p) : names.contains(p.method_7334().name().toLowerCase(java.util.Locale.ROOT))) out.add(p);
+        }
+        return out;
+    }
+
+    /** True when a teammate does this one: closer to it (Nearest) or in that player's part (Sides). */
+    private boolean matesTask(class_2338 pos, class_746 pl, List<class_1657> mates) {
+        if (mates.isEmpty()) return false;
+        if (this.teamSplit.getMode().equals("Sides") && this.box != null) {
+            // everyone sorts the same names, so all clients cut the schematic the same way
+            String me = pl.method_7334().name().toLowerCase(java.util.Locale.ROOT);
+            int mine = 0;
+            for (class_1657 m : mates) if (m.method_7334().name().toLowerCase(java.util.Locale.ROOT).compareTo(me) < 0) mine++;
+            int lx = this.box[3] - this.box[0] + 1, lz = this.box[5] - this.box[2] + 1, n = mates.size() + 1;
+            int part = lx >= lz ? (pos.method_10263() - this.box[0]) * n / lx : (pos.method_10260() - this.box[2]) * n / lz;
+            return part != mine;
+        }
+        class_243 c = class_243.method_24953(pos);
+        double d = pl.method_5707(c);
+        for (class_1657 m : mates) {
+            double o = m.method_5707(c);
+            if (o < d - 0.5 || Math.abs(o - d) <= 0.5 && m.method_7334().name().compareTo(pl.method_7334().name()) < 0) return true;
+        }
+        return false;
+    }
+
+    /** Pick Block: the block the hologram wants where you look goes into your hand. */
+    private void pickLooked(class_638 w, class_746 pl) {
+        class_243 eye = pl.method_33571(), look = pl.method_5828(1.0f);
+        Task best = null;
+        for (double d = 0.5; d <= this.reach() + 0.25; d += 0.1) {
+            class_2338 p = class_2338.method_49638(eye.method_1019(look.method_1021(d)));
+            class_2680 st = w.method_8320(p);
+            if (!st.method_26215() && !st.method_45474()) break;
+            Task t = this.tasks.get(p.method_10063());
+            // the last one before something solid is where your click would put it
+            if (t != null && t.place && (best == null || this.supported(w, p))) best = t;
+        }
+        if (best == null) { this.status = "Look at a missing block"; return; }
+        class_1792 it = this.requiredItem(best);
+        if (it == null) return;
+        this.status = (this.count(it) == 0 ? "Missing " : "Place ") + it.method_63680().getString();
+        if (this.count(it) > 0) this.hold(pl, it);
     }
 
     // ================================================================== self-test hooks
@@ -266,7 +412,7 @@ public final class SchematicBuilderModule extends Module {
         if (this.placement == null) return new Progress("No schematic", 0, 0, 0, "", this.status, true);
         int done = 0, unb = 0;
         for (int[] s : this.chunkStats.values()) { done += s[1]; unb += s[2]; }
-        int total = Math.max(1, (this.totalBlocks > 0 && this.limitedChunks.isEmpty() ? this.totalBlocks : this.scannedTotal()) - unb);
+        int total = Math.max(1, (this.totalBlocks > 0 && !this.takeDown() && this.limitedChunks.isEmpty() ? this.totalBlocks : this.scannedTotal()) - unb);
         done = Math.min(done, total);
         double pct = done * 100.0 / total;
         String eta = "";
@@ -308,12 +454,13 @@ public final class SchematicBuilderModule extends Module {
 
     @Override
     public void onEnable() {
+        this.wasYouWalk = true;
         this.resetAll();
         this.storageKey = this.mc.field_1687 == null ? "" : this.worldKey();
         this.loadStorage();
-        if (!SbLitematica.available()) {
-            this.say("Litematica is not installed - load a schematic with Litematica first.");
-            this.status = "No Litematica";
+        if (SbSchematic.current() == null && !SbSource.litematica()) {
+            this.say("No schematic placed yet - press Open Schematics in the module settings to pick one.");
+            this.status = "No schematic placed";
         }
         super.onEnable();
     }
@@ -438,7 +585,15 @@ public final class SchematicBuilderModule extends Module {
             return;
         }
         if ((pl.method_5771() || pl.method_5809() || SbWorld.nearLava(w, feet(pl))) && this.mode != Mode.ESCAPE) this.startEscape(w, pl);
-        if (this.tickDefend(w, pl)) return;
+        boolean yw = this.youWalk();
+        if (yw && !this.wasYouWalk) {
+            // switched over in the middle of a walk: let go of the keys we hold, from now on they are yours
+            this.dropKeys();
+            this.toIdle();
+        }
+        this.wasYouWalk = yw;
+        if (this.mode == Mode.ESCAPE && yw) this.toIdle();
+        if (!this.youWalk() && this.tickDefend(w, pl)) return;
 
         if (this.waitTicks > 0) {
             this.waitTicks--;
@@ -446,7 +601,7 @@ public final class SchematicBuilderModule extends Module {
             this.timeSpent.merge("wait " + this.status, 1, Integer::sum);
             return;
         }
-        this.watchdog(w, pl);
+        if (!this.youWalk()) this.watchdog(w, pl);
         this.modeTicks++;
         this.timeSpent.merge(this.mode + " " + this.status, 1, Integer::sum);
         switch (this.mode) {
@@ -480,27 +635,33 @@ public final class SchematicBuilderModule extends Module {
     // ================================================================== schematic tracking
 
     private boolean updatePlacement(class_746 pl) {
-        Object p = SbLitematica.placement(pl.method_23317(), pl.method_23318(), pl.method_23321());
+        if (!this.buildMode.getMode().equals(this.lastBuildMode)) {
+            this.resetAll();
+            this.lastBuildMode = this.buildMode.getMode();
+        }
+        Object p = SbSource.placement(pl.method_23317(), pl.method_23318(), pl.method_23321());
         if (p == null) {
             if (this.placement != null) this.resetAll();
-            this.status = SbLitematica.available() ? "No schematic loaded in Litematica" : "No Litematica";
+            this.status = SbSchematic.loading().isEmpty() ? "No schematic placed" : "Loading schematic";
             return false;
         }
-        String sig = SbLitematica.signature(p);
+        String sig = SbSource.signature(p);
+        // our own schematic is a new object after every change; its signature says whether it really moved
+        if (this.placement instanceof SbSchematic && p instanceof SbSchematic) this.placement = p;
         if (p != this.placement || !sig.equals(this.signature)) {
             boolean first = this.placement == null;
             this.resetAll();
             this.placement = p;
             this.signature = sig;
-            this.box = SbLitematica.box(p);
-            this.totalBlocks = SbLitematica.totalBlocks(p);
-            this.schematicName = SbLitematica.name(p);
+            this.box = SbSource.box(p);
+            this.totalBlocks = SbSource.totalBlocks(p);
+            this.schematicName = SbSource.name(p);
             if (this.box == null) return false;
-            this.say((first ? "Building " : "Schematic changed - now building ") + "§e" + this.schematicName + "§f ("
+            this.say((this.takeDown() ? "Taking down " : first ? "Building " : "Schematic changed - now building ") + "§e" + this.schematicName + "§f ("
                     + (this.box[3] - this.box[0] + 1) + "x" + (this.box[4] - this.box[1] + 1) + "x" + (this.box[5] - this.box[2] + 1) + ")");
         }
         if (this.tickNo % 20 == 0) {
-            String lk = this.layersOnly.getValue() ? SbLitematica.layerKey() : "";
+            String lk = this.layersOnly.getValue() ? SbSource.layerKey() : "";
             if (!lk.equals(this.layerKey)) {
                 if (!this.layerKey.isEmpty() || !lk.isEmpty()) { this.chunkScannedAt.clear(); this.announcedDone = false; }
                 this.layerKey = lk;
@@ -511,14 +672,14 @@ public final class SchematicBuilderModule extends Module {
 
     /** Rescans one chunk per tick: what is missing / wrong there, and how much is finished. */
     private void scan(class_638 w, class_746 pl) {
-        class_1937 sw = SbLitematica.world();
+        class_1922 sw = SbSource.world();
         if (sw == null) return;
         long now = System.currentTimeMillis();
         int pcx = (int) Math.floor(pl.method_23317()) >> 4, pcz = (int) Math.floor(pl.method_23321()) >> 4;
         long pick = Long.MIN_VALUE;
         double pickScore = Double.MAX_VALUE;
         for (int cx = this.box[0] >> 4; cx <= this.box[3] >> 4; cx++) for (int cz = this.box[2] >> 4; cz <= this.box[5] >> 4; cz++) {
-            if (!w.method_2935().method_12123(cx, cz) || !SbLitematica.loaded(sw, cx, cz)) continue;
+            if (!w.method_2935().method_12123(cx, cz) || !SbSource.loaded(sw, cx, cz)) continue;
             long k = BaseFinder.key(cx, cz);
             Long at = this.chunkScannedAt.get(k);
             double dist = Math.abs(cx - pcx) + Math.abs(cz - pcz);
@@ -532,7 +693,7 @@ public final class SchematicBuilderModule extends Module {
         if (pick != Long.MIN_VALUE) this.scanChunk(w, sw, net.minecraft.class_1923.method_8325(pick), net.minecraft.class_1923.method_8332(pick), pick, now);
     }
 
-    private void scanChunk(class_638 w, class_1937 sw, int cx, int cz, long key, long now) {
+    private void scanChunk(class_638 w, class_1922 sw, int cx, int cz, long key, long now) {
         int x0 = Math.max(this.box[0], cx << 4), x1 = Math.min(this.box[3], (cx << 4) + 15);
         int z0 = Math.max(this.box[2], cz << 4), z1 = Math.min(this.box[5], (cz << 4) + 15);
         int y0 = Math.max(this.box[1], w.method_31607()), y1 = Math.min(this.box[4], w.method_31600());
@@ -541,14 +702,24 @@ public final class SchematicBuilderModule extends Module {
         List<Long> list = new ArrayList<>();
         int total = 0, done = 0, unb = 0;
         boolean limited = false;
-        Object layers = this.layersOnly.getValue() ? SbLitematica.layerRange() : null;
-        boolean fix = this.finishStates.getValue();
+        Object layers = this.layersOnly.getValue() ? SbSource.layerRange() : null;
+        boolean fix = this.finishStates.getValue(), takeDown = this.takeDown();
         class_2338.class_2339 m = new class_2338.class_2339();
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = y0; y <= y1; y++) {
             m.method_10103(x, y, z);
             class_2680 want = sw.method_8320(m);
-            if (layers != null && !want.method_26215() && !SbLitematica.inLayers(layers, x, y, z)) { limited = true; continue; }
+            if (layers != null && !want.method_26215() && !SbSource.inLayers(layers, x, y, z)) { limited = true; continue; }
             class_2680 have = w.method_8320(m);
+            if (takeDown) {
+                if (want.method_26215() || !want.method_26227().method_15769() && want.method_26204() instanceof net.minecraft.class_2404) continue;
+                total++;
+                if (want.method_26204() != have.method_26204() || SbWorld.secondaryPart(want)) { done++; continue; }
+                if (this.storage.contains(m.method_10063()) || !SbWorld.breakable(w, m)) { unb++; continue; }
+                class_2338 p = m.method_10062();
+                this.tasks.put(p.method_10063(), new Task(p, class_2246.field_10124.method_9564(), false));
+                list.add(p.method_10063());
+                continue;
+            }
             if (want.method_26215()) {
                 if (this.clearArea.getValue() && !have.method_26215() && !have.method_45474() && SbWorld.breakable(w, m)) {
                     class_2338 p = m.method_10062();
@@ -590,6 +761,10 @@ public final class SchematicBuilderModule extends Module {
                     continue;
                 }
                 done++;
+                continue;
+            }
+            if (this.doorOpened != null && have.method_26204() == want.method_26204() && m.method_10263() == this.doorOpened.method_10263() && m.method_10260() == this.doorOpened.method_10260()) {
+                done++; // we opened it to walk through and close it behind us
                 continue;
             }
             if (fix && !this.skipped.contains(m.method_10063()) && !SbWorld.secondaryPart(want)) {
@@ -675,9 +850,12 @@ public final class SchematicBuilderModule extends Module {
         long now = System.currentTimeMillis();
         this.failedUntil.values().removeIf(t -> t < now);
         this.avoid.values().removeIf(t -> t < now);
-        this.missingUntil.values().removeIf(t -> t < now);
+        // back in the inventory (picked up, restocked, given): go on with it right away
+        this.missingUntil.entrySet().removeIf(e -> e.getValue() < now || this.count(e.getKey()) > 0);
 
-
+        boolean youWalk = this.youWalk();
+        if (this.buildMode.getMode().equals("Pick Block")) { this.pickLooked(w, pl); return; }
+        if (!youWalk) {
         if (this.tryMend(w, pl)) return;
         if (this.tryUnseal(w, pl)) return;
         // water to place but only empty buckets: fill them at a water source first
@@ -690,6 +868,7 @@ public final class SchematicBuilderModule extends Module {
         if (this.useStorage.getValue() && !this.storage.isEmpty() && this.wantsRestock(pl)) {
             if (this.startRestock(w, pl)) return;
         }
+        }
 
         List<Task> cands = this.candidates(pl, 1000);
         if (cands.isEmpty()) {
@@ -698,7 +877,7 @@ public final class SchematicBuilderModule extends Module {
                 if (!t.place || this.failedUntil.containsKey(t.pos.method_10063())) continue;
                 class_1792 it = this.requiredItem(t);
                 if (it != null && this.count(it) == 0) {
-                    if (this.useStorage.getValue() && !this.storage.isEmpty() && this.startRestock(w, pl)) return;
+                    if (!youWalk && this.useStorage.getValue() && !this.storage.isEmpty() && this.startRestock(w, pl)) return;
                     this.missing(it);
                     this.status = "Missing " + it.method_63680().getString();
                     return;
@@ -708,9 +887,12 @@ public final class SchematicBuilderModule extends Module {
             return;
         }
         class_243 eye = new class_243(pl.method_23317(), pl.method_23318() + 1.27, pl.method_23321());
-        int sims = 0;
+        int sims = 0, seen = 0, top = Integer.MIN_VALUE;
+        boolean more = false;
+        if (this.takeDown()) for (Task t : cands) top = Math.max(top, t.pos.method_10264());
         for (Task t : cands) {
             if (!t.place) {
+                if (top != Integer.MIN_VALUE && t.pos.method_10264() < top - 3) continue; // the top first, or it ends up floating out of reach
                 if (eye.method_1025(class_243.method_24953(t.pos)) <= this.reach() * this.reach() && this.visibleFace(w, pl, t.pos) != null) {
                     this.startBreak(t.pos, t);
                     return;
@@ -727,14 +909,29 @@ public final class SchematicBuilderModule extends Module {
             class_1792 item = itemFor(t.want);
             if (this.missingUntil.containsKey(item) || this.count(item) == 0) continue;
             if (eye.method_1025(class_243.method_24953(t.pos)) > (this.reach() + 0.8) * (this.reach() + 0.8)) continue;
-            if (sims++ > 30) break;
-            if (isWater(t.want) ? this.waterClick(w, pl, t.pos, eye) != null : this.solution(t, (class_1747) item, eye, this.reach()) != null) {
+            // you stand still and the first ones can't be clicked from here: go through the rest over the next ticks
+            if (youWalk && ++seen <= this.assistFrom) continue;
+            if (sims++ > 30) { more = true; break; }
+            if (isWater(t.want) ? this.waterClick(w, pl, t.pos, eye) != null : this.fromHere(w, pl, t, (class_1747) item, eye)) {
+                this.assistFrom = 0;
                 this.task = t;
                 this.mode = Mode.PLACE;
                 this.modeTicks = 0;
                 this.status = "Building";
                 return;
             }
+        }
+        if (youWalk) {
+            this.assistFrom = more ? this.assistFrom + 31 : 0;
+            this.status = "Walk closer to the missing blocks";
+            if (System.getProperty("hook.sb.why") != null && this.tickNo % 100 == 0) {
+                int n = 0;
+                StringBuilder b = new StringBuilder("assist in reach, not possible:");
+                for (Task t : cands) if (eye.method_1025(class_243.method_24953(t.pos)) <= this.reach() * this.reach() && n++ < 12) b.append(' ').append(t.pos.method_23854().replace(", ", "/")).append('=').append(SbFix.id(t.want.method_26204()));
+                for (Task t : cands) if (n-- > 0 && itemFor(t.want) instanceof class_1747 bi) SbPlacer.trace(this.mc, t.pos, t.want, bi, pl.method_33571(), this.reach());
+                dbg(b + " n=" + n + " cands=" + cands.size() + " tasks=" + this.tasks.size() + " at " + pl.method_23317() + " " + pl.method_23318() + " " + pl.method_23321());
+            }
+            return;
         }
         // nothing reachable from here: walk to the best task
         int tries = 0;
@@ -744,7 +941,6 @@ public final class SchematicBuilderModule extends Module {
                 if (floating == null && this.count(itemFor(t.want)) > 0 && !this.missingUntil.containsKey(itemFor(t.want))) floating = t;
                 continue;
             }
-            if (tries++ >= 5) break;
             class_1792 item = t.place ? this.requiredItem(t) : null;
             if (item != null) {
                 if (this.missingUntil.containsKey(item)) continue;
@@ -754,6 +950,7 @@ public final class SchematicBuilderModule extends Module {
                     continue;
                 }
             }
+            if (tries++ >= 5) break;
             // tried before and still impossible: put a helper block next to it (top slabs, upside-down stairs...)
             boolean plain = t.place && t.kind == SbFix.PLACE;
             // we stand right where it goes: step off to a spot it can be placed from
@@ -762,6 +959,7 @@ public final class SchematicBuilderModule extends Module {
             if (plain && this.failCount.getOrDefault(t.pos.method_10063(), 0) == 0 && this.walkToWorkSpot(w, pl, t)) return;
             if (this.walkNear(w, pl, t.pos, t)) return;
             if (plain && this.tryHelper(w, pl, t)) return;
+            if (System.getProperty("hook.sb.why") != null) this.why(w, pl, t);
             this.fail(t.pos, 20_000L, "nowalk");
         }
         // only blocks with nothing around them are left (a ridge of slabs over an empty attic): "later" never
@@ -778,6 +976,20 @@ public final class SchematicBuilderModule extends Module {
         this.status = "Waiting (nothing reachable)";
     }
 
+    /** Self-test: why a block can't be placed from anywhere. */
+    private void why(class_638 w, class_746 pl, Task t) {
+        StringBuilder b = new StringBuilder("why " + t.pos.method_23854() + " " + t.want + " |");
+        for (class_2350 d : class_2350.values()) b.append(' ').append(d).append('=').append(SbFix.id(w.method_8320(t.pos.method_10093(d)).method_26204())).append(this.tasks.containsKey(t.pos.method_10093(d).method_10063()) ? "*" : "");
+        b.append(" | from:");
+        int n = 0;
+        if (itemFor(t.want) instanceof class_1747 bi) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -4; dy <= 2; dy++) {
+            class_2338 p = t.pos.method_10069(dx, dy, dz);
+            if (this.solutionFrom(t, bi, new class_243(p.method_10263() + 0.5, p.method_10264() + 1.27, p.method_10260() + 0.5), this.reach() - 0.3) != null && n++ < 12)
+                b.append(' ').append(dx).append('/').append(dy).append('/').append(dz).append(SbWorld.standable(w, p) ? "S" : "").append(this.badSpots.containsKey(p.method_10063()) ? "bad" : "");
+        }
+        dbg(b + " n=" + n + " fails=" + this.failCount.getOrDefault(t.pos.method_10063(), 0));
+    }
+
     /** Pending tasks, lowest layer first, then closest - but don't run across the whole build for one block. */
     private List<Task> candidates(class_746 pl, int max) {
         List<Task> all = new ArrayList<>();
@@ -785,6 +997,8 @@ public final class SchematicBuilderModule extends Module {
         int minY = Integer.MAX_VALUE;
         Map<class_1792, Boolean> carry = new HashMap<>();
         class_638 cw = this.mc.field_1687;
+        List<class_1657> mates = this.mates();
+        List<Task> theirs = new ArrayList<>();
         for (Task t : this.tasks.values()) {
             if (this.failedUntil.containsKey(t.pos.method_10063())) continue;
             // water only once the blocks around it stand, or it floods the build
@@ -799,8 +1013,18 @@ public final class SchematicBuilderModule extends Module {
             // only work we can do right now (material in the inventory); the rest waits for a restock
             class_1792 need = t.place ? this.requiredItem(t) : null;
             if (need != null && !carry.computeIfAbsent(need, it -> this.count(it) > 0)) continue;
+            if (!mates.isEmpty()) {
+                boolean inWay = false;
+                for (class_1657 m : mates) inWay |= t.place && m.method_5829().method_994(new class_238(t.pos));
+                if (inWay) continue;
+                if (this.matesTask(t.pos, pl, mates)) { theirs.add(t); continue; }
+            }
             all.add(t);
             if (t.place) minY = Math.min(minY, t.pos.method_10264());
+        }
+        if (all.isEmpty() && !theirs.isEmpty()) { // our share is done: help with the rest
+            all = theirs;
+            for (Task t : all) if (t.place) minY = Math.min(minY, t.pos.method_10264());
         }
         final int floorY = minY;
         final float yaw = pl.method_36454();
@@ -820,6 +1044,11 @@ public final class SchematicBuilderModule extends Module {
         double dx = t.pos.method_10263() + 0.5 - px, dz = t.pos.method_10260() + 0.5 - pz, dy = t.pos.method_10264() - py;
         double horiz = Math.sqrt(dx * dx + dz * dz);
         double layer = Math.max(0, t.pos.method_10264() - floorY);
+        if (this.takeDown() && this.box != null) {
+            layer = this.box[4] - t.pos.method_10264();
+            // the block we stand on last
+            if (horiz < 1.0 && dy < 0 && dy > -1.6) layer += 3;
+        }
         // wrong blocks first in the area, layers bottom-up, nearby first; things above head are fine within reach
         // and what is roughly in front of us before what needs a big head turn (faster and smoother)
         float to = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
@@ -871,14 +1100,17 @@ public final class SchematicBuilderModule extends Module {
         if (this.lastSpot != Long.MIN_VALUE && this.placedTotal == this.lastSpotPlaced) this.badSpots.put(this.lastSpot, nowMs + 60_000L);
         this.lastSpot = Long.MIN_VALUE;
         double reach = this.reach() - 0.3;
-        class_1937 sw = SbLitematica.world();
+        class_1922 sw = SbSource.world();
         List<class_2338> near = new ArrayList<>();
+        Map<class_2338, class_2350> turned = new HashMap<>();
         for (Task o : this.tasks.values()) {
             if (!o.place || this.failedUntil.containsKey(o.pos.method_10063())) continue;
             class_2338 q = o.pos;
             if (Math.abs(q.method_10263() - t.pos.method_10263()) > 9 || Math.abs(q.method_10260() - t.pos.method_10260()) > 9) continue;
             if (q.method_10264() < t.pos.method_10264() - 1 || q.method_10264() > t.pos.method_10264() + 1) continue;
             near.add(q);
+            // stairs face the way you look: only from that side they come out right
+            if (o.want.method_26204() instanceof net.minecraft.class_2510) turned.put(q, o.want.method_11654(net.minecraft.class_2741.field_12481));
         }
         class_2338 me = feet(pl);
         List<Object[]> spots = new ArrayList<>();
@@ -897,11 +1129,13 @@ public final class SchematicBuilderModule extends Module {
             for (class_2338 q : near) {
                 if (q.equals(p) || q.equals(p.method_10084())) { s -= 4; continue; } // we'd stand in the way
                 double qx = q.method_10263() + 0.5 - (p.method_10263() + 0.5), qy = q.method_10264() + 0.5 - (p.method_10264() + 1.27), qz = q.method_10260() + 0.5 - (p.method_10260() + 0.5);
-                if (qx * qx + qy * qy + qz * qz <= reach * reach) s += 1;
+                if (qx * qx + qy * qy + qz * qz > reach * reach) continue;
+                class_2350 f = turned.get(q);
+                s += f == null || qx * f.method_10148() + qz * f.method_10165() > Math.abs(f.method_10148() != 0 ? qz : qx) ? 1 : 0.1;
             }
             // standing on a spot the build still needs: that block can't be placed while we are there
             if (sw != null && this.inBox(p)) {
-                class_2680 a = SbLitematica.target(sw, p), b = SbLitematica.target(sw, p.method_10084());
+                class_2680 a = SbSource.target(sw, p), b = SbSource.target(sw, p.method_10084());
                 if (!a.method_26215() && !SbWorld.matches(a, w.method_8320(p)) || !b.method_26215() && !SbWorld.matches(b, w.method_8320(p.method_10084()))) s -= 4;
             }
             s -= Math.sqrt(p.method_10262(me)) * 0.15;
@@ -913,7 +1147,7 @@ public final class SchematicBuilderModule extends Module {
             if (sims++ >= 8) break;
             class_2338 p = (class_2338) o[0];
             class_243 eye = new class_243(p.method_10263() + 0.5, p.method_10264() + 1.27, p.method_10260() + 0.5);
-            if (this.solution(t, bi, eye, reach) == null) continue;
+            if (this.solutionFrom(t, bi, eye, reach) == null) continue;
             if (p.equals(me)) return false; // already here: the normal walk centres us
             long pk = p.method_10063();
             if (this.walk(w, pl, q -> q.method_10063() == pk, p, () -> {}, 9000)) {
@@ -931,14 +1165,14 @@ public final class SchematicBuilderModule extends Module {
      * How many blocks we would pillar up from a floor straight below to stand at {@code p}, or -1 when that isn't
      * possible (no scaffold, something in the way, the column is part of the build, more than 6 high).
      */
-    private int pillarLift(class_638 w, class_1937 sw, class_2338 p) {
+    private int pillarLift(class_638 w, class_1922 sw, class_2338 p) {
         if (!this.useScaffold.getValue() || this.scaffoldItem() == null) return -1;
         if (!SbWorld.passable(w, p) || !SbWorld.passable(w, p.method_10084())) return -1;
         int have = this.count(this.scaffoldItem());
         for (int k = 1; k <= 6 && k <= have; k++) {
             class_2338 q = p.method_10087(k);
             if (!SbWorld.passable(w, q)) return -1;
-            if (sw != null && this.inBox(q) && !SbLitematica.target(sw, q).method_26215() && SbLitematica.target(sw, q).method_26204() != this.scaffoldItem().method_7711()
+            if (sw != null && this.inBox(q) && !SbSource.target(sw, q).method_26215() && SbSource.target(sw, q).method_26204() != this.scaffoldItem().method_7711()
                     && this.pillarItem(sw, q) == null) return -1;
             if (this.besideCactus(sw, q)) return -1;
             if (SbWorld.standable(w, q)) return k;
@@ -949,10 +1183,10 @@ public final class SchematicBuilderModule extends Module {
     /** Once everything is scanned: tell the plan and what material is missing before starting. */
     private void announcePlan(class_638 w, class_746 pl) {
         if (this.planAnnounced || this.box == null) return;
-        class_1937 sw = SbLitematica.world();
+        class_1922 sw = SbSource.world();
         if (sw == null) return;
         for (int cx = this.box[0] >> 4; cx <= this.box[3] >> 4; cx++) for (int cz = this.box[2] >> 4; cz <= this.box[5] >> 4; cz++) {
-            if (!w.method_2935().method_12123(cx, cz) || !SbLitematica.loaded(sw, cx, cz)) continue;
+            if (!w.method_2935().method_12123(cx, cz) || !SbSource.loaded(sw, cx, cz)) continue;
             if (!this.chunkScannedAt.containsKey(BaseFinder.key(cx, cz))) return;
         }
         this.planAnnounced = true;
@@ -1010,8 +1244,8 @@ public final class SchematicBuilderModule extends Module {
         if (this.unsealTries++ > 3) { this.unseal = null; return false; }
         class_2680 st = w.method_8320(p);
         if (st.method_26215() || st.method_45474() || !SbWorld.breakable(w, p) || SbWorld.container(st)) { this.unseal = null; return false; }
-        class_1937 sw = SbLitematica.world();
-        class_2680 want = sw == null ? st : SbLitematica.target(sw, p);
+        class_1922 sw = SbSource.world();
+        class_2680 want = sw == null ? st : SbSource.target(sw, p);
         Task t = new Task(p, want, !want.method_26215());
         if (pl.method_33571().method_1025(class_243.method_24953(p)) <= this.reach() * this.reach() && this.visibleFace(w, pl, p) != null) {
             dbg("unseal: breaking " + p.method_23854());
@@ -1245,8 +1479,9 @@ public final class SchematicBuilderModule extends Module {
     }
 
     private void nothingToDo(class_638 w, class_746 pl) {
+        if (this.youWalk() && !this.tasks.isEmpty()) { this.status = "Walk closer to the missing blocks"; return; }
         // parts of the schematic that were never loaded: go there
-        class_1937 sw = SbLitematica.world();
+        class_1922 sw = SbSource.world();
         int pcx = (int) Math.floor(pl.method_23317()) >> 4, pcz = (int) Math.floor(pl.method_23321()) >> 4;
         int bx = Integer.MIN_VALUE, bz = 0;
         double bd = Double.MAX_VALUE;
@@ -1256,6 +1491,7 @@ public final class SchematicBuilderModule extends Module {
             double d = Math.hypot(cx - pcx, cz - pcz);
             if (d < bd) { bd = d; bx = cx; bz = cz; }
         }
+        if (bx != Integer.MIN_VALUE && this.youWalk()) { this.status = "Walk to the unbuilt part"; return; }
         if (bx != Integer.MIN_VALUE) {
             this.status = "Walking to unbuilt part";
             class_2338 target = new class_2338((bx << 4) + 8, (int) pl.method_23318(), (bz << 4) + 8);
@@ -1263,7 +1499,7 @@ public final class SchematicBuilderModule extends Module {
             if (this.walk(w, pl, p -> Math.abs((p.method_10263() >> 4) - tx) <= 1 && Math.abs((p.method_10260() >> 4) - tz) <= 1, target, null, 30000)) return;
         }
         // remove our scaffolding (only once nothing else is left to build)
-        if (this.cleanup.getValue() && this.tasks.isEmpty()) {
+        if (this.cleanup.getValue() && this.tasks.isEmpty() && !this.youWalk()) {
             this.scaffoldPlaced.removeIf(l -> w.method_8320(class_2338.method_10092(l)).method_26204() != this.scaffoldItem().method_7711());
             // top down: the lower blocks are the way up to the higher ones. Nearest-first took the pillar away
             // under a high block, which then needed a new pillar, which was taken away again...
@@ -1275,7 +1511,7 @@ public final class SchematicBuilderModule extends Module {
             for (Long l : this.scaffoldPlaced) {
                 if (this.failedUntil.containsKey(l)) continue;
                 class_2338 p = class_2338.method_10092(l);
-                if (this.inBox(p) && !SbLitematica.target(sw, p).method_26215()) continue;
+                if (this.inBox(p) && !SbSource.target(sw, p).method_26215()) continue;
                 if (this.underRoof(sw, p) == inside) { sideLeft = true; break; }
             }
             // the pillar we stand on is the way to the block we came up for: it goes last, not first
@@ -1285,7 +1521,7 @@ public final class SchematicBuilderModule extends Module {
             for (Long l : this.scaffoldPlaced) {
                 if (this.failedUntil.containsKey(l)) continue;
                 class_2338 p = class_2338.method_10092(l);
-                if (this.inBox(p) && !SbLitematica.target(sw, p).method_26215()) continue;
+                if (this.inBox(p) && !SbSource.target(sw, p).method_26215()) continue;
                 if (p.method_10263() != feet.method_10263() || p.method_10260() != feet.method_10260() || p.method_10264() >= feet.method_10264()) { otherLeft = true; break; }
             }
             class_2338 best = null, bestNear = null;
@@ -1293,7 +1529,7 @@ public final class SchematicBuilderModule extends Module {
             for (Long l : this.scaffoldPlaced) {
                 if (this.failedUntil.containsKey(l)) continue;
                 class_2338 p = class_2338.method_10092(l);
-                if (this.inBox(p) && !SbLitematica.target(sw, p).method_26215()) continue; // part of the build now
+                if (this.inBox(p) && !SbSource.target(sw, p).method_26215()) continue; // part of the build now
                 if (sideLeft && this.underRoof(sw, p) != inside) continue;
                 if (otherLeft && p.method_10263() == feet.method_10263() && p.method_10260() == feet.method_10260() && p.method_10264() < feet.method_10264()) continue;
                 double d = pl.method_33571().method_1025(class_243.method_24953(p));
@@ -1309,7 +1545,7 @@ public final class SchematicBuilderModule extends Module {
                 class_2338 any = null;
                 for (Long l : this.scaffoldPlaced) {
                     class_2338 p = class_2338.method_10092(l);
-                    if (this.inBox(p) && !SbLitematica.target(sw, p).method_26215()) continue;
+                    if (this.inBox(p) && !SbSource.target(sw, p).method_26215()) continue;
                     if (this.failCount.getOrDefault(l, 0) >= 6) continue; // given up on it
                     left++;
                     any = p;
@@ -1335,7 +1571,7 @@ public final class SchematicBuilderModule extends Module {
                     int n = 0;
                     for (Long l : this.scaffoldPlaced) {
                         class_2338 p = class_2338.method_10092(l);
-                        if (this.inBox(p) && !SbLitematica.target(sw, p).method_26215()) continue;
+                        if (this.inBox(p) && !SbSource.target(sw, p).method_26215()) continue;
                         if (n++ < 3) at.append(at.length() == 0 ? "" : ", ").append(p.method_10263()).append(' ').append(p.method_10264()).append(' ').append(p.method_10260());
                     }
                     if (n > 0) this.say("§e" + n + " scaffold block(s) could not be removed: " + at + (n > 3 ? "..." : ""));
@@ -1360,13 +1596,14 @@ public final class SchematicBuilderModule extends Module {
             int skippedLeft = 0;
             for (Long l : this.skipped) {
                 class_2338 p = class_2338.method_10092(l);
-                if (!SbWorld.matches(SbLitematica.target(sw, p), w.method_8320(p))) skippedLeft++;
+                if (!this.takeDown() && !SbWorld.matches(SbSource.target(sw, p), w.method_8320(p))) skippedLeft++;
             }
             this.status = skippedLeft > 0 ? "Finished (" + skippedLeft + " skipped)" : "Finished";
             if (!this.announcedDone) {
                 this.announcedDone = true;
                 this.say(skippedLeft > 0 ? "§e" + this.schematicName + " is finished except " + skippedLeft + " skipped block(s) - place them yourself."
-                        : "§a" + this.schematicName + " is finished!");
+                        : "§a" + this.schematicName + (this.takeDown() ? " is taken down!" : " is finished!"));
+                if (this.finishSound.getValue()) pl.method_5783(net.minecraft.class_3417.field_15195, 1.0f, 1.0f);
             }
         } else if (this.tasks.isEmpty()) {
             this.status = "Scanning";
@@ -1453,10 +1690,10 @@ public final class SchematicBuilderModule extends Module {
     }
 
     /** Inside the build: something of the schematic above it (a roof / ceiling), within the build area. */
-    private boolean underRoof(class_1937 sw, class_2338 p) {
+    private boolean underRoof(class_1922 sw, class_2338 p) {
         if (sw == null || !this.inBox(p)) return false;
         for (int y = p.method_10264() + 1; y <= this.box[4]; y++)
-            if (!SbLitematica.target(sw, new class_2338(p.method_10263(), y, p.method_10260())).method_26215()) return true;
+            if (!SbSource.target(sw, new class_2338(p.method_10263(), y, p.method_10260())).method_26215()) return true;
         return false;
     }
 
@@ -1592,6 +1829,8 @@ public final class SchematicBuilderModule extends Module {
         if (this.lightPos.contains(t.pos.method_10063())) this.torchesPlaced++;
         else if (!this.helperPos.contains(t.pos.method_10063()) && t.kind == SbFix.PLACE) { this.verify.put(t.pos.method_10063(), this.tickNo); this.verifyWant.put(t.pos.method_10063(), stepWant); }
         if (this.helperPos.remove(t.pos.method_10063())) this.scaffoldPlaced.add(t.pos.method_10063());
+        // done: off the list now, not only at the next scan (it kept choosing spots for blocks that already stood)
+        if (SbWorld.matches(t.want, this.mc.field_1687.method_8320(t.pos))) this.tasks.remove(t.pos.method_10063());
         this.touched(t.pos);
     }
 
@@ -1684,6 +1923,7 @@ public final class SchematicBuilderModule extends Module {
         if (!inHotbar) return false;
         if (this.redstoneLast.getValue() && SbFix.redstoneLate(t.want) > 0) return false;
         if (this.sealsPending(t.pos) || !this.placeableNow(w, t)) return false;
+        if (this.team.getValue() && this.matesTask(t.pos, pl, this.mates())) return false;
         // never where we are or will walk (that would block our own way), nor right where our body is now
         if (pl.method_5829().method_1014(0.1).method_994(new class_238(t.pos))) return false;
         for (int i = Math.max(0, this.pathIdx - 1); i < this.path.size(); i++) {
@@ -1716,6 +1956,13 @@ public final class SchematicBuilderModule extends Module {
         this.toIdleKeepKeys();
         this.decide(w, pl);
         if (this.mode == Mode.PLACE && this.task != null) this.tickPlace(w, pl);
+    }
+
+    /** Picks the next thing to do and starts turning to it in the same tick. */
+    private void goOn(class_638 w, class_746 pl) {
+        this.decide(w, pl);
+        if (this.mode == Mode.PLACE && this.task != null) this.tickPlace(w, pl);
+        else if (this.mode == Mode.BREAK && this.breakPos != null && !w.method_8320(this.breakPos).method_26215()) this.tickBreak(w, pl);
     }
 
     /** Like {@link #toIdle} but without letting go of sneak (pressing it again costs a tick). */
@@ -1758,6 +2005,16 @@ public final class SchematicBuilderModule extends Module {
      * How to place this task from {@code eye}: a block that is finished by clicking it again (double slab) starts as
      * a single one, more candles / layers are clicked onto the block that is there.
      */
+    /** Like {@link #solution} for a spot we are not at yet. */
+    private SbPlacer.Solution solutionFrom(Task t, class_1747 item, class_243 eye, double reach) {
+        SbPlacer.elsewhere = true;
+        try {
+            return this.solution(t, item, eye, reach);
+        } finally {
+            SbPlacer.elsewhere = false;
+        }
+    }
+
     private SbPlacer.Solution solution(Task t, class_1747 item, class_243 eye, double reach) {
         if (t.kind == SbFix.GROW) {
             this.solWant = t.want;
@@ -1771,6 +2028,15 @@ public final class SchematicBuilderModule extends Module {
             }
         }
         return null;
+    }
+
+    /** Placeable from where we stand: crouched (needed next to chests, doors...) or simply standing up. */
+    private boolean fromHere(class_638 w, class_746 pl, Task t, class_1747 item, class_243 low) {
+        if (this.solution(t, item, low, this.reach()) != null) return true;
+        class_243 eye = pl.method_33571();
+        if (pl.method_5715() || eye.field_1351 - low.field_1351 < 0.2) return false;
+        SbPlacer.Solution s = this.solution(t, item, eye, this.reach());
+        return s != null && !SbWorld.usable(w, s.hit().method_17777());
     }
 
     /** The item this task uses up or needs in the hand (null = nothing special). */
@@ -2164,7 +2430,7 @@ public final class SchematicBuilderModule extends Module {
         if (slot < 0) return false;
         // a free spot right beside us: air with room above (the lid opens upwards) and a floor below,
         // outside the build if possible (never where the schematic wants a block)
-        class_1937 sw = SbLitematica.world();
+        class_1922 sw = SbSource.world();
         class_2338 f = feet(pl);
         class_2338 best = null;
         double bd = Double.MAX_VALUE;
@@ -2174,7 +2440,7 @@ public final class SchematicBuilderModule extends Module {
             if (!w.method_8320(q).method_26215() || !w.method_8320(q.method_10084()).method_26215() || !SbWorld.floor(w, q.method_10074())) continue;
             if (pl.method_5829().method_994(new class_238(q)) || this.storage.contains(q.method_10063())) continue;
             boolean inside = this.inBox(q);
-            if (inside && (sw == null || !SbLitematica.target(sw, q).method_26215() || !SbLitematica.target(sw, q.method_10084()).method_26215())) continue;
+            if (inside && (sw == null || !SbSource.target(sw, q).method_26215() || !SbSource.target(sw, q.method_10084()).method_26215())) continue;
             double d = dx * dx + dz * dz + dy * dy * 2 + (inside ? 20 : 0);
             if (d < bd) { bd = d; best = q; }
         }
@@ -2317,7 +2583,7 @@ public final class SchematicBuilderModule extends Module {
         class_1792 torch = class_1802.field_8810;
         if (this.count(torch) == 0 || !(torch instanceof class_1747 ti)) return false;
         if (this.placement == null) return false;
-        int[] b = SbLitematica.box(this.placement);
+        int[] b = SbSource.box(this.placement);
         if (b == null) return false;
         class_2680 want = ti.method_7711().method_9564();
         class_2338 f = feet(pl);
@@ -2409,39 +2675,77 @@ public final class SchematicBuilderModule extends Module {
     }
 
     /**
-     * Every frame, right before the camera is placed: the drawn view follows the bot's head softly instead of in
-     * 20 straight pieces a second (only what is drawn - what the server gets is untouched).
+     * Every frame, right before the camera is placed: the drawn view follows the bot's head like a heavy camera on a
+     * critically damped spring (only what is drawn - what the server gets is untouched). Neither the direction nor the
+     * turning speed of the view ever jumps, not at a tick, not when the target changes and not when the bot stops.
      */
     public static void cameraFrame(float t) {
+        camOn = false;
         SchematicBuilderModule m = instance;
-        if (m == null || !m.isEnabled()) return;
+        if (m == null) return;
         class_746 pl = m.mc.field_1724;
-        if (pl == null || LINEAR) { m.camY = Float.NaN; return; }
-        if (m.renderTick != m.tickNo || m.segTick != m.tickNo || t >= 0.999f || t < 0.0f) return;
-        // where the plain game would draw the head this frame (a straight line per tick, plus any turn of the
-        // user's own mouse since the tick) ...
-        float ly = m.renderYaw + (m.segY1 - m.renderYaw) * t + (pl.method_36454() - m.segY1);
-        float lp = m.renderPitch + (m.segP1 - m.renderPitch) * t + (pl.method_36455() - m.segP1);
+        boolean bot = m.isEnabled() && !(m.youWalk() && m.mode == Mode.IDLE);
+        if (pl == null || LINEAR || pl != m.camPlayer || !bot && Float.isNaN(m.camY)) {
+            m.camPlayer = pl;
+            m.camY = Float.NaN;
+            if (pl == null || LINEAR || !bot) return;
+        }
         long now = System.nanoTime();
-        if (Float.isNaN(m.camY) || Math.abs(ly - m.camY) > 60.0f || Math.abs(lp - m.camP) > 60.0f || now - m.camNs > 200_000_000L) {
+        float dt = (now - m.camNs) / 1.0e9f;
+        m.camNs = now;
+        // where the head really is this frame: a straight line per tick, plus any turn of the user's own mouse since
+        boolean seg = m.renderTick == m.tickNo && m.segTick == m.tickNo && !Float.isNaN(m.renderYaw);
+        float k = Math.max(0.0f, Math.min(1.0f, t));
+        float ly = pl.method_36454(), lp = pl.method_36455();
+        if (seg) {
+            ly += (m.renderYaw - m.segY1) * (1.0f - k);
+            lp += (m.renderPitch - m.segP1) * (1.0f - k);
+        }
+        if (Float.isNaN(m.camY) || Math.abs(ly - m.camY) > 200.0f || dt > 0.5f) {
             m.camY = ly;
             m.camP = lp;
+            m.camVY = m.camVP = 0.0f;
+            m.camTau = CAMERA_AIM;
+        } else if (!bot) {
+            // your mouse again: it moves the view directly, only what was left of the bot's turn fades out
+            float oy = m.camY - m.camRawY, op = m.camP - m.camRawP, e = (float) Math.exp(-dt / 0.09f);
+            if (Math.abs(oy) + Math.abs(op) < 0.02f) { m.camY = Float.NaN; return; }
+            m.camY = ly + oy * e;
+            m.camP = lp + op * e;
+            m.camVY = m.camVP = 0.0f;
         } else {
-            // ... and the view glides after it like a heavy camera: speed changes at the ticks get rounded off
-            float a = (float) (1.0 - Math.exp(-((now - m.camNs) / 1.0e9) / CAMERA_SMOOTH));
-            m.camY += (ly - m.camY) * a;
-            m.camP += (lp - m.camP) * a;
+            // walking: a long, calm glide. Aiming at a block: closer behind the head
+            float tau = m.mode == Mode.WALK ? CAMERA_WALK : CAMERA_AIM;
+            m.camTau += (tau - m.camTau) * (float) (1.0 - Math.exp(-dt / 0.25));
+            float w = 2.0f / m.camTau, e = (float) Math.exp(-w * dt);
+            float dy = m.camY - ly, dp = m.camP - lp, ky = (m.camVY + w * dy) * dt, kp = (m.camVP + w * dp) * dt;
+            m.camVY = (m.camVY - w * ky) * e;
+            m.camVP = (m.camVP - w * kp) * e;
+            m.camY = ly + (dy + ky) * e;
+            m.camP = Math.max(-90.0f, Math.min(90.0f, lp + (dp + kp) * e));
         }
-        m.camNs = now;
-        // the game draws lerp(t, last, now): pick "last" so that lands exactly on the smoothed view
-        pl.field_5982 = (m.camY - t * pl.method_36454()) / (1.0f - t);
-        pl.field_6004 = (m.camP - t * pl.method_36455()) / (1.0f - t);
+        m.camRawY = ly;
+        m.camRawP = lp;
+        camOn = true;
+        // the hand sways with the drawn view too: lerp(t, last, now) has to land on it
+        if (k < 0.95f) {
+            pl.field_5982 = (m.camY - k * pl.method_36454()) / (1.0f - k);
+            pl.field_6004 = (m.camP - k * pl.method_36455()) / (1.0f - k);
+        }
         if (SbAcTest.ON) SbAcTest.frame(m.camY, m.camP);
     }
 
-    /** Seconds the view takes to catch up (63%) - long enough to hide the 20-per-second steps, short enough to feel direct. */
-    private static final double CAMERA_SMOOTH = 0.055;
-    private float camY = Float.NaN, camP;
+    private static boolean camOn;
+
+    /** The view to draw this frame {yaw, pitch}, null = leave the game's. */
+    public static float[] cameraView() {
+        return camOn ? new float[]{instance.camY, instance.camP} : null;
+    }
+
+    /** Seconds the drawn view runs behind the head: while it aims at blocks / while it walks. */
+    private static final float CAMERA_AIM = 0.085f, CAMERA_WALK = 0.17f;
+    private float camY = Float.NaN, camP, camVY, camVP, camTau = CAMERA_AIM, camRawY, camRawP;
+    private class_746 camPlayer;
     private long camNs;
 
     /** Self-test only: what an anticheat would think of every packet. */
@@ -2536,6 +2840,11 @@ public final class SchematicBuilderModule extends Module {
         if (hit == null || !hit.method_17777().equals(p)) {
             if (there && settled(pl)) this.rotateTo(pl, rot[0], rot[1], 0.2f);
             return false;
+        }
+        if (hit.method_17780() != face.method_17780() && !there) {
+            // passing over another side on the way: only start on it when it is a proper one
+            var shape = w.method_8320(p).method_26218(w, p);
+            if (!shape.method_1110() && !outerFace(shape.method_1107().method_996(p), hit.method_17780(), pl.method_33571())) return false;
         }
         this.breakingTick = this.tickNo;
         this.mc.field_1761.method_2902(p, hit.method_17780());
@@ -2667,7 +2976,7 @@ public final class SchematicBuilderModule extends Module {
             if (!SbWorld.door(ds) || !SbWorld.doorOpen(ds) || eye.method_1025(class_243.method_24953(d)) > r2) this.doorOpened = null;
             else if (this.doorPassed && !inIt && hx * hx + hz * hz > 1.5 * 1.5) {
                 this.keys(false, false, false, false);
-                if (this.clickDoor(w, pl, d)) { dbg("closed door " + d.method_23854() + " behind us"); this.doorOpened = null; }
+                if (this.clickDoor(w, pl, d)) { dbg("closed door " + d.method_23854() + " behind us"); this.doorOpened = null; this.doorTicks = 0; }
                 else if (++this.doorTicks > 60) { dbg("could not close door " + d.method_23854()); this.doorOpened = null; this.doorTicks = 0; }
                 return true;
             }
@@ -2679,12 +2988,14 @@ public final class SchematicBuilderModule extends Module {
                 if (!SbWorld.door(st) || SbWorld.doorOpen(st)) continue;
                 if (eye.method_1025(class_243.method_24953(q)) > r2) return false; // walk closer first
                 class_2338 low = SbWorld.door(w.method_8320(q.method_10074())) ? q.method_10074() : q;
+                // the wall next to it still hides it (we come from the side): one step further it is in sight
+                if (i > this.pathIdx && this.visibleFace(w, pl, low.method_10084()) == null && this.visibleFace(w, pl, low) == null) return false;
                 this.keys(false, false, false, false);
-                if (this.clickDoor(w, pl, low)) { dbg("opened door " + low.method_23854()); this.doorOpened = low; this.doorPassed = false; }
+                if (this.clickDoor(w, pl, low)) { dbg("opened door " + low.method_23854()); this.doorOpened = low; this.doorPassed = false; this.doorTicks = 0; }
                 else if (++this.doorTicks > 60) {
                     dbg("could not open door " + low.method_23854() + " - new path");
                     this.doorTicks = 0;
-                    this.avoid.put(low.method_10063(), System.currentTimeMillis() + 60_000L);
+                    this.avoid.put(low.method_10063(), System.currentTimeMillis() + 6_000L); // often the only way out: soon again
                     this.replan(w, pl, this.path.get(this.path.size() - 1).pos());
                 }
                 return true;
@@ -2740,9 +3051,9 @@ public final class SchematicBuilderModule extends Module {
 
     /** The block there is already exactly what the schematic wants: never mine it (the build would go backwards). */
     private boolean correctInBuild(class_638 w, class_2338 p) {
-        class_1937 sw = SbLitematica.world();
-        if (sw == null || !this.inBox(p)) return false;
-        class_2680 want = SbLitematica.target(sw, p);
+        class_1922 sw = SbSource.world();
+        if (sw == null || !this.inBox(p) || this.takeDown()) return false;
+        class_2680 want = SbSource.target(sw, p);
         return !want.method_26215() && SbWorld.matches(want, w.method_8320(p));
     }
 
@@ -2785,13 +3096,28 @@ public final class SchematicBuilderModule extends Module {
         double[][] pts = {{cx, cy, cz}, {cx, bb.field_1325 - 0.01, cz}, {cx, bb.field_1322 + 0.01, cz}, {bb.field_1323 + 0.01, cy, cz}, {bb.field_1320 - 0.01, cy, cz},
                 {cx, cy, bb.field_1321 + 0.01}, {cx, cy, bb.field_1324 - 0.01}, {cx + ex, bb.field_1325 - 0.01, cz + ez}, {cx - ex, bb.field_1325 - 0.01, cz - ez},
                 {cx, cy + ey, bb.field_1321 + 0.01}, {cx, cy + ey, bb.field_1324 - 0.01}, {bb.field_1323 + 0.01, cy + ey, cz}, {bb.field_1320 - 0.01, cy + ey, cz}};
+        class_3965 inner = null;
         for (double[] o : pts) {
             class_243 to = new class_243(o[0], o[1], o[2]);
             if (eye.method_1025(to) > this.reach() * this.reach()) continue;
             class_3965 r = SbPlacer.ray(w, pl, eye, to);
-            if (r != null && r.method_17777().equals(p) && !(notBottom && r.method_17780() == class_2350.field_11033)) return r;
+            if (r == null || !r.method_17777().equals(p) || notBottom && r.method_17780() == class_2350.field_11033) continue;
+            if (outerFace(bb, r.method_17780(), eye)) return r;
+            if (inner == null) inner = r;
         }
-        return null;
+        return inner; // only the inner step of a stair shows from here
+    }
+
+    /** Whether the eye is in front of that side of the whole block (strict servers refuse the inner step of stairs). */
+    private static boolean outerFace(class_238 b, class_2350 side, class_243 e) {
+        return switch (side) {
+            case field_11036 -> e.field_1351 > b.field_1325;
+            case field_11033 -> e.field_1351 < b.field_1322;
+            case field_11034 -> e.field_1352 > b.field_1320;
+            case field_11039 -> e.field_1352 < b.field_1323;
+            case field_11035 -> e.field_1350 > b.field_1324;
+            default -> e.field_1350 < b.field_1321;
+        };
     }
 
     private void tickBreak(class_638 w, class_746 pl) {
@@ -2806,7 +3132,7 @@ public final class SchematicBuilderModule extends Module {
             this.tasks.remove(p.method_10063());
             this.toIdle();
             if (t != null && t.place && !t.want.method_26215()) this.tasks.put(p.method_10063(), new Task(p, t.want, true));
-            this.waitTicks = 1;
+            this.goOn(w, pl);
             return;
         }
         if (this.modeTicks > 400 || SbWorld.lava(st)) { this.mc.field_1761.method_2925(); this.fail(p, 30_000L, "breaktimeout"); this.toIdle(); return; }
@@ -2832,19 +3158,20 @@ public final class SchematicBuilderModule extends Module {
         r.scaffold = this.useScaffold.getValue() && this.count(this.scaffoldItem()) > 0;
         r.breakObstacles = this.breakObstacles.getValue();
         r.avoid = new HashSet<>(this.avoid.keySet());
-        class_1937 sw = SbLitematica.world();
+        class_1922 sw = SbSource.world();
         r.mayBreak = p -> {
             if (this.storage.contains(p.method_10063())) return false;
+            if (this.takeDown()) return true;
             if (sw != null && this.inBox(p)) {
                 if (this.escape) return !SbWorld.container(this.mc.field_1687.method_8320(p));
-                class_2680 want = SbLitematica.target(sw, p);
+                class_2680 want = SbSource.target(sw, p);
                 // never break what is already correct in the build
                 return want.method_26215() || !SbWorld.matchesShape(want, this.mc.field_1687.method_8320(p));
             }
             return true;
         };
-        r.mayScaffold = p -> (sw == null || !this.inBox(p) || SbLitematica.target(sw, p).method_26215()
-                || SbLitematica.target(sw, p).method_26204() == this.scaffoldItem().method_7711()) && !this.besideCactus(sw, p);
+        r.mayScaffold = p -> (sw == null || !this.inBox(p) || SbSource.target(sw, p).method_26215()
+                || SbSource.target(sw, p).method_26204() == this.scaffoldItem().method_7711()) && !this.besideCactus(sw, p);
         r.mayBuildPillar = p -> this.pillarItem(sw, p) != null;
         return r;
     }
@@ -2853,7 +3180,7 @@ public final class SchematicBuilderModule extends Module {
      * The item to pillar up with at {@code p} when the build wants a plain full block there (stone, planks, bricks,
      * an upright log...) that is still missing and that we carry - placed from above it comes out exactly right.
      */
-    private class_1747 pillarItem(class_1937 sw, class_2338 p) {
+    private class_1747 pillarItem(class_1922 sw, class_2338 p) {
         if (sw == null || !this.inBox(p)) return null;
         Task t = this.tasks.get(p.method_10063());
         if (t == null || !t.place || t.kind != SbFix.PLACE) return null;
@@ -2865,10 +3192,10 @@ public final class SchematicBuilderModule extends Module {
     }
 
     /** A block here would break a cactus beside it (one that stands or one the schematic wants). */
-    private boolean besideCactus(class_1937 sw, class_2338 p) {
+    private boolean besideCactus(class_1922 sw, class_2338 p) {
         for (class_2350 d : new class_2350[]{class_2350.field_11043, class_2350.field_11035, class_2350.field_11034, class_2350.field_11039}) {
             class_2338 n = p.method_10093(d);
-            if (SbFix.cactus(this.mc.field_1687.method_8320(n)) || sw != null && this.inBox(n) && SbFix.cactus(SbLitematica.target(sw, n))) return true;
+            if (SbFix.cactus(this.mc.field_1687.method_8320(n)) || sw != null && this.inBox(n) && SbFix.cactus(SbSource.target(sw, n))) return true;
         }
         return false;
     }
@@ -2889,7 +3216,7 @@ public final class SchematicBuilderModule extends Module {
             class_243 eye = new class_243(p.method_10263() + 0.5, p.method_10264() + 1.27, p.method_10260() + 0.5);
             if (t != null && t.place && isWater(t.want)) return this.waterClick(w, pl, target, eye) != null;
             if (t != null && t.interact()) return this.interactFace(w, pl, t, eye) != null;
-            if (item instanceof class_1747 bi) return this.solution(t, bi, eye, reach) != null;
+            if (item instanceof class_1747 bi) return this.solutionFrom(t, bi, eye, reach) != null;
             return this.visibleFace(w, pl, target, eye) != null;
         }, target, () -> {}, 9000);
     }
@@ -2937,6 +3264,7 @@ public final class SchematicBuilderModule extends Module {
             this.walksCut++;
             this.toIdle();
             this.stuckLevel = 0;
+            this.goOn(w, pl);
             return;
         }
         // obstacles first
@@ -2958,6 +3286,16 @@ public final class SchematicBuilderModule extends Module {
         this.mc.field_1761.method_2925();
         double tx = s.pos().method_10263() + 0.5, tz = s.pos().method_10260() + 0.5;
         double dx = tx - pl.method_23317(), dz = tz - pl.method_23321();
+        for (class_2338 door : new class_2338[]{s.pos(), feet(pl)}) {
+            class_2680 ds = w.method_8320(door);
+            if (!SbWorld.door(ds) || !SbWorld.doorOpen(ds)) continue;
+            var panel = ds.method_26220(w, door);
+            if (panel.method_1110()) continue;
+            class_238 b = panel.method_1107();
+            if (b.field_1320 - b.field_1323 < 0.5) dx += door.method_10263() + 0.5 - tx + (b.field_1323 < 0.5 ? 0.1 : -0.1);
+            else if (b.field_1324 - b.field_1321 < 0.5) dz += door.method_10260() + 0.5 - tz + (b.field_1321 < 0.5 ? 0.1 : -0.1);
+            break;
+        }
         double horiz = Math.sqrt(dx * dx + dz * dz);
         double dy = pl.method_23318() - s.pos().method_10264();
         boolean ground = pl.method_24828() || pl.method_5799();
@@ -2976,7 +3314,7 @@ public final class SchematicBuilderModule extends Module {
                 this.replan(w, pl, s.pos());
                 return;
             }
-            class_1747 buildItem = this.pillarItem(SbLitematica.world(), under);
+            class_1747 buildItem = this.pillarItem(SbSource.world(), under);
             class_1747 pillarWith = buildItem != null ? buildItem : this.scaffoldItem();
             if (!this.hold(pl, pillarWith)) { if (this.count(pillarWith) == 0) { this.missing(pillarWith); this.toIdle(); } return; }
             boolean centered = horiz < 0.25;
@@ -2984,7 +3322,7 @@ public final class SchematicBuilderModule extends Module {
             // random aim offset chases itself every tick, the head never comes to rest and the jump passes unclicked
             float yaw = !centered ? (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0)
                     : !Float.isNaN(this.aimTY) && Math.abs(class_3532.method_15393(this.aimTY - pl.method_36454())) < 6.0f ? this.aimTY : pl.method_36454();
-            boolean looking = this.rotateTo(pl, yaw, 89.0f, 1.0f);
+            boolean looking = this.rotateTo(pl, yaw, 89.0f, 0.4f);
             if (!centered) { this.keys(true, false, false, true); this.progress(horiz, w, pl, s); return; }
             this.keys(false, ground && looking && settled(pl), false, false);
             if (pl.method_23318() > under.method_10264() + 1.05 && w.method_8320(under).method_45474()) {
@@ -2998,7 +3336,7 @@ public final class SchematicBuilderModule extends Module {
                 }
                 if (pr == 1) {
                     if (buildItem == null) this.scaffoldPlaced.add(under.method_10063());
-                    else { this.pillarBuilt++; this.placedTotal++; this.lastProgressMs = System.currentTimeMillis(); }
+                    else { this.tasks.remove(under.method_10063()); this.touched(under); this.pillarBuilt++; this.placedTotal++; this.lastProgressMs = System.currentTimeMillis(); }
                 }
             }
             this.progress(Math.abs(dy) + horiz, w, pl, s);
@@ -3012,7 +3350,7 @@ public final class SchematicBuilderModule extends Module {
                 this.keys(false, false, false, true);
                 if (this.aimAndPlace(w, pl, under, null, this.scaffoldItem(), sol.yaw(), sol.pitch(), true) == 1) {
                     this.scaffoldPlaced.add(under.method_10063());
-                    this.waitTicks = 2;
+                    this.waitTicks = 1;
                 }
                 this.noProgress = 0;
                 return;
@@ -3022,6 +3360,13 @@ public final class SchematicBuilderModule extends Module {
             this.rotateTo(pl, yaw, 78.0f);
             this.keys(true, false, false, true);
             this.progress(horiz, w, pl, s);
+            return;
+        }
+        // slipped off (or never got up): too high to jump from here, plan again right away instead of hopping at it
+        if (ground && dy < -1.3 && !pl.method_5799() && (s.move() == SbPath.Move.UP || s.move() == SbPath.Move.WALK) && ++this.tooLow > 4) {
+            this.tooLow = 0;
+            if (++this.stuckLevel > 4) { this.avoid.put(s.pos().method_10063(), System.currentTimeMillis() + 60_000L); this.stuckLevel = 0; }
+            this.replan(w, pl, s.pos());
             return;
         }
         // reached?
@@ -3059,7 +3404,7 @@ public final class SchematicBuilderModule extends Module {
         this.progress(horiz + Math.abs(dy), w, pl, s);
     }
 
-    private int walksCut;
+    private int walksCut, tooLow;
 
     private boolean reachableEarly(class_638 w, class_746 pl, SbPath.Step s) {
         class_2338 hint = this.walkGoalHint;
@@ -3075,7 +3420,7 @@ public final class SchematicBuilderModule extends Module {
         if (t.interact()) return this.interactFace(w, pl, t, eye) != null;
         if (isWater(t.want)) return false;
         class_1792 item = this.requiredItem(t);
-        return item instanceof class_1747 bi && this.count(item) > 0 && this.solution(t, bi, eye, r) != null;
+        return item instanceof class_1747 bi && this.count(item) > 0 && this.fromHere(w, pl, t, bi, eye);
     }
 
     private void nextStep() {
@@ -3104,7 +3449,7 @@ public final class SchematicBuilderModule extends Module {
             this.noProgress = 0;
             return;
         }
-        if (++this.noProgress < 35) return;
+        if (++this.noProgress < (s.move() == SbPath.Move.UP ? 20 : 28)) return;
         this.noProgress = 0;
         this.bestDist = Double.MAX_VALUE;
         this.stuckLevel++;
@@ -3532,9 +3877,10 @@ public final class SchematicBuilderModule extends Module {
     private int hotbarRoll = 8;
 
     private int freeHotbar(class_1661 inv) {
-        for (int i = 8; i >= 0; i--) if (inv.method_5438(i).method_7960()) return i;
+        int keep = this.keepHotbar.getIntValue();
+        for (int i = 8; i >= keep; i--) if (inv.method_5438(i).method_7960()) return i;
         for (int n = 0; n < 9; n++) {
-            this.hotbarRoll = this.hotbarRoll <= 1 ? 8 : this.hotbarRoll - 1;
+            this.hotbarRoll = this.hotbarRoll <= Math.max(1, keep) ? 8 : this.hotbarRoll - 1;
             class_1799 s = inv.method_5438(this.hotbarRoll);
             if (!isTool(s) && s.method_7909() != this.scaffoldItem() && s.method_7909() != class_1802.field_8288) return this.hotbarRoll;
         }
@@ -3562,8 +3908,8 @@ public final class SchematicBuilderModule extends Module {
         if (this.swapCooldown > 0) { this.swapCooldown--; return; }
         if (pl.field_7512 != pl.field_7498) return;
         if (!this.readyForInventory(pl)) return;
-        int hb = 0;
-        for (int i = 0; i < 9; i++) if (isTool(inv.method_5438(i)) || inv.method_5438(i).method_7960()) { hb = i; break; }
+        int hb = this.keepHotbar.getIntValue();
+        for (int i = hb; i < 9; i++) if (isTool(inv.method_5438(i)) || inv.method_5438(i).method_7960()) { hb = i; break; }
         this.inventorySwap(pl, best, hb);
         inv.method_61496(hb);
         this.swapCooldown = 3;
@@ -3574,6 +3920,12 @@ public final class SchematicBuilderModule extends Module {
     private void keys(boolean forward, boolean jump, boolean sprint, boolean sneak) {
         var o = this.mc.field_1690;
         if (this.forceSneakTicks > 0) sneak = true;
+        if (this.youWalk()) {
+            // only sneak, and only while a click would otherwise open something
+            if (sneak) { o.field_1832.method_23481(true); this.sneakHeld = true; }
+            else if (this.sneakHeld) { o.field_1832.method_23481(false); this.sneakHeld = false; }
+            return;
+        }
         if (this.freezeTicks > 0) { forward = false; jump = false; sprint = false; sneak = false; }
         if (this.backTicks > 0) {
             this.backTicks--;
@@ -3593,7 +3945,15 @@ public final class SchematicBuilderModule extends Module {
         o.field_1832.method_23481(sneak);
     }
 
+    private boolean wasYouWalk = true;
+    private int assistFrom;
+
     private void releaseKeys() {
+        if (this.youWalk()) { this.keys(false, false, false, false); return; }
+        this.dropKeys();
+    }
+
+    private void dropKeys() {
         try {
             var o = this.mc.field_1690;
             o.field_1894.method_23481(false);

@@ -37,7 +37,8 @@ public final class MaceSwapModule extends Module {
     private final BooleanSetting onlySmash = new BooleanSetting(EncryptedString.of("Only Smash Hits"), true).setDescription(EncryptedString.of("Only swap while falling fast enough for a mace smash"));
     private final BooleanSetting onlyPlayers = new BooleanSetting(EncryptedString.of("Only Players"), false);
     private final BooleanSetting stunSlam = new BooleanSetting(EncryptedString.of("Stun Slam"), true).setDescription(EncryptedString.of("Shielding target: axe hit to disable the shield, then the mace slam"));
-    private final NumberSetting followUp = (NumberSetting) new NumberSetting(EncryptedString.of("Stun Slam Follow-up"), 0.0, 6.0, 0.0, 1.0).setDescription(EncryptedString.of("Ticks between the axe hit and the mace slam"));
+    /** Time between the axe hit and the mace hit in game ticks (1 tick = 50 ms); fractions work, it is checked every frame. */
+    private final NumberSetting stunDelay = (NumberSetting) new NumberSetting(EncryptedString.of("Axe To Mace Delay"), 0.0, 5.0, 1.55, 0.05).setDescription(EncryptedString.of("Stun Slam: ticks between the axe hit and the mace hit (1 tick = 50 ms, 1.55 = 77.5 ms)"));
     private final NumberSetting holdTime = (NumberSetting) new NumberSetting(EncryptedString.of("Mace Hold Time"), 1.0, 10.0, 3.0, 1.0).setDescription(EncryptedString.of("Ticks the mace stays selected after the hit"));
     private final BooleanSetting switchBack = new BooleanSetting(EncryptedString.of("Switch Back"), true);
     private final BooleanSetting messages = new BooleanSetting(EncryptedString.of("Status Messages"), true).setDescription(EncryptedString.of("Shows what happened in the action bar"));
@@ -48,8 +49,7 @@ public final class MaceSwapModule extends Module {
     private static boolean slamming;
     private class_1297 slamTarget;
     private int slamTicks = -1;
-    /** Stun Slam: the mace hit waits 2 ticks (100 ms) after the axe broke the shield; checked every frame. */
-    private static final long STUN_DELAY_MS = 100L;
+    /** System.nanoTime() at which the mace hit goes out. */
     private long slamAt;
     private int slamOriginal = -1;
     private int returnSlot = -1;
@@ -58,9 +58,9 @@ public final class MaceSwapModule extends Module {
 
     public MaceSwapModule() {
         super(EncryptedString.of("Mace Swap"), EncryptedString.of("Swaps to your mace for smash hits, with optional Stun Slam against shields"), -1, Category.COMBAT);
-        this.followUp.follow(this.speed, 0, 3);
         this.holdTime.follow(this.speed, 2, 8);
-        this.addSettings(this.preferred, this.onlySmash, this.onlyPlayers, this.ignoreFriends, this.stunSlam, this.speed, this.switchBack, this.messages);
+        this.addSettings(this.preferred, this.onlySmash, this.onlyPlayers, this.ignoreFriends, this.stunSlam, this.stunDelay, this.speed, this.switchBack, this.messages);
+        hook.module.setting.SettingVisibility.set(this.stunDelay, this.stunSlam::getValue);
         this.moreSettings(this.messages);
         instance = this;
     }
@@ -158,10 +158,10 @@ public final class MaceSwapModule extends Module {
             } finally {
                 slamming = false;
             }
-            // the mace slam follows 2 ticks after the shield break (plus any extra follow-up ticks)
+            // the mace slam follows "Axe To Mace Delay" ticks after the shield break
             this.slamTarget = target;
             this.slamTicks = 0;
-            this.slamAt = System.currentTimeMillis() + STUN_DELAY_MS + this.followUp.getIntValue() * 50L;
+            this.slamAt = System.nanoTime() + Math.round(this.stunDelay.getValue() * 50_000_000.0);
             this.slamOriginal = original;
             return;
         }
@@ -196,10 +196,10 @@ public final class MaceSwapModule extends Module {
         this.fireSlam();
     }
 
-    /** Sends the delayed mace hit of a stun slam once its 2-tick delay is over. */
+    /** Sends the delayed mace hit of a stun slam once its delay is over. */
     private void fireSlam() {
         class_746 player = this.mc.field_1724;
-        if (this.slamTarget == null || player == null || System.currentTimeMillis() < this.slamAt) {
+        if (this.slamTarget == null || player == null || System.nanoTime() - this.slamAt < 0) {
             return;
         }
         class_1297 target = this.slamTarget;
@@ -210,6 +210,7 @@ public final class MaceSwapModule extends Module {
             if (this.switchBack.getValue() && original >= 0) InventoryUtil.swap(original);
             return;
         }
+        if (System.getProperty("hook.carttest") != null) System.out.println("CARTTEST STUNSLAM mace hit late by " + (System.nanoTime() - this.slamAt) / 1.0E6 + " ms after the set delay");
         InventoryUtil.swap(mace);
         this.maceAttack(target);
         this.message("Shield break + " + this.maceName(mace) + " slam", class_124.field_1075);

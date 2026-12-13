@@ -222,6 +222,9 @@ extends ClientModule {
             var3 = var2 == null ? null : var2.resolve(var1);
             if (var3 == null) var3 = Character3dModule.other(var0, var1);
         }
+        // Anti Screenshare: recordings see the normal skin
+        if (AntiScreenshareModule.CLEAN_PASS) var3 = null;
+        else if (var3 != null) AntiScreenshareModule.drew(true);
         CharacterRenderStateAccess var4 = (CharacterRenderStateAccess)var1;
         var4.hook$setCharacter(var3);
         if (var3 != null) {
@@ -325,7 +328,7 @@ extends ClientModule {
 
     static WornCharacterModel firstPerson() {
         Character3dModule var0 = active;
-        if (var0 == null) {
+        if (var0 == null || AntiScreenshareModule.CLEAN_PASS) {
             return null;
         }
         class_746 var1 = class_310.method_1551().field_1724;

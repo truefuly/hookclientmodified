@@ -44,6 +44,7 @@ public abstract class AntiScreenshareMixin {
             AntiScreenshareModule.popLayer();
         }
         if (hook.feature.AntiScreenshareTest.ENABLED) hook.feature.AntiScreenshareTest.frame();
+        if (hook.feature.AntiScreenshareLeakTest.ON) hook.feature.AntiScreenshareLeakTest.fullDone();
         if (!on || !AntiScreenshareModule.active()) {
             AntiScreenshareModule.idle();
             return;
@@ -53,12 +54,12 @@ public abstract class AntiScreenshareMixin {
         boolean hideScreen = screen != null && isClientScreen(screen);
         boolean alreadyClean = !AntiScreenshareModule.CLIENT_DREW && !hideScreen;
         class_276 target = mc.method_1522();
+        AntiScreenshareModule.CLIENT_SCREEN = hideScreen;
         try {
-            var color = target.method_30277();
-            if (!(color instanceof net.minecraft.class_10868 gl)) return;
-            AntiScreenshareModule.afterFullFrame(gl.method_68427(), target.field_1482, target.field_1481);
-        } catch (Throwable t) {
-            return;
+            if (target.method_30277() instanceof net.minecraft.class_10868 gl)
+                AntiScreenshareModule.afterFullFrame(gl.method_68427(), target.field_1482, target.field_1481);
+        } catch (Throwable ignored) {
+            // the recording still gets its clean frame below
         }
         if (!AntiScreenshareModule.active()) return;
         int w = target.field_1482, h = target.field_1481;
@@ -98,6 +99,7 @@ public abstract class AntiScreenshareMixin {
             }
             original.call(renderer, delta, renderLevel);
         } finally {
+            if (hook.feature.AntiScreenshareLeakTest.ON) hook.feature.AntiScreenshareLeakTest.cleanDone();
             if (hideScreen) mc.field_1755 = screen;
             AntiScreenshareModule.CLEAN_PASS = false;
             AntiScreenshareModule.GUI_ONLY = false;

@@ -60,6 +60,35 @@ final class UiImageCache {
         });
     }
 
+    private static final Map<String, java.util.concurrent.CompletableFuture<BufferedImage>> ART = new HashMap<>();
+    private static final Map<String, UiTextureData> ART_TEXTURES = new HashMap<>();
+
+    /**
+     * Full-colour artwork (assets/hook/textures/gui/&lt;path&gt;) at exactly w x h pixels, 0 = its own size. Read on a
+     * background thread, null until it is there, so opening the menu never waits for it.
+     */
+    static UiTextureData art(String path, int w, int h) {
+        BufferedImage src = ART.computeIfAbsent(path, k -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try (InputStream in = UiImageCache.class.getResourceAsStream("/assets/hook/textures/gui/" + k)) {
+                return in == null ? null : ImageIO.read(in);
+            } catch (Throwable t) {
+                return null;
+            }
+        })).getNow(null);
+        if (src == null) return null;
+        return ART_TEXTURES.computeIfAbsent(path + "@" + w + "x" + h, k -> {
+            BufferedImage img = src;
+            if (w > 0 && h > 0) {
+                while (img.getWidth() / 2 >= w && img.getHeight() / 2 >= h) img = resize(img, img.getWidth() / 2, img.getHeight() / 2);
+                img = resize(img, w, h);
+            }
+            int iw = img.getWidth(), ih = img.getHeight();
+            int[] px = new int[iw * ih];
+            img.getRGB(0, 0, iw, ih, px, 0, iw);
+            return new UiTextureData("art_" + k.replace('/', '_'), iw, ih, px);
+        });
+    }
+
     private static BufferedImage source(String var0) {
         return SOURCES.computeIfAbsent(var0, var0x -> {
             String var1 = switch (var0x) {

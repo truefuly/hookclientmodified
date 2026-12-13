@@ -9,6 +9,8 @@
     "CreativeNoclipMixin"
   ],
   "client": [
+    "AntiScreenshareTextMixins$Chat",
+    "AntiScreenshareTextMixins$ActionBar",
     "HookBadgeMixins$NameTag",
     "HookBadgeMixins$TabList",
     "ProxyPipelineMixin",
@@ -105,6 +107,7 @@
     "NoFogVoidMixin",
     "SwordcoreSoundMuteMixin",
     "AntiBreakMixin",
+    "HitboxPickMixin",
     "NoParticlesMixin",
     "ForceRenderSodiumMixin",
     "ForceRenderDistanceMixin",
