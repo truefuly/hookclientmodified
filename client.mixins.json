@@ -9,15 +9,10 @@
     "CreativeNoclipMixin"
   ],
   "client": [
-    "AntiScreenshareTextMixins$Chat",
-    "AntiScreenshareTextMixins$ActionBar",
     "HookBadgeMixins$NameTag",
     "HookBadgeMixins$TabList",
     "ProxyPipelineMixin",
     "ProxyLegacyPingMixin",
-    "AntiScreenshareMixin",
-    "AntiScreenshareGameRendererMixin",
-    "AntiScreenshareLevelMixin",
     "AbstractClientPlayerSkinMixin",
     "CameraMixin",
     "ClientPlayerEntityMixin",

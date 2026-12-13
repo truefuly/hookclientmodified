@@ -121,7 +121,6 @@ public final class ModuleManager {
         // Utility: quality of life for the player
         this.in(Category.MISC, new hook.feature.QuickUtilitiesModule());
         this.in(Category.MISC, new hook.phone.PhoneModule());
-        this.in(Category.MISC, new hook.feature.AntiScreenshareModule());
         this.in(Category.MISC, new FastPlaceModule());
         this.in(Category.MISC, new FlyModule());
         this.in(Category.MISC, new AutoToolModule());
