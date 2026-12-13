@@ -35,7 +35,7 @@ final class World {
     static final Vector3f SUN = new Vector3f(0.36f, 0.84f, -0.41f).normalize();
 
     private static final class_2960 CAST = class_2960.method_60655("hook", "core/killfx_cast"), CAST_SKIN = class_2960.method_60655("hook", "core/killfx_cast_skin"), WORLD = class_2960.method_60655("hook", "core/killfx_world");
-    private static final String BLOCK = "#version 330\nlayout(std140) uniform KillWorld {\n    mat4 Inv;\n    mat4 ShadowMat;\n    vec4 Info;\n    vec4 Size;\n    vec4 Sun;\n    vec4 Right;\n    vec4 Up;\n    vec4 Lamp[16];\n    vec4 Shock[8];\n};\n";
+    static final String BLOCK = "#version 330\nlayout(std140) uniform KillWorld {\n    mat4 Inv;\n    mat4 ShadowMat;\n    vec4 Info;\n    vec4 Size;\n    vec4 Sun;\n    vec4 Right;\n    vec4 Up;\n    vec4 Lamp[16];\n    vec4 Shock[8];\n};\n";
     private static final String CAST_V = BLOCK + "in vec3 Position;\nout float high;\nvoid main() {\n    vec4 p = ShadowMat * vec4(Position, 1.0);\n    gl_Position = vec4(p.xy, 0.0, 1.0);\n    high = p.z;\n}\n";
     private static final String CAST_F = "#version 330\nin float high;\nout vec4 fragColor;\nvoid main() {\n    fragColor = vec4(1.0, clamp(high, 0.0, 1.0), 0.0, 1.0);\n}\n";
     private static final String CAST_SKIN_V = BLOCK + "in vec3 Position;\nin vec2 UV0;\nin vec4 Color;\nout float high;\nout vec2 uv;\nout float see;\nvoid main() {\n    vec4 p = ShadowMat * vec4(Position, 1.0);\n    gl_Position = vec4(p.xy, 0.0, 1.0);\n    high = p.z;\n    uv = UV0;\n    see = Color.a;\n}\n";

@@ -2,8 +2,11 @@ package hook.killfx;
 
 /** A rocket is put together around the victim, counts down and takes them to a very surprised moon. */
 final class RocketScene extends Scene {
-    private static final float SEAT = 1.05f, THREE = 1.3f, TWO = 1.75f, ONE = 2.2f, FIRE = 2.65f, GO = 3.15f, MOON = 5.55f, AWAY = 7.6f;
-    private static final float R = 0.62f, BIG = 1.45f, ZR = 1.1f;
+    private static final float SEAT = 1.05f, THREE = 1.3f, TWO = 1.75f, ONE = 2.2f, FIRE = 2.65f, GO = 3.15f, MOON = 5.55f, AWAY = 7.6f, BOOST = 1.02f, DROP = GO + 1.05f;
+    private static final float R = 0.62f, BIG = 1.45f, ZR = 2.5f, FOOT = 1.02f;
+    /** Where the rocket hits the moon. */
+    private final float HY, HZ;
+    private float DY = 0.616f, DZ = 0.788f;
     private static final int WHITE = 0xF2F3F6, RED = 0xD8262C, STEEL = 0x8E97A6, GOLD = 0xFFD76A;
     private final float mx, my, mz, mr = 17f;
     private final Body astronaut;
@@ -11,22 +14,34 @@ final class RocketScene extends Scene {
     RocketScene(Place p) {
         super(p, 8.3f);
         this.mx = 0f;
-        this.my = 43f;
+        // below the clouds when the fight is high up
+        float sky = 190f - (float) p.y();
+        this.my = sky > -4f && sky < 62f ? Math.max(25f, sky - 18.5f) : 43f;
         this.mz = 50f;
+        this.HY = my - 0.45f * 17f;
+        this.HZ = mz - 0.893f * 17f;
+        for (int i = 0; i < 12; i++) {
+            // the way it flies in is the way it sticks in the ground
+            float a = 1.9f * (HY - 16.4f * DY - FOOT), b = 3.1f * (HZ - 16.4f * DZ - ZR), l = (float) Math.sqrt(a * a + b * b);
+            DY = 0.5f * (DY + a / l);
+            DZ = 0.5f * (DZ + b / l);
+        }
         this.astronaut = victim;
     }
 
     // where the rocket's foot is and how it leans
-    private float ry, rz, lean;
+    private float ry, rz, lean, grown = 1f;
 
     private void rocket(float t) {
         float k = seg(t, GO, MOON);
         // up first, then bending towards the moon
         float up = (float) Math.pow(k, 1.9), over = (float) Math.pow(k, 3.1);
-        ry = 0.5f + (my - mr * 0.75f - 5f) * up;
-        rz = ZR + (mz - mr * 0.55f - 3f - ZR) * over;
-        float k2 = Math.min(1f, k + 0.01f), dy = (float) Math.pow(k2, 1.9) - up, dz = (float) Math.pow(k2, 3.1) - over;
-        lean = k <= 0f ? 0f : (float) Math.atan2(dz * (mz - 6f), dy * (my - 9f));
+        grown = 1f + smooth(seg(k, 0.2f, 1f));
+        float ey = HY - 8.2f * 2f * DY, ez = HZ - 8.2f * 2f * DZ;
+        ry = FOOT + (ey - FOOT) * up;
+        rz = ZR + (ez - ZR) * over;
+        float q = Math.max(k, 0.01f), dy = 1.9f * (float) Math.pow(q, 0.9), dz = 3.1f * (float) Math.pow(q, 2.1);
+        lean = k <= 0f ? 0f : (float) Math.atan2(dz * (ez - ZR), dy * (ey - FOOT));
         if (t > FIRE && t < GO) ry += 0.02f * sin(t * 80f);
     }
 
@@ -42,14 +57,33 @@ final class RocketScene extends Scene {
             sound("clank", 1f, 0.8f + i * 0.2f, 0f, 1f + i, ZR);
             real("block.anvil.land", 0.45f, 0.6f + i * 0.15f, 0f, 1f, ZR);
             shake(0.32f);
-            float y = (1f + i * 1.5f) * BIG;
+            float y = FOOT + (i == 0 ? 0.1f : i == 1 ? 3f : 5.8f);
             lamp(0f, y, ZR - 1.4f, 0xFFD090, 1f, 7f, 0.2f);
             for (int k = burst(26); k > 0; k--) {
                 float a = rr(0f, TAU);
-                spark(cos(a) * R * BIG, y, ZR + sin(a) * R * BIG).vel(cos(a) * rr(2f, 6f), rr(-1f, 3f), sin(a) * rr(2f, 6f));
+                spark(cos(a) * 0.85f, y, ZR + sin(a) * 0.85f).vel(cos(a) * rr(2f, 6f), rr(-1f, 3f), sin(a) * rr(2f, 6f));
             }
             wave(0f, y, ZR, 0.7f, 2.6f, 0.25f, Fx.RING, 0xFFF0C0, false);
             if (i == 0) dustRing(0f, ZR, 16, 4.5f, 0.35f, dust);
+        }
+        if (at(BOOST)) {
+            sound("clank", 1f, 0.7f, 0f, 2f, ZR);
+            shake(0.3f);
+            for (int e = -1; e <= 1; e += 2) for (int k = burst(22); k > 0; k--) spark(e * 0.9f, FOOT + (k % 2 == 0 ? 0.85f : 3.45f), ZR).vel(e * rr(0f, 4f), rr(-1f, 3f), rr(-4f, 4f));
+        }
+        if (at(DROP)) {
+            sound("clank", 0.6f, 1.2f, 0f, 5f, 4f);
+            rocket(t);
+            for (int e = -1; e <= 1; e += 2) for (int k = burst(14); k > 0; k--) smoke(e * 1.2f, ry + rr(0f, 4f), rz).vel(e * rr(2f, 6f), rr(-3f, 1f), rr(-2f, 2f)).drag(2f).size(0.3f, rr(0.9f, 1.6f)).life(rr(0.5f, 1f)).color(0xC0FFFFFF, 0x00E0E4EC);
+        }
+        // frost breaks off the tanks when the engines shake it
+        if (during(FIRE, GO + 0.3f)) for (int i = count(60f, dt); i > 0; i--) {
+            float a = rr(0f, TAU);
+            bit(Bit.SHARD, cos(a) * 0.85f, ry + rr(1.5f, 5.5f), rz + sin(a) * 0.85f, cos(a) * 1.5f, rr(-3f, 0f), sin(a) * 1.5f, rr(0.05f, 0.14f), 0xF2FAFF, rr(0.8f, 1.5f));
+        }
+        if (during(0f, 0.6f)) for (int i = count(90f, dt); i > 0; i--) {
+            float a = rr(0f, TAU);
+            smoke(cos(a) * rr(1.5f, 2.6f), Math.max(-1f, ground(0f, ZR)) + 0.1f, ZR + sin(a) * rr(1.5f, 2.3f)).vel(cos(a) * 1.5f, rr(0.4f, 1.6f), sin(a) * 1.5f).drag(1.8f).size(0.3f, rr(0.9f, 1.6f)).life(rr(0.6f, 1.1f)).color(Fx.a(0.6f, dust), Fx.a(0f, dust));
         }
         if (at(SEAT)) {
             sound("clank", 0.7f, 1.6f, 0f, 1.5f, 0f);
@@ -86,7 +120,7 @@ final class RocketScene extends Scene {
         // steam from the vents before ignition
         if (during(SEAT, FIRE)) for (int i = count(46f, dt); i > 0; i--) {
             float e = rnd.nextBoolean() ? 1f : -1f;
-            smoke(e * 0.7f, rr(0.4f, 0.7f), ZR).vel(e * rr(1.5f, 4f), rr(-0.2f, 0.7f), rr(-0.7f, 0.7f)).drag(2.2f).size(0.16f, rr(0.6f, 1f)).life(rr(0.5f, 1f)).color(0x90FFFFFF, 0x00F0F4FF);
+            smoke(e * 1f, rr(1.6f, 2f), ZR).vel(e * rr(1.5f, 4f), rr(-0.2f, 0.7f), rr(-0.7f, 0.7f)).drag(2.2f).size(0.16f, rr(0.6f, 1f)).life(rr(0.5f, 1f)).color(0x90FFFFFF, 0x00F0F4FF);
         }
         // clouds rolling over the ground
         if (during(FIRE, GO + 0.55f)) for (int i = count(210f, dt); i > 0; i--) {
@@ -141,7 +175,7 @@ final class RocketScene extends Scene {
     }
 
     private void arrive() {
-        float y = my - mr * 0.75f, z = mz - mr * 0.7f;
+        float y = HY, z = HZ;
         sound("bighit", 0.9f, 0.8f, 0f, 14f, 10f);
         sound("boom", 1f, 0.7f, 0f, 10f, 8f);
         shake(0.6f);
@@ -149,11 +183,11 @@ final class RocketScene extends Scene {
         shock(mx, y, z, 26f, 0.05f, 0.9f);
         for (int i = burst(26); i > 0; i--) {
             float a = rr(0f, TAU), v = rr(4f, 14f);
-            bit(Bit.CUBE, mx, y, z, cos(a) * v, rr(0f, 14f), -rr(2f, 12f), rr(0.4f, 1.1f), i % 2 == 0 ? 0xFBEBB2 : 0xDDC47E, rr(1.2f, 2.2f));
+            bit(Bit.CUBE, mx, y, z, cos(a) * v, rr(0f, 14f), -rr(2f, 12f), rr(0.4f, 1.1f), i % 2 == 0 ? 0xC9C6BE : 0x8F8B84, rr(1.2f, 2.2f)).look("debris.rock" + i % 2, 0.4f);
         }
         sound("twinkle", 1f, 1f, 0f, 14f, 10f);
-        Word w = word(Fx.MOONWORD, mx, my + mr + 4f, mz - 5f, 9f, 1.9f);
-        w.rise = 1f;
+        Word w = word(Fx.MOONWORD, mx, my - mr - 1.5f, mz - 12f, 8f, 1.9f);
+        w.rise = 0.6f;
         wave(mx, y, z, 1f, 14f, 0.8f, Fx.SHOCK, GOLD, false);
         wave(mx, y, z, 1f, 9f, 0.6f, Fx.RING, 0xFFFFFF, false);
         part(Fx.FLARE, true).at(mx, y, z - 1f).size(9f, 14f).life(0.35f).spin(0f, 2f).color(0xFFFFFFFF, 0x40FFD76A).fadeIn(0.02f);
@@ -190,15 +224,206 @@ final class RocketScene extends Scene {
             decal(f, true, 0f, ZR, 7f, 0f, Fx.GLOW, Fx.a(0.4f * k * near, 0xFF9A3A));
         }
         if (t > FIRE + 0.2f) decal(f, false, 0f, ZR, 3.4f, 0.4f, Fx.SHADOW, Fx.a(0.9f * (1f - seg(t, 7f, 8.2f)), 0xFFFFFF));
-        pad(f);
-        moon(f);
+        if (f.models) {
+            realPad(f);
+            realMoon(f);
+        } else {
+            pad(f);
+            moon(f);
+        }
         if (t < SEAT) {
             // waits, then gets lifted onto the rocket
             float k = seg(t, 0.82f, SEAT);
             float[] p = Body.mix(Body.pose("h -30 0 0; ra 8 0 10 14; la 8 0 10 14"), Body.pose("h -20 0 0; ra 150 0 30 30; la 150 0 30 30; rl 24 0 8 40; ll -10 0 8 20"), seg(t, 0.2f, 0.5f));
-            stand(f, victim, 0f, 1.45f * k + 0.5f * sin(PI * k), 0.02f * sin(t * 50f), PI, p);
+            stand(f, victim, 0f, (FOOT + 0.95f) * smooth(k) + 0.9f * sin(PI * k), 0.02f * sin(t * 50f) + (ZR - 1f) * smooth(k), PI, p);
         }
-        if (t > 0.2f && t < AWAY + 0.2f) ship(f);
+        if (t > 0.2f && t < AWAY + 0.2f) {
+            if (f.models) realShip(f);
+            else ship(f);
+        }
+    }
+
+    // ------------------------------------------------------------------ the real models
+
+    private final Studio.Style plain = new Studio.Style(), lamps = new Studio.Style(), rock = new Studio.Style();
+
+    private static Model.Part at(String model, String name) {
+        return Studio.part(model, name);
+    }
+
+    /** Steel table with the trench for the fire, clamps, lamps and the tower with its arms; comes out of the ground. */
+    private void realPad(Fx f) {
+        float away = in2(seg(t, 5.1f, 6f)), in = outBack(seg(t, 0f, 0.42f)), tall = out3(seg(t, 0.04f, 0.62f));
+        if (away >= 1f) return;
+        float g = Math.max(-1f, ground(0f, ZR));
+        f.push();
+        f.m.translate(0f, g, ZR);
+        float lampOn = t < 0.5f ? 0f : 1f, beat = 0.5f + 0.5f * sin(t * 13f);
+        if (lampOn > 0f && away < 0.2f) {
+            f.light(-2.3f, 1.9f, -1.6f, 0xFFF1D6, 0.7f, 6f);
+            f.light(2.3f, 2.5f, 1.8f, 0xFFF1D6, 0.5f, 6f);
+            f.light(2f, 5.7f, 0f, 0xFF3020, 0.5f * beat, 4f);
+        }
+        f.push();
+        f.m.translate(0f, -3.2f * (1f - in) - 3.5f * away, 0f);
+        f.model(at("pad", "pad"), plain);
+        f.model(at("pad", "flood"), lamps.glow(0.3f + 6f * lampOn));
+        for (int e = 0; e < 2; e++) {
+            float lx = e == 0 ? -2.3f : 2.3f, lz = e == 0 ? -1.8f : 1.8f, ly = e == 0 ? 1.74f : 2.34f;
+            f.glow(lx, ly, lz, 0.7f, Fx.a(0.5f * lampOn, 0xFFF4DC));
+        }
+        // the clamps let go just before it lifts off
+        float free = outBack(seg(t, GO - 0.14f, GO + 0.02f)), grip = 1f - outBack(seg(t, 0.5f, 0.62f));
+        for (int i = 0; i < 4; i++) {
+            f.push();
+            f.m.rotateY(PI / 4f + 0.28f + i * PI / 2f).translate(1.31f, 1.28f, 0f).rotateZ(-1.15f * Math.max(free, grip));
+            f.model(at("pad", "hook"), plain);
+            f.pop();
+        }
+        f.pop();
+        f.push();
+        f.m.translate(0f, -14f * (1f - tall) - 14f * away, 0f);
+        if (t > FIRE && t < GO + 0.6f) f.m.translate(0.02f * sin(t * 71f), 0f, 0.02f * sin(t * 63f));
+        f.model(at("pad", "tower"), plain);
+        f.model(at("pad", "beacon"), lamps.glow(1f + 7f * beat));
+        f.glow(2.71f, 5.65f, 0.02f, 0.7f, Fx.a(0.7f * beat, 0xFF3A24));
+        f.glow(2.71f, 8.45f, 0.02f, 0.7f, Fx.a(0.7f * beat, 0xFF3A24));
+        f.glow(3.35f, 13.5f, 0.5f, 0.9f, Fx.a(0.8f * beat, 0xFF3A24));
+        for (int i = 1; i < 3; i++) {
+            float close = outBack(seg(t, 0.86f + i * 0.05f, 1.04f + i * 0.05f)), open = smooth(seg(t, FIRE - 0.3f + i * 0.12f, GO - 0.1f + i * 0.1f));
+            f.push();
+            f.m.translate(2.83f, i == 1 ? 6.2f : 8.2f, 0.15f).rotateY(1.9f * Math.max(1f - close, open));
+            f.model(at("pad", "arm" + i), plain);
+            f.pop();
+        }
+        f.pop();
+        f.pop();
+    }
+
+    private void realShip(Fx f) {
+        boolean stuck = t >= MOON;
+        float g = t < GO ? Math.max(-1f, ground(0f, ZR)) : 0f;
+        f.push();
+        if (stuck) {
+            float shake = outElastic(seg(t, MOON, MOON + 1f)), gone = 1f - smooth(seg(t, AWAY - 0.1f, AWAY + 0.15f));
+            f.m.translate(0f, ry, rz).rotateX(lean + 0.12f * (1f - shake)).scale(grown * gone);
+        } else f.m.translate(0f, ry + g, rz).rotateX(lean).scale(grown);
+        float roll = t > GO ? 0.5f * smooth(seg(t, GO, GO + 0.8f)) * sin((t - GO) * 2.2f) : 0f;
+        f.m.rotateY(roll);
+        boolean burns = during(FIRE, MOON);
+        for (int i = 0; i < 3; i++) {
+            float land = 0.45f + i * 0.2f, k = seg(t, land - 0.28f, land);
+            if (k <= 0f) continue;
+            float hit = t > land ? 0.05f * (1f - outElastic(seg(t, land, land + 0.5f))) : 0f;
+            f.push();
+            f.m.translate(0f, (1f - in2(k)) * 13f + (i == 1 ? 3f : i == 2 ? 5.8f : 0f), 0f).rotateY((1f - k) * 3f).scale(1f + hit, 1f - hit, 1f + hit);
+            f.model(at("rocket", i == 0 ? "lower" : i == 1 ? "upper" : "capsule"), plain);
+            if (i == 2) {
+                float on = sin(t * 16f) > 0f ? 1f : 0.1f;
+                f.m.translate(0f, 4.1f, 0f);
+                f.model(at("rocket", "tip"), lamps.glow(0.5f + 8f * on));
+                if (!stuck) f.glow(0f, 0.02f, 0f, 0.6f, Fx.a(on * 0.8f, 0xFF4030));
+            }
+            f.pop();
+        }
+        // the two boosters: lock on from the sides, burn out and fall off on the way
+        float k = seg(t, BOOST - 0.25f, BOOST), off = Math.max(0f, t - DROP);
+        if (k > 0f && off < 1.5f) for (int e = -1; e <= 1; e += 2) {
+            f.push();
+            f.m.translate(e * (1.3f + 2.4f * (1f - in2(k))), 0.25f + 11f * (1f - in2(k)), 0f);
+            if (off > 0f) f.m.translate(e * (2.2f * off + 2.5f * off * off), -5f * off * off, -0.6f * off).rotateZ(-e * (0.7f * off + 1.1f * off * off)).rotateY(e * off).scale(1f - smooth(seg(off, 1.1f, 1.5f)));
+            f.model(at("rocket", e > 0 ? "boostR" : "boostL"), plain);
+            if (burns && off < 0.35f) jet(f, 0f, -0.42f, 0f, 0.23f, (1f - off / 0.35f) * (t > GO ? 1.25f : 0.8f), e);
+            f.pop();
+        }
+        if (t >= SEAT) {
+            astronaut.gear = Body.SPACE_HELMET;
+            float scared = t < FIRE ? 0.25f : 0.7f;
+            f.push();
+            f.m.translate(0f, 0.95f, -1f).rotateY(PI);
+            float[] p = Body.mix(Body.pose("ra 12 0 24 10; la 12 0 24 10; rl 4 0 5 6; ll 4 0 5 6"), Body.flail(t * 1.1f, 1f), stuck ? 0.15f : scared).clone();
+            if (stuck) {
+                p = Body.pose("h -8 0 0; ra 160 0 " + Math.round(30 + 20 * sin(t * 12f)) + " 15; la 20 0 20 60").clone();
+            } else if (t > GO) {
+                p[0] = -24f;
+                p[6] = 20f + 14f * sin(t * 30f);
+                p[10] = 20f + 14f * cos(t * 31f);
+                p[14] = 12f * sin(t * 26f);
+                p[18] = 12f * cos(t * 25f);
+            } else p[1] = 35f * sin(t * 9f);
+            astronaut.draw(f, p);
+            f.pop();
+            float tight = outBack(seg(t, SEAT, SEAT + 0.22f));
+            for (int i = 0; i < 2; i++) {
+                f.push();
+                f.m.translate(0f, i == 0 ? 1.52f : 2.06f, 0f).scale(1.6f - 0.6f * tight, 1f, 1.6f - 0.6f * tight);
+                f.model(at("space", "strap"), plain);
+                f.pop();
+            }
+        }
+        if (burns) {
+            float big = t > GO ? 1.3f : 0.55f + 0.45f * seg(t, FIRE, GO);
+            jet(f, 0f, -0.46f, 0f, 0.2f, big, 0);
+            for (int i = 0; i < 4; i++) jet(f, 0.43f * cos(i * PI / 2f), -0.46f, 0.43f * sin(i * PI / 2f), 0.2f, big, i + 1);
+            f.glow(0f, -0.9f, 0f, 2.6f * big, Fx.a(0.7f, 0xFF9A40));
+        }
+        f.pop();
+    }
+
+    /** Fire out of one bell: hot and blue at the rim, with the bright knots of a real engine. */
+    private void jet(Fx f, float x, float y, float z, float r, float big, int seed) {
+        float k = outBack(seg(t, FIRE, FIRE + 0.3f)), wob = 1f + 0.12f * sin(t * 61f + seed * 2.1f), l = 4.6f * big * k * wob;
+        if (k <= 0f) return;
+        f.push();
+        f.m.translate(x, y, z);
+        f.cone(true, 0.04f, -l, r * 1.35f, 0f, 16, 0x00FF4A10, Fx.a(0.6f, 0xFF7A20), t * 5f, 0.3f);
+        f.cone(true, 0.03f, -l * 0.7f, r * 1.05f, 0f, 16, 0x00FFA030, Fx.a(0.8f, 0xFFC060), -t * 7f, 0.2f);
+        f.cone(true, 0.02f, -l * 0.42f, r * 0.8f, 0.02f, 14, 0x00FFF0C0, 0xFFFFF8E8, t * 9f, 0.1f);
+        f.cone(true, r * 1.1f, -0.35f * big, r, 0.02f, 16, 0x003060FF, Fx.a(0.7f, 0x70A8FF), 0f, 0f);
+        for (int i = 0; i < 4; i++) f.glow(0f, -0.35f - i * 0.5f * big * wob, 0f, (0.42f - i * 0.07f) * k * r * 5f, Fx.a(0.6f, 0xFFF2D0));
+        f.pop();
+    }
+
+    /** The real moon, with the hole you leave in it and the flag. */
+    private void realMoon(Fx f) {
+        float k = outBack(seg(t, 3.2f, 3.9f)) * (1f - in2(seg(t, AWAY - 0.12f, AWAY + 0.12f)));
+        if (k <= 0.01f) return;
+        float jolt = t > MOON ? 0.5f * (1f - outElastic(seg(t, MOON, MOON + 0.9f))) : 0f, b = f.bright, d = f.day;
+        f.glow(mx, my, mz + 2f, mr * 2.1f * k, Fx.a(0.2f, 0xDCE6FF));
+        f.sprite(true, mx, my, mz + 3f, mr * 2.7f * k, mr * 2.7f * k, t * 0.05f, Fx.RAYS, Fx.a(0.12f, 0xFFF4D8), false);
+        f.bright = 0.9f;
+        f.day = 0.6f;
+        f.spot(mx - 16f, my - 18f, mz - 48f, 0xFFF6E6, 2.6f, 130f);
+        f.push();
+        f.m.translate(mx, my + jolt, mz + jolt).scale(k);
+        f.push();
+        f.m.rotateX(-0.71f).scale(mr);
+        f.model(at("moon", "ball"), plain);
+        f.pop();
+        if (t > MOON) {
+            f.push();
+            f.m.translate(0f, HY - my, HZ - mz).rotateX(-2.038f).scale(3.4f * outBack(seg(t, MOON, MOON + 0.25f)));
+            f.model(at("space", "crater"), rock.tint(0xD0CCC6));
+            f.pop();
+            float up = outBack(seg(t, MOON + 0.45f, MOON + 0.75f));
+            if (up > 0f) {
+                f.push();
+                f.m.translate(-0.36f * mr, -0.26f * mr, -0.885f * mr).rotateX(-0.6f).rotateY(0.15f * sin(t * 2.2f)).scale(2.8f * up);
+                f.model(at("space", "flag"), plain);
+                f.pop();
+            }
+        }
+        f.pop();
+        // a satellite on its round
+        float s = seg(t, 3.5f, 7.8f);
+        if (s > 0f && s < 1f) {
+            f.push();
+            f.m.translate(lerp(26f, -24f, s), my - 10f + 5f * sin(s * PI), 24f).rotateY(0.5f + t * 0.4f).rotateZ(0.3f).rotateX(0.3f).scale(1.3f * sin(PI * Math.min(1f, Math.min(s, 1f - s) * 8f) / 2f));
+            f.model(at("space", "satellite"), plain);
+            f.pop();
+        }
+        f.bright = b;
+        f.day = d;
     }
 
     private void pad(Fx f) {
@@ -206,7 +431,7 @@ final class RocketScene extends Scene {
         if (k <= 0.01f) return;
         float g = Math.max(-1f, ground(0f, ZR));
         f.push();
-        f.m.translate(0f, g, ZR).scale(k * 1.4f, k, k * 1.4f);
+        f.m.translate(0f, g + 0.4f * k, ZR).scale(k * 1.4f, k, k * 1.4f);
         f.box(-1.45f, 0f, -1.45f, 1.45f, 0.16f, 1.45f, 0x3A4049, 0.4f, 0f);
         for (int e = 0; e < 4; e++) {
             f.push();

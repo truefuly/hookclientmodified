@@ -101,6 +101,7 @@ abstract class Scene {
 
     final void render(Fx f, double camX, double camY, double camZ) {
         f.scene(ox - camX, oy - camY, oz - camZ, yaw, bright, day);
+        f.land = groundRgb;
         this.cx = camX;
         this.cy = camY;
         this.cz = camZ;
@@ -115,6 +116,10 @@ abstract class Scene {
         for (Crater c : craters) c.draw(f, this);
         draw(f);
         for (int i = 0; i < bits.size(); i++) bits.get(i).draw(f, this);
+        piles.forEach((part, copies) -> {
+            if (!copies.isEmpty()) f.crowd(part, DYED, copies);
+            copies.clear();
+        });
         drawWaves(f);
         drawParts(f);
         for (Word w : words) {
@@ -744,6 +749,19 @@ abstract class Scene {
     // ------------------------------------------------------------------ bouncing things
 
     final List<Bit> bits = new ArrayList<>();
+    static final Studio.Style DYED = new Studio.Style().dye();
+    private static final java.util.Map<String, Model.Part> PIECES = new java.util.HashMap<>();
+    /** Things that look the same are drawn in one go. */
+    private final java.util.Map<Model.Part, List<float[]>> piles = new java.util.LinkedHashMap<>();
+
+    static Model.Part piece(String name) {
+        return PIECES.computeIfAbsent(name, k -> Studio.part(k.substring(0, k.indexOf('.')), k.substring(k.indexOf('.') + 1)));
+    }
+
+    /** One more copy of this model where the matrix is now. */
+    final void pile(Fx f, String name, int rgb) {
+        piles.computeIfAbsent(piece(name), k -> new ArrayList<>()).add(f.copy(rgb));
+    }
 
     final Bit bit(int kind, float x, float y, float z, float vx, float vy, float vz, float size, int rgb, float life) {
         Bit b = new Bit();
@@ -759,7 +777,25 @@ abstract class Scene {
     }
 
     static final class Bit {
-        static final int CUBE = 0, SHARD = 1, CANDY = 2, LOLLI = 3, COIN = 4, TACO = 5, INGOT = 6, GIFT = 7, CAP = 8, PANEL = 9, SOIL = 10;
+        static final int CUBE = 0, SHARD = 1, CANDY = 2, LOLLI = 3, COIN = 4, TACO = 5, INGOT = 6, GIFT = 7, CAP = 8, PANEL = 9, SOIL = 10, DONUT = 11, BEAR = 12;
+        /** Model of each kind, how high its middle lies at rest, and if it lies flat on its side. */
+        private static final String[] LOOK = {null, "debris.shard", "party.candy", "party.lolli", "party.coin", "party.taco", "party.ingot", "party.gift", "debris.cap", "debris.panel", null, "party.donut", "party.bear"};
+        private static final float[] REST = {0.5f, 0.17f, 0.33f, 0.1f, 0.09f, 0.28f, 0.2f, 0.5f, 0.06f, 0.14f, 0.5f, 0.16f, 0.26f};
+        /** Its own model instead of the usual one for its kind. */
+        String look;
+        private float turnTo = Float.NaN;
+
+        Bit look(String name, float rest) {
+            look = name;
+            this.rest = rest;
+            return this;
+        }
+
+        private float rest = -1f;
+
+        private String model() {
+            return look != null ? look : LOOK[kind];
+        }
         /** 1 = burns, 2 = smokes while it flies. */
         int trail;
         int kind, rgb, hits;
@@ -777,7 +813,8 @@ abstract class Scene {
                 if (trail == 1) s.part(Fx.FLAME, true).at(x, y, z).vel(s.rr(-0.3f, 0.3f), s.rr(0f, 0.8f), s.rr(-0.3f, 0.3f)).size(size * 1.3f, 0.03f).spin(s.rr(0f, 6f), 2f).life(s.rr(0.2f, 0.4f)).color(0xFFFFE0A0, 0x80FF3A08);
                 if (trail == 2 || i % 2 == 0) s.smoke(x, y, z).size(0.1f, s.rr(0.25f, 0.5f)).life(s.rr(0.5f, 1f)).color(0xA0605A56, 0x00282424);
             }
-            float g = s.ground(x, z) + size * (kind == SHARD || kind == COIN ? 0.2f : 0.5f);
+            float g = s.ground(x, z) + size * (hits == 0 ? 0.4f : rest >= 0f ? rest : REST[kind]);
+            if (turnTo == turnTo) rx += (turnTo - rx) * Math.min(1f, dt * 12f);
             if (vy < 0f && y < g && y > g - 1.5f) {
                 y = g;
                 vy = -vy * spring;
@@ -790,7 +827,7 @@ abstract class Scene {
                     vx *= 0.8f; vz *= 0.8f;
                     sx = sy = 0f;
                     // comes to rest on a side
-                    rx = Math.round(rx / (PI / 2f)) * (PI / 2f);
+                    if (turnTo != turnTo) turnTo = kind == LOLLI || kind == TACO || kind == BEAR ? (float) Math.floor(rx / PI) * PI + PI / 2f : model() != null && kind != GIFT && kind != INGOT ? Math.round(rx / PI) * PI : Math.round(rx / (PI / 2f)) * (PI / 2f);
                 }
                 hits++;
             }
@@ -802,12 +839,22 @@ abstract class Scene {
             // nothing in your face
             float px = f.tx(x, y, z), py = f.ty(x, y, z), pz = f.tz(x, y, z);
             r *= seg((float) Math.sqrt(px * px + py * py + pz * pz), 0.5f, 2f);
+            if (!f.models && look != null) {
+                // pieces that only exist as a detailed model
+                if (kind == LOLLI) return;
+                if (kind == CUBE) r *= 0.5f;
+            }
             if (r < 0.004f) return;
             f.push();
             f.m.translate(x, y, z).rotateY(ry).rotateX(rx).scale(r);
+            if (f.models && model() != null) {
+                s.pile(f, model(), rgb);
+                f.pop();
+                return;
+            }
             switch (kind) {
                 case SHARD -> f.sheet(false, new float[]{-0.6f, 0f, -0.5f, 0.5f, 0f, -0.3f, 0.2f, 0f, 0.7f, -0.2f, 0f, 0.5f}, Fx.WHITE, Fx.a(0.6f, rgb), Fx.a(0.35f, 0xFFFFFF), true);
-                case CANDY -> {
+                case CANDY, DONUT, BEAR -> {
                     f.ball(0f, 0f, 0f, 0.42f, 0.42f, 0.5f, (i, j) -> (j / 2 & 1) == 0 ? rgb : 0xFFF6EE, 6, 0.5f, 0.12f);
                     f.wedge(-0.06f, 0.06f, 0.42f, 0.5f, -0.06f, -0.06f, 0.06f, 0.42f, 0.5f, 0.06f, rgb, 0f, 0.1f);
                     for (int e = -1; e <= 1; e += 2) {

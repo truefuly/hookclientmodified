@@ -44,7 +44,7 @@ final class CarScene extends Scene {
     }
 
     // car: way along its lane, sideways slide, turn, nose up
-    private static final float BIG = 1.2f;
+    private static final float BIG = 1.2f, S = 1.3f;
     private float u, w, turn, nose;
 
     private void car(float t) {
@@ -53,12 +53,12 @@ final class CarScene extends Scene {
         nose = 0f;
         if (t < HIT) {
             float k = t / HIT;
-            u = lerp(-from, -2.75f, (float) Math.pow(k, 1.25));
+            u = lerp(-from, -3.2f, (float) Math.pow(k, 1.25));
             nose = -0.03f;
             w = 0.35f * sin(t * 9f) * (1f - k);
         } else if (t < GO) {
             float k = out3(seg(t, HIT, STOP));
-            u = lerp(-2.75f, stop, k);
+            u = lerp(-3.2f, stop, k);
             // drift: the tail comes round, then a burnout back into the lane
             turn = -2.9f * smooth(seg(t, HIT + 0.25f, STOP)) - (TAU - 2.9f) * smooth(seg(t, STOP + 0.15f, GO - 0.02f));
             w = 1.3f * sin(PI * seg(t, HIT + 0.2f, GO));
@@ -160,7 +160,7 @@ final class CarScene extends Scene {
         // wheels: dust while racing, thick smoke and black marks while sliding
         boolean slide = during(HIT + 0.02f, GO + 0.45f);
         float yawNow = heading();
-        float rx = -sin(yawNow) * 1.7f, rz = -cos(yawNow) * 1.7f, sxn = cos(yawNow), szn = -sin(yawNow);
+        float rx = -sin(yawNow) * 1.7f, rz = -cos(yawNow) * 1.7f, sxn = cos(yawNow) * 1.26f, szn = -sin(yawNow) * 1.26f;
         if (moving) {
             for (int i = count(slide ? 190f : 100f, dt); i > 0; i--) {
                 int e = rnd.nextBoolean() ? 1 : -1;
@@ -221,7 +221,8 @@ final class CarScene extends Scene {
         wave(0f, 0f, 0f, 0.5f, 9f, 0.6f, Fx.SHOCK, 0xFFE0A0, true);
         sparks(x(-0.2f), 0.8f, 0f, 120, 16f, 0xFFFFF0C0, 0xFFFF6A1A);
         for (int i = burst(60); i > 0; i--) bit(Bit.SHARD, x(rr(-0.6f, 0.2f)), rr(0.5f, 1.3f), rr(-0.9f, 0.9f), side * rr(2f, 11f), rr(2f, 8f), rr(-5f, 5f), rr(0.1f, 0.24f), 0xBFE4FF, rr(1.2f, 2.4f));
-        for (int i = 0; i < 7; i++) bit(Bit.PANEL, x(-0.3f), 0.7f, rr(-0.7f, 0.7f), side * rr(3f, 11f), rr(5f, 11f), rr(-6f, 6f), rr(0.35f, 0.8f), i % 2 == 0 ? RED : CHROME, rr(2f, 3f)).trail = 1 + i % 2;
+        for (int i = 0; i < 7; i++) bit(Bit.PANEL, x(-0.3f), 0.7f, rr(-0.7f, 0.7f), side * rr(3f, 11f), rr(5f, 11f), rr(-6f, 6f), rr(0.35f, 0.8f), i % 2 == 0 ? RED : CHROME, rr(2f, 3f)).look(i % 3 == 1 ? "debris.strip" : "debris.panel", 0.14f).trail = 1 + i % 2;
+        for (int i = burst(26); i > 0; i--) bit(Bit.CAP, x(-0.3f), rr(0.4f, 1f), rr(-0.8f, 0.8f), side * rr(2f, 10f), rr(3f, 9f), rr(-6f, 6f), rr(0.07f, 0.15f), CHROME, rr(1.6f, 2.8f)).look(i % 5 == 0 ? "debris.spring" : i % 2 == 0 ? "debris.nut" : "debris.lamp", 0.2f);
         Bit cap = bit(Bit.CAP, x(-0.5f), 0.5f, -0.9f, side * 7f, 5f, -2.6f, 0.62f, CHROME, 3.2f);
         cap.spring = 0.62f;
         for (int i = burst(18); i > 0; i--) {
@@ -306,6 +307,113 @@ final class CarScene extends Scene {
         f.glow(px, y + 1f, 0f, 1.8f, Fx.a(0.35f * a, 0xCFE2FF));
     }
 
+    private final Studio.Style paint = new Studio.Style(), plain = new Studio.Style(), lamp = new Studio.Style(), glass = new Studio.Style();
+
+    private static Model.Part metal(String name) {
+        return Studio.part("car", name);
+    }
+
+    /** The real car; the matrix stands under its middle, in blocks * BIG. */
+    private void drawModel(Fx f, float gone, boolean brake) {
+        f.m.scale(S / BIG);
+        // the front folds where the victim was
+        float crash = t < HIT ? 0f : outBack(seg(t, HIT, HIT + 0.12f));
+        paint.dent[0] = 0.12f;
+        paint.dent[1] = 0.62f;
+        paint.dent[2] = 2.35f;
+        paint.dent[3] = crash > 0f ? 1.25f : 0f;
+        paint.push[0] = 0f;
+        paint.push[1] = 0.05f * crash;
+        paint.push[2] = -0.42f * crash;
+        f.model(metal("body"), paint);
+        f.model(metal("glass"), glass);
+        // the hood jumps open a bit and rattles
+        float flap = t < HIT ? 0f : 0.3f * sin(PI * seg(t, HIT, HIT + 0.4f)) + 0.05f + 0.035f * Math.abs(sin(t * 23f)) * (during(HIT + 0.4f, STOP) || t > GO ? 1f : 0.2f);
+        float[] d = paint.dent;
+        for (String s : new String[]{"hood", "head"}) {
+            f.push();
+            f.m.translate(0f, 0.83f, 1.2f).rotateX(-flap);
+            Studio.Style st = s.equals("head") ? lamp : paint;
+            st.dent[0] = d[0];
+            st.dent[1] = d[1] - 0.83f;
+            st.dent[2] = d[2] - 1.2f;
+            st.dent[3] = d[3];
+            System.arraycopy(paint.push, 0, st.push, 0, 3);
+            // one lamp flickers after the crash
+            lamp.glow = t < HIT ? 7f : 4f + 3f * Math.signum(sin(t * 37f) + sin(t * 23f));
+            f.model(metal(s), st);
+            f.pop();
+        }
+        paint.dent[0] = 0.12f;
+        paint.dent[1] = 0.62f;
+        paint.dent[2] = 2.35f;
+        lamp.dent[3] = 0f;
+        lamp.glow = brake ? 9f : 1.4f;
+        f.model(metal("brake"), lamp);
+        boolean blink = t > HIT && (int) (t * 5f) % 2 == 0;
+        Studio.Style amber = plain;
+        amber.glow = blink ? 7f : 0.5f;
+        f.model(metal("signal"), amber);
+        for (int e = -1; e <= 1; e += 2) {
+            // mirrors: torn off by the crash
+            f.push();
+            float k = Math.max(0f, t - HIT);
+            f.m.translate(e * 1.15f, 0.85f, 0.75f);
+            if (k > 0f) f.m.translate(e * 2.6f * k, 4.4f * k - 8.5f * k * k, 5f * k - 1.2f * k * k).rotateX(k * 11f).rotateZ(e * k * 7f);
+            if (k < 0.75f) f.model(metal(e > 0 ? "mirrorL" : "mirrorR"), plain);
+            f.pop();
+        }
+        // wheels
+        boolean spin = during(STOP, GO + 0.4f);
+        float steer = 0.7f * sin(t * 6f) * (during(HIT + 0.2f, GO) ? 0.75f : 0.2f), roll = u / (0.384f * S);
+        for (int e = -1; e <= 1; e += 2)
+            for (int r = -1; r <= 1; r += 2) {
+                f.push();
+                f.m.translate(e * 0.982f, 0.3838f, r > 0 ? 1.4857f : -1.3141f);
+                if (r > 0) f.m.rotateY(steer).rotateZ(t > HIT && e > 0 ? 0.09f * sin(roll) : 0f);
+                f.model(metal(e > 0 ? "padL" : "padR"), plain);
+                f.m.rotateX(roll + (spin && r < 0 ? (t - STOP) * 46f : 0f));
+                f.model(metal(e > 0 ? "wheelL" : "wheelR"), plain);
+                f.pop();
+            }
+        f.push();
+        f.m.translate(-0.006f, 0.655f, 0.969f).rotate(steer * 1.8f, 0f, 0.42f, -0.9f);
+        f.model(metal("steer"), plain);
+        f.pop();
+        // you, in the seat in the middle
+        f.push();
+        f.m.translate(0f, -0.15f, 0.4f).scale(0.66f);
+        boolean cheer = during(STOP, GO - 0.1f);
+        driver.draw(f, Body.pose(cheer ? "y -1; h -8 20 0; t -6 0 0; ra 60 20 0 35; la 120 0 20 40; rl 85 0 4 20; ll 85 0 4 20" : "y -1; h " + (t < HIT ? "4" : "-6") + " 0 0; t 4 0 0; ra 78 10 0 10; la 78 10 0 10; rl 85 0 4 20; ll 85 0 4 20"));
+        f.pop();
+        if (t > HIT) f.sheet(false, new float[]{-0.55f, 1.15f, 0.2f, 0.4f, 1.15f, 0.2f, 0.5f, 0.95f, 1.25f, -0.6f, 0.95f, 1.25f}, Fx.CRACK, 0xE0FFFFFF, 0xE0FFFFFF, true);
+        // beams of the headlamps
+        for (int e = -1; e <= 1; e += 2) {
+            float on = gone * (t > HIT && e > 0 ? lampFlicker() : 1f);
+            f.push();
+            f.m.translate(e * 0.72f, 0.6f, 2.1f).rotateX(PI / 2f + 0.05f);
+            f.cone(true, 0.1f, 0.05f, 1.1f, 6f, 24, Fx.a(0.045f * on, 0xFFF2C8), Fx.a(0f, 0xFFF2C8), 0f, 0f);
+            f.pop();
+            f.glow(e * 0.72f, 0.6f, 2.14f, 0.55f, Fx.a(0.7f * on, 0xFFF0C0));
+            f.sprite(true, e * 0.72f, 0.6f, 2.2f, 0.9f, 0.9f, 0.3f, Fx.FLARE, Fx.a(0.4f * on, 0xFFFFFF), false);
+            f.glow(e * 0.55f, 0.72f, -1.9f, brake ? 0.8f : 0.3f, Fx.a((brake ? 0.8f : 0.3f) * gone, 0xFF2018));
+            if (t < HIT || t > GO - 0.15f) {
+                float l = (1.5f + 0.35f * sin(t * 90f + e)) * (t > GO ? 1.5f : 1f);
+                f.push();
+                f.m.translate(e * 0.42f, 0.3f, -1.93f).rotateX(-PI / 2f);
+                f.cone(true, 0.12f, 0f, 0.02f, l, 16, Fx.a(0.9f, 0x4AA0FF), 0x00305AFF, t * 9f, 0.2f);
+                f.cone(true, 0.06f, 0f, 0.01f, l * 0.6f, 12, 0xFFFFFFFF, 0x00A0E0FF, t * 9f, 0f);
+                f.pop();
+                f.glow(e * 0.42f, 0.3f, -2.05f, 0.7f, 0xC060B0FF);
+                f.light(e * 0.42f, 0.4f, -2.5f, 0x60A8FF, 0.5f, 4.5f);
+            }
+        }
+    }
+
+    private float lampFlicker() {
+        return sin(t * 37f) + sin(t * 23f) > 0f ? 1f : 0.15f;
+    }
+
     private void drawCar(Fx f) {
         float cx = x(u), ya = heading(), gone = 1f - seg(t, GONE - 0.14f, GONE);
         float fx = sin(ya), fz = cos(ya);
@@ -316,14 +424,20 @@ final class CarScene extends Scene {
         float bump = (t < HIT ? 0.035f * Math.abs(sin(u * 1.7f)) : 0f) + over, lean = t > HIT && t < GO ? 0.11f * side * sin(PI * seg(t, HIT + 0.2f, GO)) : 0.02f * sin(t * 17f);
         float pitch = nose - (float) Math.atan2(gf - gr, 2.8f);
         boolean brake = during(HIT, GO - 0.25f);
-        decal(f, false, cx - fx * 2.9f - fz * 1.45f, w - fz * 2.9f + fx * 1.45f, fz * 2.9f, -fx * 2.9f, fx * 5.8f, fz * 5.8f, Fx.SHADOW, Fx.a(0.7f * gone, 0xFFFFFF));
+        decal(f, false, cx - fx * 3.2f - fz * 1.75f, w - fz * 3.2f + fx * 1.75f, fz * 3.5f, -fx * 3.5f, fx * 6.4f, fz * 6.4f, Fx.SHADOW, Fx.a(0.7f * gone, 0xFFFFFF));
         f.push();
-        f.m.translate(cx, (gf + gr) / 2f + bump, w).rotateY(ya).translate(0f, 0f, -1.4f).rotateX(pitch).translate(0f, 0f, 1.4f).rotateZ(lean).scale(gone * BIG);
+        f.m.translate(cx, (gf + gr) / 2f + bump, w).rotateY(ya).translate(0f, 0f, -1.7f).rotateX(pitch).translate(0f, 0f, 1.7f).rotateZ(lean).scale(gone * BIG);
 
         // lamps light the road
         for (int e = -1; e <= 1; e += 2) f.light(e * 0.6f, 1f, 5.4f, 0xFFF0C8, 0.85f, 7.5f);
         if (brake) f.light(0f, 0.7f, -3f, 0xFF2A20, 0.7f, 3.5f);
 
+        if (f.models) {
+            drawModel(f, gone, brake);
+            f.pop();
+            if (t < HIT + 0.4f || t > GO) decal(f, true, cx + fx * 6f, w + fz * 6f, 3f, 0f, Fx.GLOW, Fx.a(0.2f * gone, 0xFFF0C0));
+            return;
+        }
         float shine = 0.75f;
         // body
         f.box(-0.98f, 0.3f, -2.15f, 0.98f, 0.62f, 2.15f, RED, shine, 0.02f);

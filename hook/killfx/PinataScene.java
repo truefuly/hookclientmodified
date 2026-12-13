@@ -168,8 +168,15 @@ final class PinataScene extends Scene {
         // scraps of the donkey
         for (int i = burst(40); i > 0; i--) {
             float a = rr(0f, TAU), v = rr(2f, 8f);
-            Bit b = bit(Bit.CUBE, cos(a) * 0.3f, HANG + rr(-0.3f, 0.3f), sin(a) * 0.5f, cos(a) * v, rr(2f, 9f), sin(a) * v, rr(0.1f, 0.24f), PARTY[i % 6], rr(1.6f, 2.8f));
-            b.fall = 13f;
+            Bit b = bit(Bit.CUBE, cos(a) * 0.3f, HANG + rr(-0.3f, 0.3f), sin(a) * 0.5f, cos(a) * v, rr(2f, 9f), sin(a) * v, rr(0.1f, 0.24f), PARTY[i % 6], rr(1.6f, 2.8f)).look("donkey.scrap", 0.12f);
+            b.size *= 2.1f;
+            b.fall = 12f;
+        }
+        // legs, ears and the tail fly off in one piece
+        for (int i = 0; i < 7; i++) {
+            float a = i * TAU / 7f + rr(-0.3f, 0.3f), v = rr(3f, 6f);
+            Bit b = bit(Bit.LOLLI, cos(a) * 0.4f, HANG + rr(-0.5f, 0.4f), sin(a) * 0.6f, cos(a) * v, rr(5f, 10f), sin(a) * v, BIG, 0xFFFFFF, rr(2.2f, 3f)).look(i < 4 ? "donkey.leg" : i < 6 ? "donkey.ear" : "donkey.tail", i < 4 ? 0.13f : 0.05f);
+            b.fall = 15f;
         }
         for (int i = burst(26); i > 0; i--) {
             float a = rr(0f, TAU), v = rr(5f, 11f);
@@ -179,14 +186,15 @@ final class PinataScene extends Scene {
 
     private void sweet(float x, float y, float z, float wide, float up) {
         float a = rr(0f, TAU), v = wide * rr(0.25f, 1f);
-        int r = rnd.nextInt(16), kind = r < 7 ? Bit.CANDY : r < 10 ? Bit.LOLLI : r < 12 ? Bit.COIN : r < 13 ? Bit.TACO : r < 14 ? Bit.INGOT : r < 15 ? Bit.GIFT : Bit.CUBE;
+        int r = rnd.nextInt(18), kind = r < 6 ? Bit.CANDY : r < 8 ? Bit.LOLLI : r < 10 ? Bit.COIN : r < 11 ? Bit.TACO : r < 12 ? Bit.INGOT : r < 13 ? Bit.GIFT : r < 15 ? Bit.DONUT : Bit.BEAR;
         float size = switch (kind) {
             case Bit.CANDY -> rr(0.24f, 0.4f);
             case Bit.LOLLI -> 0.32f;
             case Bit.COIN -> 0.26f;
             case Bit.TACO -> 0.42f;
             case Bit.INGOT -> 0.28f;
-            case Bit.GIFT -> 0.3f;
+            case Bit.GIFT -> 0.34f;
+            case Bit.DONUT, Bit.BEAR -> 0.36f;
             default -> 0.22f;
         };
         bit(kind, x + cos(a) * 0.15f, y, z + sin(a) * 0.15f, cos(a) * v, up * rr(0.45f, 1.1f), sin(a) * v, size, kind == Bit.INGOT ? rnd.nextBoolean() ? 0xFFCB2E : 0x57E8DC : SWEET[rnd.nextInt(6)], Math.max(0.8f, 6.9f - t) * rr(0.82f, 1f));
@@ -268,6 +276,81 @@ final class PinataScene extends Scene {
             if (rest) dizzyStars(f, x, g + 0.95f, 1.2f, 0.4f);
         }
         if (t > COME && t < END - 0.3f) hero(f);
+        if (f.models) party(f);
+    }
+
+    private static final float[][] POLES = {{-5.4f, -0.6f}, {-3.5f, 3.6f}, {3.5f, 3.6f}, {5.4f, -0.6f}};
+    private static final Studio.Style PLAIN = new Studio.Style();
+
+    /** The garden party round it: poles with strings of lights and pennants, balloons and two confetti cannons. */
+    private void party(Fx f) {
+        float high = Math.min(5.18f, ceiling - 0.6f), end = 1f - seg(t, END - 0.45f, END - 0.1f);
+        float[][] tops = new float[4][];
+        float[] ups = new float[4];
+        for (int i = 0; i < 4; i++) {
+            float x = POLES[i][0], z = POLES[i][1], g = Math.max(-2f, ground(x, z)), up = ups[i] = outBack(seg(t, 0.3f + i * 0.07f, 0.75f + i * 0.07f)) * end;
+            tops[i] = new float[]{x, g + (high - 0.25f) * up, z};
+            if (up < 0.02f) continue;
+            decal(f, false, x, z, 0.5f, 0f, Fx.SHADOW, 0x70FFFFFF);
+            f.push();
+            f.m.translate(x, g, z).rotateY(i * 1.3f).rotateZ((1f - seg(t, 0.3f + i * 0.07f, 1.2f)) * 0.12f * sin(t * 22f)).scale(Math.min(1f, up * 1.5f), high / 5.18f * up, Math.min(1f, up * 1.5f));
+            f.model(piece("party.pole"), PLAIN);
+            f.pop();
+            // three balloons tied to each pole
+            for (int k = 0; k < 3; k++) {
+                float a = k * TAU / 3f + i, s = 0.52f * outBack(seg(t, 0.75f + i * 0.07f + k * 0.06f, 1.15f + i * 0.07f + k * 0.06f)) * end;
+                if (s > 0.02f) balloon(f, x + cos(a) * 0.3f + 0.05f * sin(t * 1.9f + k + i), tops[i][1] + 0.5f + (k == 0 ? 0.36f : 0f) + 0.05f * sin(t * 2.3f + k * 2f), z + sin(a) * 0.3f, s, PARTY[(i * 2 + k) % 6], x, tops[i][1] - 0.2f, z);
+            }
+        }
+        for (int i = 0; i < 3; i++) if (Math.min(ups[i], ups[i + 1]) > 0.5f) string(f, tops[i], tops[i + 1], i, Math.min(1f, (Math.min(ups[i], ups[i + 1]) - 0.5f) * 2f));
+        for (int s = -1; s <= 1; s += 2) {
+            float in = outBack(seg(t, WIND - 0.15f, WIND + 0.2f)) * (1f - seg(t, 6f, 6.4f));
+            if (in < 0.02f) continue;
+            float x = s * 4.4f, z = 1.2f, g = Math.max(-2f, ground(x, z)), back = 0f;
+            for (float shot : new float[]{THREE + 0.12f, s > 0 ? 4.95f : 5.25f}) if (t > shot) back += Math.exp(-(t - shot) * 7f) * Math.min(1f, (t - shot) * 30f);
+            decal(f, false, x, z, 0.7f, 0f, Fx.SHADOW, 0x80FFFFFF);
+            f.push();
+            f.m.translate(x, g + 0.45f * in, z).rotateY(PI).rotateZ(-s * (0.3f + 0.12f * back)).translate(0f, -0.2f * back, 0f).scale(in * (1f + 0.12f * back), in * (1f - 0.22f * back), in * (1f + 0.12f * back));
+            f.model(piece("party.cannon"), PLAIN);
+            f.pop();
+        }
+    }
+
+    /** A sagging string with a light or a pennant every hand's breadth. */
+    private void string(Fx f, float[] a, float[] b, int n, float k) {
+        float[] o = null;
+        int steps = 22;
+        for (int i = 0; i <= steps; i++) {
+            float q = i / (float) steps, x = a[0] + (b[0] - a[0]) * q, z = a[2] + (b[2] - a[2]) * q, sag = 4f * q * (1f - q), sway = 0.05f * sin(t * 2.1f + q * 5f + n) * sag;
+            // it swings when the piñata blows up
+            sway += 0.28f * sag * kick(t, THREE, 2.2f);
+            float y = a[1] + (b[1] - a[1]) * q - 0.75f * sag * k;
+            z += sway;
+            if (o != null) f.bar(o[0], o[1], o[2], x, y, z, 0.014f, 0x22242A, 0f, 0f);
+            o = new float[]{x, y, z};
+            if (i == 0 || i == steps) continue;
+            f.push();
+            f.m.translate(x, y, z).rotateY((float) -Math.atan2(b[2] - a[2], b[0] - a[0])).rotateX(sway * 2.5f + (i % 2 == 0 ? 0.25f * sin(t * 5f + i) : 0f));
+            if (i % 2 == 0) pile(f, "party.flag", PARTY[(i / 2 + n) % 6]);
+            else {
+                int c = PARTY[(i / 2 + n * 2) % 6];
+                float on = 0.35f + 0.65f * Math.max(0f, sin(t * 9f - i * 1.4f + n));
+                f.m.translate(0f, -0.04f, 0f).scale(1.5f);
+                pile(f, "party.socket", 0xFFFFFF);
+                pile(f, "party.bulb", Fx.mix(0x302820, Fx.mix(c, 0xFFFFFF, 0.25f), on));
+                f.glow(0f, -0.12f, 0f, 0.34f, Fx.a(0.55f * on * k, c));
+            }
+            f.pop();
+        }
+    }
+
+    /** A shiny balloon on its string. */
+    private void balloon(Fx f, float x, float y, float z, float s, int rgb, float fx, float fy, float fz) {
+        f.bar(fx, fy, fz, x, y - s * 0.6f, z, 0.008f, 0xF4F0E6, 0f, 0.1f);
+        f.push();
+        f.m.translate(x, y, z).rotateZ((fx - x) * 0.6f).rotateX((z - fz) * 0.6f).scale(s);
+        pile(f, "party.balloon", rgb);
+        f.pop();
     }
 
     private void hero(Fx f) {
@@ -311,8 +394,12 @@ final class PinataScene extends Scene {
             float s = 0.33f * in * out;
             if (s < 0.02f) continue;
             float bx = t < THREE ? sin(a) * 0.4f : x * 0.7f, by = t < THREE ? HANG + 0.95f : y - 1.5f, bz = t < THREE ? 0f : z * 0.7f;
-            f.bar(bx, by, bz, x, y - s * 1.2f, z, 0.011f, 0xF4F0E6, 0f, 0.1f);
             final int c = cs[i];
+            if (f.models) {
+                balloon(f, x, y, z, s * 2.2f, c, bx, by, bz);
+                continue;
+            }
+            f.bar(bx, by, bz, x, y - s * 1.2f, z, 0.011f, 0xF4F0E6, 0f, 0.1f);
             f.ball(x, y, z, s, s * 1.22f, s, (p, q) -> c, 11, 0.9f, 0.12f);
             f.push();
             f.m.translate(x, y - s * 1.28f, z).scale(s * 0.3f);
@@ -329,6 +416,12 @@ final class PinataScene extends Scene {
         f.m.translate(0f, HANG + 0.95f, 0f).rotateZ(a).rotateX(0.16f * sin(t * 2.1f) + 0.3f * a).rotateY(-PI / 2f + 0.5f * sin(t * 0.9f) + a * 0.9f).translate(shake, -0.95f, 0f);
         f.m.translate(0f, 0.95f, 0f).scale(BIG * (0.35f + 0.65f * in)).translate(0f, -0.95f, 0f);
         f.flash = Math.min(0.8f, hurt);
+        if (f.models) {
+            paperDonkey(f, a);
+            f.flash = 0f;
+            f.pop();
+            return;
+        }
         // rope round the belly
         f.bar(0f, 0.95f, 0f, 0f, 0.36f, 0f, 0.025f, 0xC9974F, 0f, 0f);
         // body in layers of fringed paper
@@ -375,6 +468,67 @@ final class PinataScene extends Scene {
         }
         f.flash = 0f;
         f.pop();
+    }
+
+    /** The real thing: thousands of paper strips on papier-mache. Every hit leaves a dent. */
+    private void paperDonkey(Fx f, float a) {
+        Studio.Style body = new Studio.Style();
+        float one = seg(t, ONE - 0.01f, ONE + 0.04f), two = seg(t, TWO - 0.01f, TWO + 0.04f), side = t >= TWO ? -1f : 1f, k = t >= TWO ? two : one;
+        if (k > 0f) {
+            body.dent[0] = side * 0.36f;
+            body.dent[1] = 0.05f;
+            body.dent[2] = 0.1f;
+            body.dent[3] = 0.42f;
+            body.push[0] = -side * 0.17f * k;
+        }
+        // it swells before it bursts
+        float full = seg(t, WIND + 0.2f, THREE);
+        f.push();
+        f.m.translate(0f, 0.95f, 0f).scale(0.8f, 0.5f, 0.8f).translate(0f, -0.9f, 0f);
+        f.model(piece("party.rope"), PLAIN);
+        f.pop();
+        f.push();
+        f.m.scale(1f + 0.12f * full, 1f + 0.08f * full, 1f + 0.06f * full);
+        f.model(piece("donkey.body"), body);
+        f.pop();
+        for (int e = 0; e < 4; e++) {
+            f.push();
+            f.m.translate((e & 1) == 0 ? -0.19f : 0.19f, -0.26f, e < 2 ? -0.42f : 0.4f).rotateX(0.35f * sin(t * 8f + e * 1.6f) * (0.35f + Math.abs(a))).rotateY(e * 1.57f);
+            f.model(piece("donkey.leg"), PLAIN);
+            f.pop();
+        }
+        f.push();
+        f.m.translate(0f, 0.2f, 0.5f).rotateX(0.5f);
+        f.model(piece("donkey.neck"), PLAIN);
+        f.m.translate(0f, 0.36f, 0.03f).rotateX(-0.5f).rotateZ(0.12f * sin(t * 5f)).rotateY(0.35f * sin(t * 3f));
+        f.push();
+        f.m.scale(1.3f);
+        victim.dizzy = t > ONE;
+        victim.gear = Body.NONE;
+        victim.drawHead(f);
+        f.pop();
+        for (int e = -1; e <= 1; e += 2) {
+            f.push();
+            f.m.translate(e * 0.2f, 0.62f, -0.02f).rotateZ(-e * (0.3f + 0.14f * sin(t * 7f + e))).rotateY(-e * 0.3f);
+            f.model(piece("donkey.ear"), PLAIN);
+            f.pop();
+        }
+        f.pop();
+        f.push();
+        f.m.translate(0f, 0.16f, -0.66f).rotateX(0.7f + 0.3f * sin(t * 9f)).rotateY(0.4f * sin(t * 11f));
+        f.model(piece("donkey.tail"), PLAIN);
+        f.pop();
+        // light breaks out of the cracks
+        float lit = t > TWO ? 0.5f + 0.5f * full : t > ONE ? 0.25f : 0f;
+        if (lit > 0f) {
+            float beat = 0.7f + 0.3f * sin(t * 26f);
+            for (int s = -1; s <= 1; s += 2) f.glow(s * 0.34f, 0.05f, 0.1f, 0.7f + full, Fx.a(0.55f * lit * beat, 0xFFE27A));
+            f.spot(0f, 0f, -0.9f, 0xFFD070, 1.2f * lit * beat, 2.2f);
+            for (int i = 0; i < 9; i++) {
+                float an = i * 0.698f + t * 0.5f, l = (0.7f + 0.5f * sin(i * 2.4f + t * 9f)) * lit * (1f + full);
+                f.sheet(true, new float[]{0f, 0.05f, 0f, 0f, 0.05f, 0f, 0f, 0.05f + sin(an + 0.07f) * l, cos(an + 0.07f) * l, 0f, 0.05f + sin(an - 0.07f) * l, cos(an - 0.07f) * l}, Fx.WHITE, Fx.a(0.5f * beat, 0xFFE89A), 0x00FFC040, true);
+            }
+        }
     }
 
     /** One row of crepe paper: a block with a ragged hem standing off a little. */

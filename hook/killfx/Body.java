@@ -23,6 +23,8 @@ final class Body {
     private static final float D = (float) Math.PI / 180f, PX = 0.9375f / 16f;
     static final int NONE = 0, HEADBAND = 1, PARTY_HAT = 2, BLINDFOLD = 3, SPACE_HELMET = 4;
 
+    private static final Studio.Style PLAIN = new Studio.Style();
+
     class_2960 skin;
     boolean slim, legacy;
     float texH = 64f;
@@ -256,11 +258,22 @@ final class Body {
                 }
                 f.push();
                 f.m.translate(0f, armor[0] != null ? 8.9f : 8.3f, 0f).rotateZ(0.12f);
+                if (f.models) {
+                    f.m.scale(7.4f);
+                    f.model(Scene.piece("party.hat"), PLAIN);
+                    f.pop();
+                    return;
+                }
                 f.lathe(new float[]{0f, 3f, 0.2f}, new float[]{0f, 0f, 6.6f}, 18, (i, j) -> Fx.hue((j / 3) / 6f, 0.72f, 1f), 0.25f, 0.15f);
                 f.ball(0f, 6.8f, 0f, 0.95f, 0xFFF04A, 6, 0.2f, 0.4f);
                 f.pop();
             }
             case SPACE_HELMET -> {
+                if (f.models) {
+                    f.model(Scene.piece("party.helm"), PLAIN);
+                    f.model(Scene.piece("party.visor"), PLAIN);
+                    return;
+                }
                 f.box(-5.4f, -1.2f, -5.4f, 5.4f, 0.4f, 5.4f, 0xE8ECF2, 0.6f, 0f);
                 f.box(-5.9f, 1.5f, -1.6f, -5.1f, 5f, 1.6f, 0xD8382C, 0.5f, 0f);
                 f.box(5.1f, 1.5f, -1.6f, 5.9f, 5f, 1.6f, 0xD8382C, 0.5f, 0f);
@@ -309,6 +322,10 @@ final class Body {
         if (bat && right && f.ghost > 0.99f) {
             f.push();
             f.m.translate(x + w / 2f, -9f, 0f).rotateX(Scene.PI / 2f);
+            if (f.models) {
+                f.m.translate(0f, -4f, 0f).scale(34f, 27f, 34f);
+                f.model(Scene.piece("party.bat"), PLAIN);
+            } else
             f.lathe(new float[]{0f, 0.95f, 0.95f, 0.55f, 0.6f, 1.25f, 1.75f, 1.8f, 1.2f, 0f}, new float[]{-4f, -4f, -3.2f, -2.8f, 3f, 10f, 17f, 20.5f, 21.8f, 22f}, 14,
                 (a, j) -> a >= 2 && a <= 3 ? ((j + a) & 1) == 0 ? 0xD4202A : 0xF4F0E4 : a == 5 ? 0xB97A3C : 0xCB8B48, 0.35f, 0f);
             f.pop();

@@ -123,6 +123,12 @@ public final class Fx {
             } catch (Throwable e) {
                 System.err.println("Hook: kill animation sprites missing: " + e);
             }
+            try {
+                Studio.load();
+            } catch (Throwable e) {
+                modelsBroken = true;
+                System.err.println("Hook: kill animation models missing: " + e);
+            }
         }, "Hook kill sprites");
         t.setDaemon(true);
         t.start();
@@ -173,7 +179,15 @@ public final class Fx {
     float flash;
     /** Alpha of skinned boxes. */
     float ghost = 1f;
-    private final List<float[]> lights = new ArrayList<>();
+    private List<float[]> lights = new ArrayList<>();
+    /** Detailed models; without them (old graphics card, low detail) the scenes use their simple shapes. */
+    private final Studio studio = new Studio();
+    private static boolean modelsBroken;
+    static boolean wantModels = true;
+    boolean models;
+    /** 1 = the sun is up, and the colour of the ground. */
+    float day = 1f;
+    int land = 0x7A6A50;
     int quads;
 
     void begin() {
@@ -189,6 +203,24 @@ public final class Fx {
         softOk = compiled(SOFT_ALPHA, SOURCES) && compiled(SOFT_ADD, SOURCES);
         glossOk = compiled(GLOSSY, SOURCES);
         world.begin();
+        models = false;
+        if (wantModels && !modelsBroken) try {
+            studio.begin();
+            models = Studio.ready();
+        } catch (Throwable t) {
+            noModels(t);
+        }
+    }
+
+    private void noModels(Throwable t) {
+        modelsBroken = true;
+        models = false;
+        System.err.println("Hook: detailed kill animation models switched off: " + t);
+        t.printStackTrace();
+    }
+
+    static boolean modelsReady() {
+        return modelsBroken || !wantModels || Studio.ready();
     }
 
     static boolean compiled(RenderPipeline p, class_12289 sources) {
@@ -209,7 +241,29 @@ public final class Fx {
         this.auraK = 0f;
         this.flash = 0f;
         this.ghost = 1f;
-        lights.clear();
+        this.day = day;
+        // the models keep the old list until the frame is drawn
+        lights = new ArrayList<>();
+    }
+
+    /** A model piece at the current place. */
+    void model(Model.Part part, Studio.Style style) {
+        if (models) studio.add(this, part, style, part.kind, null, null, lights);
+    }
+
+    /** A glowing see-through spirit, moved by its bones when it has some. */
+    void spirit(Model.Part part, Studio.Style style, float[] bones) {
+        if (models) studio.add(this, part, style, Studio.GHOST, null, bones, lights);
+    }
+
+    /** Many copies of one small model: each is three rows of its matrix (camera space) and a colour. */
+    void crowd(Model.Part part, Studio.Style style, List<float[]> copies) {
+        if (models && !copies.isEmpty()) studio.add(this, part, style, part.kind, copies, null, lights);
+    }
+
+    /** Where a copy of a crowd stands: the current matrix and its colour. */
+    float[] copy(int rgb) {
+        return new float[]{m.m00(), m.m10(), m.m20(), m.m30(), m.m01(), m.m11(), m.m21(), m.m31(), m.m02(), m.m12(), m.m22(), m.m32(), (rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, 1f};
     }
 
     void push() {
@@ -229,6 +283,11 @@ public final class Fx {
         float[] l = {tx(x, y, z), ty(x, y, z), tz(x, y, z), (rgb >> 16 & 255) / 255f * strength, (rgb >> 8 & 255) / 255f * strength, (rgb & 255) / 255f * strength, radius};
         lights.add(l);
         world.lamp(l[0], l[1], l[2], l[3] * 0.8f, l[4] * 0.8f, l[5] * 0.8f, radius * 1.35f);
+    }
+
+    /** A lamp that shines on this scene's shapes only, not on the blocks. */
+    void spot(float x, float y, float z, int rgb, float strength, float radius) {
+        lights.add(new float[]{tx(x, y, z), ty(x, y, z), tz(x, y, z), (rgb >> 16 & 255) / 255f * strength, (rgb >> 8 & 255) / 255f * strength, (rgb & 255) / 255f * strength, radius});
     }
 
     /** Pressure wave: a ball shell that bends what is behind it. */
@@ -264,10 +323,16 @@ public final class Fx {
                 faces.add(class_310.method_1551().method_1531().method_4619(e.getKey()).method_71659());
             }
             GpuBuffer solidVertices = solids == null ? null : SOLID.getVertexFormat().uploadImmediateVertexBuffer(solids.method_60818());
+            if (models) try {
+                studio.upload();
+            } catch (Throwable t) {
+                noModels(t);
+            }
             if (wantWorld && world.ready()) {
                 try {
                     try (RenderPass pass = world.shadows(proj, view, target)) {
                         if (solids != null) cast(pass, World.CASTER, solidVertices, solids, null);
+                        if (models) studio.cast(pass, ubo, world.ubo());
                     }
                     for (int i = 0; i < bodies.size(); i++) {
                         class_9801 mesh = bodies.get(i);
@@ -285,11 +350,14 @@ public final class Fx {
             try (class_9801 mesh = solids) {
                 draw(mesh, solidVertices, glossOk ? GLOSSY : SOLID, transforms, null, target, true);
             }
+            studio(Studio.SOLID, target);
             for (int i = 0; i < bodies.size(); i++) {
                 try (class_9801 mesh = bodies.get(i)) {
                     draw(mesh, null, SKIN, transforms, faces.get(i), target, true);
                 }
             }
+            studio(Studio.GLASS, target);
+            studio(Studio.GHOST, target);
             draw(alpha, softOk ? SOFT_ALPHA : PLAIN_ALPHA, transforms, atlasView, target, !softOk);
             draw(add, softOk ? SOFT_ADD : PLAIN_ADD, transforms, atlasView, target, !softOk);
             // words last, so no glow washes them out
@@ -298,6 +366,16 @@ public final class Fx {
             broken = true;
             System.err.println("Hook: kill animations switched off: " + t);
             t.printStackTrace();
+        }
+    }
+
+    private void studio(int look, class_276 target) {
+        if (!models || !studio.has(look)) return;
+        GpuTextureView color = RenderSystem.outputColorTextureOverride != null ? RenderSystem.outputColorTextureOverride : target.method_71639();
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Hook kill models", color, OptionalInt.empty(), target.method_71640(), OptionalDouble.empty())) {
+            studio.draw(pass, look, ubo);
+        } catch (Throwable t) {
+            noModels(t);
         }
     }
 

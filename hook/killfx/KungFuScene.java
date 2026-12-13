@@ -54,12 +54,113 @@ final class KungFuScene extends Scene {
         return ceiling < 7f ? 0f : Math.min(seg(t, HIYA, HIYA + 0.25f), 1f - seg(t, DOWN + 0.1f, DOWN + 0.5f));
     }
 
+    private Spirit.Path flight;
+    private static final Studio.Style PLAIN = new Studio.Style();
+
+    /** The dragon winds up round the uppercut, turns over in the sky and dives into the ground with the victim. */
+    private void dragon(Fx f) {
+        if (!f.models || ceiling < 10f || t < WIND - 0.05f || t > 5f) return;
+        if (flight == null) {
+            float[][] p = new float[15][];
+            float low = ground(0f, 2.8f), r = 2.15f, cz = 1.05f;
+            p[0] = new float[]{1.2f, low - 5f, cz + 1.4f};
+            for (int i = 0; i < 11; i++) {
+                float a = 0.35f + i * 0.76f;
+                p[i + 1] = new float[]{sin(a) * r, low - 0.6f + i * 0.78f + (i > 8 ? (i - 8) * 0.15f : 0f), cz + cos(a) * r};
+            }
+            p[12] = new float[]{1.1f, low + 8.6f, planted * 0.5f + 1.2f};
+            p[13] = new float[]{0f, 3.2f, planted + 0.15f};
+            p[14] = new float[]{0f, -6f, planted};
+            flight = new Spirit.Path(p);
+        }
+        float size = 0.95f, down = flight.length - 6f + 0.6f;
+        float head = t < SLAM ? lerp(3.4f, down - 8.2f, (float) Math.pow(seg(t, WIND, SLAM), 0.82f)) : t < DOWN ? lerp(down - 8.2f, down, in2(seg(t, SLAM, DOWN))) : down + (t - DOWN) * 21f;
+        float hot = seg(t, SLAM - 0.1f, SLAM + 0.05f), k = 1f - seg(t, 4.7f, 5f);
+        Studio.Style st = new Studio.Style().tint(Fx.mix(0x2496FF, 0xFF7A14, hot));
+        st.time = t;
+        st.alpha = k;
+        f.spirit(piece("dragon.dragon"), st, Spirit.dragon(flight, head, size, t, 0.14f + 0.16f * sin(t * 13f)));
+        org.joml.Vector3f h = flight.get(head + 0.9f);
+        int c = Fx.mix(CHI, FIRE, hot);
+        if (t < DOWN) {
+            f.light(h.x, h.y, h.z, c, 0.9f, 7f);
+            f.glow(h.x, h.y, h.z, 2.2f, Fx.a(0.4f, c));
+        }
+        for (int i = 1; i < 5; i++) {
+            org.joml.Vector3f q = flight.get(head - i * 2.6f);
+            f.glow(q.x, q.y, q.z, 2.2f, Fx.a(0.09f * k, c));
+        }
+    }
+
+    private static final float[][] POSTS = {{-3.5f, 0.4f}, {3.5f, 0.4f}, {-4.4f, 4.2f}, {4.4f, 4.2f}};
+    private Boolean gate;
+
+    /** The place the fight happens: a temple gate, lanterns and a gong grow out of the ground. */
+    private void temple(Fx f) {
+        if (!f.models) return;
+        float end = in2(seg(t, GONE - 0.1f, GONE + 0.55f));
+        float quake = (float) Math.exp(-Math.max(0f, t - DOWN) * 2.2f) * (t > DOWN ? 1f : 0f);
+        if (gate == null) gate = ceiling > 9.5f && freeAlong(0f, 1f, planted + 8.5f) > planted + 7.5f;
+        if (gate) {
+            float z = planted + 6.6f, up = out3(seg(t, 0.04f, 0.62f)) - end, g = Math.min(ground(-3.3f, z), Math.min(ground(3.3f, z), ground(0f, z)));
+            if (up > 0.01f) {
+                f.push();
+                f.m.translate(0.03f * quake * sin(t * 47f), Math.max(-2f, g) + 0.1f - 9.4f * (1f - up), z).rotateY(PI).rotateZ(0.012f * quake * sin(t * 31f));
+                f.model(piece("temple.gate"), PLAIN);
+                f.pop();
+            }
+        }
+        for (int i = 0; i < POSTS.length; i++) {
+            float x = POSTS[i][0], z = POSTS[i][1], g = Math.max(-2f, ground(x, z)), up = out3(seg(t, 0.02f + i * 0.04f, 0.4f + i * 0.04f)) - end;
+            if (up < 0.01f) continue;
+            decal(f, false, x, z, 0.5f, 0f, Fx.SHADOW, Fx.a(0.5f * up, 0xFFFFFF));
+            f.push();
+            f.m.translate(x, g - 3.4f * (1f - up), z).rotateY(x > 0f ? PI : 0f);
+            f.model(piece("temple.post"), PLAIN);
+            float swing = 0.07f * sin(t * 2.6f + i) + 0.4f * quake * sin(t * 9f + i * 2f) + 0.22f * (float) Math.exp(-t * 2f) * sin(t * 11f);
+            f.m.translate(0.62f, 2.78f, 0f).rotateZ(swing).rotateX(swing * 0.6f).rotateY(x > 0f ? 0f : PI);
+            f.model(piece("temple.lantern"), LIT);
+            f.glow(0f, -0.42f, 0f, 1.1f, Fx.a(0.3f, 0xFF5A2A));
+            f.pop();
+            if (i < 2) f.light(x * 0.82f, g + 2.2f * up, z, 0xFF6A30, 0.45f, 4.5f);
+            else f.spot(x * 0.82f, g + 2.2f * up, z, 0xFF6A30, 0.7f, 5f);
+        }
+        float x = 2.7f, z = planted + 1.9f, g = Math.max(-2f, ground(x, z)), up = out3(seg(t, 0f, 0.34f)) - end;
+        if (up > 0.01f) {
+            float hit = 0f;
+            for (float at : new float[]{0.05f, 4.75f}) if (t > at) hit += (float) Math.exp(-(t - at) * 1.7f) * sin((t - at) * 8.5f);
+            decal(f, false, x, z, 1.1f, 0f, Fx.SHADOW, Fx.a(0.55f * up, 0xFFFFFF));
+            f.push();
+            f.m.translate(x, g - 3f * (1f - up), z).rotateY(PI - 0.32f);
+            f.model(piece("temple.frame"), PLAIN);
+            f.m.translate(0f, 2.42f, 0f).rotateX(0.42f * hit + 0.25f * quake * sin(t * 8f)).translate(0f, -0.97f, 0f);
+            f.model(piece("temple.gong"), PLAIN);
+            f.pop();
+        }
+    }
+
+    private static final Studio.Style LIT = new Studio.Style().glow(2.4f);
+
+    /** Giant grandmaster of light, fighting along with you. */
+    private void master(Fx f, float k, float s, float jump, float z, float[] p, int c) {
+        Studio.Style st = new Studio.Style().tint(Fx.mix(0xFF8418, 0x2E9CFF, seg(t, WIND, WIND + 0.2f)));
+        st.alpha = k;
+        st.time = t;
+        f.push();
+        f.m.translate(0f, Math.max(-1f, ground(0f, Math.min(z, planted))) + jump - 1.2f * (1f - smooth(k)), z).rotateY(PI).scale(s);
+        f.spirit(piece("monk.monk"), st, Spirit.monk(p));
+        f.pop();
+    }
+
     private void spirit(Fx f) {
         float k = spirit(t);
         if (k <= 0.01f) return;
         float s = 4.1f * (0.85f + 0.15f * k), z = planted + 4.2f, jump = t > UPPER && t < SLAM ? 0.9f * smooth(seg(t, UPPER, AIR)) : t >= SLAM ? 0.9f * (1f - in2(seg(t, SLAM, DOWN))) : 0f;
         float[] p = t < UPPER ? moves.get(t) : t < SLAM ? Body.mix(Body.pose("t -16 30 0; h 10 0 0; ra 178 0 18 30; la 60 20 20 80; rl -14 0 14 10; ll 20 0 14 30"), Body.pose("t -22 40 0; h 14 0 0; ra 196 0 10 60; la 70 20 20 80; rl -14 0 14 10; ll 20 0 14 30"), seg(t, AIR, SLAM))
             : Body.mix(Body.pose("t -22 40 0; h 14 0 0; ra 196 0 10 60; la 70 20 20 80; rl -14 0 14 10; ll 20 0 14 30"), Body.pose("t 44 -24 0; h -22 0 0; ra 62 0 6 0; la -30 0 30 40; rl -24 0 12 12; ll 48 0 12 46; y -3"), in2(seg(t, SLAM, DOWN)));
+        int c = t > WIND ? CHI : FIRE;
+        if (f.models) master(f, k, s, jump, z, p, c);
+        else {
         f.push();
         f.m.translate(0f, Math.max(-1f, ground(0f, Math.min(z, planted))) + jump, z).rotateY(PI).scale(s);
         f.aura = t > WIND ? 0x66C8FF : 0xFFB63A;
@@ -72,9 +173,9 @@ final class KungFuScene extends Scene {
         f.auraK = 0f;
         f.ghost = 1f;
         f.pop();
-        int c = t > WIND ? CHI : FIRE;
-        f.sprite(true, 0f, 4.4f + jump, z + 1f, 7.5f, 7.5f, t * 0.7f, Fx.RAYS, Fx.a(0.22f * k, c), false);
-        f.glow(0f, 4f + jump, z + 0.8f, 6.5f, Fx.a(0.16f * k, c));
+        }
+        f.sprite(true, 0f, 4.4f + jump, z + 1f, 7.5f, 7.5f, t * 0.7f, Fx.RAYS, Fx.a((f.models ? 0.1f : 0.22f) * k, c), false);
+        f.glow(0f, 4f + jump, z + 0.8f, 6.5f, Fx.a((f.models ? 0.07f : 0.16f) * k, c));
         f.light(0f, 3.4f, z - 2f, c, 0.55f * k, 13f);
     }
 
@@ -106,6 +207,13 @@ final class KungFuScene extends Scene {
         if (t < STOP) for (int i = count(110f, dt); i > 0; i--) {
             int c = Fx.mix(groundRgb, 0xE8E0D0, 0.6f);
             smoke(hx + rr(-0.3f, 0.3f), ground(hx, hz) + 0.12f, hz).vel(rr(-1f, 1f), rr(0.2f, 1.2f), rr(-1.5f, 0.5f)).drag(2f).size(0.2f, rr(0.7f, 1.2f)).life(rr(0.5f, 0.9f)).color(Fx.a(0.55f, c), Fx.a(0f, c));
+        }
+        if (at(0.03f)) {
+            // the place rises out of the ground
+            sound("rubble", 0.8f, 0.8f, 0f, 0f, 2f);
+            for (float[] p : POSTS) dustRing(p[0], p[1], 8, 2.2f, 0.28f, Fx.mix(groundRgb, 0xE8E0D0, 0.5f));
+            dustRing(2.7f, planted + 1.9f, 12, 2.6f, 0.3f, Fx.mix(groundRgb, 0xE8E0D0, 0.5f));
+            if (ceiling > 9.5f) for (int s = -1; s <= 1; s += 2) for (float x : new float[]{3.3f, 5f}) dustRing(s * x, planted + 6.6f, 14, 3.4f, 0.5f, Fx.mix(groundRgb, 0xE8E0D0, 0.5f));
         }
         if (at(STOP)) {
             dustRing(0f, -1.2f, 18, 4f, 0.35f, Fx.mix(groundRgb, 0xE8E0D0, 0.6f));
@@ -261,7 +369,9 @@ final class KungFuScene extends Scene {
         if (during(WIND, UPPER)) f.light(-0.3f, 0.8f, -0.9f, CHI, 1.3f * seg(t, WIND, UPPER), 5f);
         if (during(HIYA, 1.2f)) f.light(0f, 1f, -1.6f, 0xFFA030, 0.8f, 5f);
         if (during(BOOM, BOOM + 0.5f)) f.light(0f, 1.2f, planted, 0xFFA040, 2f * (1f - seg(t, BOOM, BOOM + 0.5f)), 10f);
+        temple(f);
         spirit(f);
+        dragon(f);
         // pillar of power under the uppercut
         float pillar = seg(t, UPPER, UPPER + 0.05f) * (1f - seg(t, UPPER + 0.12f, UPPER + 0.5f));
         if (pillar > 0.01f) {

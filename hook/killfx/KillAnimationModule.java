@@ -54,6 +54,8 @@ public final class KillAnimationModule extends Module {
     private final ModeSetting<Kills> kills = new ModeSetting<Kills>(EncryptedString.of("Whose Kills"), Kills.Mine, Kills.class);
     private final BooleanSetting mobs = new BooleanSetting(EncryptedString.of("Mobs Too"), false);
     private final NumberSetting volume = new NumberSetting(EncryptedString.of("Volume"), 0.0, 100.0, 80.0, 5.0);
+    /** Only for tests: how it looks without the detailed models. */
+    private static final boolean PLAIN = Boolean.getBoolean("hook.killfx.plain");
     private final ModeSetting<Detail> detail = new ModeSetting<Detail>(EncryptedString.of("Detail"), Detail.High, Detail.class);
     private final BooleanSetting hideBody = new BooleanSetting(EncryptedString.of("Hide Dead Body"), true);
     private final BooleanSetting shake = new BooleanSetting(EncryptedString.of("Camera Shake"), true);
@@ -327,8 +329,8 @@ public final class KillAnimationModule extends Module {
             if (!alive) this.scenes.remove(i);
         }
         class_243 cam = RenderUtils.getCamera().method_71156();
+        Fx.wantWorld = Fx.wantModels = this.detail.getValue() != Detail.Low && !PLAIN;
         this.fx.begin();
-        Fx.wantWorld = this.detail.getValue() != Detail.Low;
         this.trembling = 0f;
         for (Scene s : this.scenes) {
             double dx = s.ox - cam.field_1352, dy = s.oy - cam.field_1351, dz = s.oz - cam.field_1350;
