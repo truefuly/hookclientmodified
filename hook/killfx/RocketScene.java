@@ -3,16 +3,16 @@ package hook.killfx;
 /** A rocket is put together around the victim, counts down and takes them to a very surprised moon. */
 final class RocketScene extends Scene {
     private static final float SEAT = 1.05f, THREE = 1.3f, TWO = 1.75f, ONE = 2.2f, FIRE = 2.65f, GO = 3.15f, MOON = 5.55f, AWAY = 7.6f;
-    private static final float R = 0.62f, ZR = 0.85f;
+    private static final float R = 0.62f, BIG = 1.45f, ZR = 1.1f;
     private static final int WHITE = 0xF2F3F6, RED = 0xD8262C, STEEL = 0x8E97A6, GOLD = 0xFFD76A;
-    private final float mx, my, mz, mr = 9f;
+    private final float mx, my, mz, mr = 17f;
     private final Body astronaut;
 
     RocketScene(Place p) {
         super(p, 8.3f);
         this.mx = 0f;
-        this.my = 38f;
-        this.mz = 44f;
+        this.my = 43f;
+        this.mz = 50f;
         this.astronaut = victim;
     }
 
@@ -40,16 +40,20 @@ final class RocketScene extends Scene {
         }
         for (int i = 0; i < 3; i++) if (at(0.45f + i * 0.2f)) {
             sound("clank", 1f, 0.8f + i * 0.2f, 0f, 1f + i, ZR);
-            float y = 1f + i * 1.5f;
-            for (int k = burst(14); k > 0; k--) {
+            real("block.anvil.land", 0.45f, 0.6f + i * 0.15f, 0f, 1f, ZR);
+            shake(0.32f);
+            float y = (1f + i * 1.5f) * BIG;
+            lamp(0f, y, ZR - 1.4f, 0xFFD090, 1f, 7f, 0.2f);
+            for (int k = burst(26); k > 0; k--) {
                 float a = rr(0f, TAU);
-                spark(cos(a) * R, y, ZR + sin(a) * R).vel(cos(a) * rr(2f, 6f), rr(-1f, 3f), sin(a) * rr(2f, 6f));
+                spark(cos(a) * R * BIG, y, ZR + sin(a) * R * BIG).vel(cos(a) * rr(2f, 6f), rr(-1f, 3f), sin(a) * rr(2f, 6f));
             }
-            wave(0f, y, ZR, 0.5f, 1.7f, 0.25f, Fx.RING, 0xFFF0C0, false);
+            wave(0f, y, ZR, 0.7f, 2.6f, 0.25f, Fx.RING, 0xFFF0C0, false);
             if (i == 0) dustRing(0f, ZR, 16, 4.5f, 0.35f, dust);
         }
         if (at(SEAT)) {
             sound("clank", 0.7f, 1.6f, 0f, 1.5f, 0f);
+            shake(0.2f);
             part(Fx.FLARE, true).at(0f, 2.9f, 0f).size(1f, 0.2f).life(0.3f).spin(0f, 4f);
         }
         if (at(THREE)) count(Fx.THREE, false);
@@ -60,9 +64,24 @@ final class RocketScene extends Scene {
             w.rise = 0.4f;
             sound("count_go", 0.7f, 1f, 0f, 1f, 0f);
             sound("rocket", 1f, 1f, 0f, 1f, ZR);
-            wave(0f, 0f, ZR, 0.8f, 8f, 0.7f, Fx.SHOCK, 0xFFC070, true);
+            sound("boom", 1f, 0.85f, 0f, 1f, ZR);
+            real("entity.generic.explode", 0.8f, 0.6f, 0f, 1f, ZR);
+            fireball(0f, 0.7f, ZR, 1.5f);
+            wave(0f, 0f, ZR, 0.8f, 13f, 0.8f, Fx.SHOCK, 0xFFC070, true);
             part(Fx.GLOW, true).at(0f, 0.6f, ZR).size(5f, 2f).life(0.4f).color(0xFFFFF0C0, 0x60FF7A20).fadeIn(0.02f);
-            chunks(0f, ZR, 20, 5f);
+            chunks(0f, ZR, 46, 9f);
+        }
+        if (during(FIRE, MOON)) shaking = Math.max(shaking, 0.62f * (1f - seg(t, GO + 0.2f, GO + 1.6f)));
+        if (at(GO)) {
+            sound("scream", 0.9f, 1f, 0f, 3f, 0f);
+            shock(0f, 1f, ZR, 14f, 0.05f, 0.8f);
+        }
+        // rings of pressed air while it breaks through the sound barrier
+        if (during(GO + 0.3f, GO + 1.5f) && (int) (t * 7f) != (int) (before * 7f)) wave(0f, ry + 2f, rz, 1f, 5f, 0.5f, Fx.RING, 0xE8F4FF, false);
+        if (at(GO + 0.75f)) {
+            sound("boom", 0.9f, 1.3f, 0f, 6f, 3f);
+            shock(0f, ry + 3f, rz, 18f, 0.05f, 0.7f);
+            wave(0f, ry + 3f, rz, 1f, 12f, 0.5f, Fx.SHOCK, 0xFFFFFF, false);
         }
         // steam from the vents before ignition
         if (during(SEAT, FIRE)) for (int i = count(46f, dt); i > 0; i--) {
@@ -70,22 +89,22 @@ final class RocketScene extends Scene {
             smoke(e * 0.7f, rr(0.4f, 0.7f), ZR).vel(e * rr(1.5f, 4f), rr(-0.2f, 0.7f), rr(-0.7f, 0.7f)).drag(2.2f).size(0.16f, rr(0.6f, 1f)).life(rr(0.5f, 1f)).color(0x90FFFFFF, 0x00F0F4FF);
         }
         // clouds rolling over the ground
-        if (during(FIRE, GO + 0.55f)) for (int i = count(150f, dt); i > 0; i--) {
-            float a = rr(0f, TAU), v = rr(4f, 10f), g = Math.max(-1f, ground(0f, ZR));
-            smoke(cos(a) * 0.5f, g + rr(0.1f, 0.5f), ZR + sin(a) * 0.5f).vel(cos(a) * v, rr(0.2f, 1.8f), sin(a) * v).drag(1.9f).size(0.5f, rr(1.5f, 2.9f)).life(rr(1f, 2.2f)).color(0xC8F0ECE6, 0x00B8B4B0);
+        if (during(FIRE, GO + 0.55f)) for (int i = count(210f, dt); i > 0; i--) {
+            float a = rr(0f, TAU), v = rr(5f, 15f), g = Math.max(-1f, ground(0f, ZR));
+            smoke(cos(a) * 0.5f, g + rr(0.1f, 0.5f), ZR + sin(a) * 0.5f).vel(cos(a) * v, rr(0.2f, 1.8f), sin(a) * v).drag(1.9f).size(0.6f, rr(1.8f, 3.6f)).life(rr(1f, 2.2f)).color(0xC8F0ECE6, 0x00B8B4B0);
         }
         if (during(FIRE, MOON)) {
             float nx = 0f, ny = ry - 0.1f, nz = rz, s = sin(lean), c = cos(lean);
             float speed = t > GO ? 8f : 11f;
             for (int i = count(150f, dt); i > 0; i--) {
-                float k = rnd.nextFloat(), px = rr(-0.22f, 0.22f), v = speed * rr(0.6f, 1.2f);
-                part(Fx.FLAME, true).at(nx + px, ny, nz + rr(-0.22f, 0.22f)).vel(px * 3f, -c * v, -s * v).drag(2.4f).size(rr(0.4f, 0.65f), 0.12f).spin(rr(0f, 6f), rr(-4f, 4f)).life(rr(0.2f, 0.5f)).color(0xFFFFF4C0, 0xA0FF4A10);
+                float k = rnd.nextFloat(), px = rr(-0.34f, 0.34f), v = speed * rr(0.6f, 1.2f);
+                part(Fx.FLAME, true).at(nx + px, ny, nz + rr(-0.22f, 0.22f)).vel(px * 3f, -c * v, -s * v).drag(2.4f).size(rr(0.55f, 0.95f), 0.15f).spin(rr(0f, 6f), rr(-4f, 4f)).life(rr(0.2f, 0.5f)).color(0xFFFFF4C0, 0xA0FF4A10);
             }
             // the trail that stays in the sky
             if (t > GO) for (int i = count(95f, dt); i > 0; i--) {
                 float b = t - rnd.nextFloat() * dt;
                 rocket(b);
-                smoke(rr(-0.2f, 0.2f), ry - 0.7f, rz + rr(-0.2f, 0.2f)).vel(rr(-0.7f, 0.7f), rr(-2.2f, -0.6f), rr(-0.7f, 0.7f)).drag(1.2f).size(0.5f, rr(1.3f, 2.2f)).life(rr(1.5f, 2.8f)).color(0xC0F6F2EE, 0x00C8C8D0);
+                smoke(rr(-0.2f, 0.2f), ry - 0.7f, rz + rr(-0.2f, 0.2f)).vel(rr(-0.7f, 0.7f), rr(-2.2f, -0.6f), rr(-0.7f, 0.7f)).drag(1.2f).size(0.6f, rr(1.6f, 2.9f)).life(rr(1.5f, 2.8f)).color(0xC0F6F2EE, 0x00C8C8D0);
             }
             rocket(t);
             for (int i = count(40f, dt); i > 0; i--) spark(0f, ry, rz).vel(rr(-4f, 4f), rr(-12f, -4f), rr(-4f, 4f)).life(rr(0.4f, 1f));
@@ -111,7 +130,9 @@ final class RocketScene extends Scene {
     }
 
     private void count(int word, boolean last) {
-        Word w = word(word, 0f, 3.9f, -0.8f, 1.15f, 0.42f);
+        Word w = word(word, 0f, 3.9f, -0.8f, 1.3f, 0.42f);
+        shake(0.22f);
+        lamp(0f, 2f, -0.5f, 0xFFB050, 0.9f, 9f, 0.3f);
         w.rise = 0f;
         w.rot = 0f;
         sound("count", 0.7f, 1f, 0f, 1f, 0f);
@@ -122,8 +143,16 @@ final class RocketScene extends Scene {
     private void arrive() {
         float y = my - mr * 0.75f, z = mz - mr * 0.7f;
         sound("bighit", 0.9f, 0.8f, 0f, 14f, 10f);
+        sound("boom", 1f, 0.7f, 0f, 10f, 8f);
+        shake(0.6f);
+        lamp(0f, 22f, 16f, 0xFFE0A0, 1.1f, 60f, 0.6f);
+        shock(mx, y, z, 26f, 0.05f, 0.9f);
+        for (int i = burst(26); i > 0; i--) {
+            float a = rr(0f, TAU), v = rr(4f, 14f);
+            bit(Bit.CUBE, mx, y, z, cos(a) * v, rr(0f, 14f), -rr(2f, 12f), rr(0.4f, 1.1f), i % 2 == 0 ? 0xFBEBB2 : 0xDDC47E, rr(1.2f, 2.2f));
+        }
         sound("twinkle", 1f, 1f, 0f, 14f, 10f);
-        Word w = word(Fx.MOONWORD, mx, my + mr + 3.6f, mz - 4f, 6.5f, 1.9f);
+        Word w = word(Fx.MOONWORD, mx, my + mr + 4f, mz - 5f, 9f, 1.9f);
         w.rise = 1f;
         wave(mx, y, z, 1f, 14f, 0.8f, Fx.SHOCK, GOLD, false);
         wave(mx, y, z, 1f, 9f, 0.6f, Fx.RING, 0xFFFFFF, false);
@@ -156,11 +185,11 @@ final class RocketScene extends Scene {
         boolean burns = during(FIRE, MOON);
         if (burns) {
             float k = seg(t, FIRE, FIRE + 0.15f) * (0.9f + 0.1f * sin(t * 60f));
-            f.light(0f, ry - 0.8f, rz, 0xFFA040, 2.1f * k, 11f);
+            f.light(0f, ry - 0.8f, rz - 0.6f, 0xFFA040, 1.9f * k, 16f);
             float near = 1f - seg(ry, 1f, 11f);
-            decal(f, true, 0f, ZR, 6f, 0f, Fx.GLOW, Fx.a(0.85f * k * near, 0xFF9A3A));
+            decal(f, true, 0f, ZR, 7f, 0f, Fx.GLOW, Fx.a(0.4f * k * near, 0xFF9A3A));
         }
-        if (t > FIRE + 0.2f) decal(f, false, 0f, ZR, 2.6f, 0.4f, Fx.SHADOW, Fx.a(0.9f * (1f - seg(t, 7f, 8.2f)), 0xFFFFFF));
+        if (t > FIRE + 0.2f) decal(f, false, 0f, ZR, 3.4f, 0.4f, Fx.SHADOW, Fx.a(0.9f * (1f - seg(t, 7f, 8.2f)), 0xFFFFFF));
         pad(f);
         moon(f);
         if (t < SEAT) {
@@ -177,7 +206,7 @@ final class RocketScene extends Scene {
         if (k <= 0.01f) return;
         float g = Math.max(-1f, ground(0f, ZR));
         f.push();
-        f.m.translate(0f, g, ZR).scale(k, k, k);
+        f.m.translate(0f, g, ZR).scale(k * 1.4f, k, k * 1.4f);
         f.box(-1.45f, 0f, -1.45f, 1.45f, 0.16f, 1.45f, 0x3A4049, 0.4f, 0f);
         for (int e = 0; e < 4; e++) {
             f.push();
@@ -196,7 +225,7 @@ final class RocketScene extends Scene {
         // launch tower that swings away
         float open = smooth(seg(t, FIRE - 0.1f, GO)) * 1.25f;
         f.push();
-        f.m.translate(1.75f, 0f, 0.3f).rotateZ(-open * 0.55f);
+        f.m.translate(1.6f, 0f, 0.3f).rotateZ(-open * 0.55f).scale(0.8f, 1.35f, 0.8f);
         for (int e = 0; e < 4; e++) f.box((e & 1) * 0.5f - 0.03f, 0f, (e >> 1) * 0.5f - 0.03f, (e & 1) * 0.5f + 0.03f, 4.6f, (e >> 1) * 0.5f + 0.03f, 0xC2402A, 0.4f, 0f);
         for (int i = 0; i < 8; i++) {
             float y = i * 0.57f;
@@ -227,7 +256,7 @@ final class RocketScene extends Scene {
             if (k <= 0f) continue;
             float fall = (1f - in2(k)) * 11f, bump = t > land ? 0.14f * (1f - outElastic(seg(t, land, land + 0.5f))) : 0f;
             f.push();
-            f.m.translate(0f, fall + i * 1.5f, 0f).rotateY((1f - k) * 4f).scale(1f + bump, 1f - bump, 1f + bump);
+            f.m.translate(0f, fall + i * 1.5f * BIG, 0f).rotateY((1f - k) * 4f).scale(BIG * (1f + bump), BIG * (1f - bump), BIG * (1f + bump));
             if (i == 0) engine(f);
             else if (i == 1) hull(f);
             else nose(f);
@@ -238,7 +267,7 @@ final class RocketScene extends Scene {
             astronaut.gear = Body.SPACE_HELMET;
             float scared = t < FIRE ? 0.25f : 0.7f;
             f.push();
-            f.m.translate(0f, 0.95f, -R - 0.2f).rotateY(PI);
+            f.m.translate(0f, 0.95f, -R * BIG - 0.2f).rotateY(PI);
             float[] p = Body.mix(Body.pose("ra 12 0 24 10; la 12 0 24 10; rl 4 0 5 6; ll 4 0 5 6"), Body.flail(t * 1.1f, 1f), stuck ? 0.15f : scared).clone();
             if (stuck) {
                 p = Body.pose("h -8 0 0; ra 160 0 " + Math.round(30 + 20 * sin(t * 12f)) + " 15; la 20 0 20 60").clone();
@@ -259,8 +288,9 @@ final class RocketScene extends Scene {
     }
 
     private void rope(Fx f, float y) {
+        final float W = R * BIG;
         float tight = outBack(seg(t, SEAT, SEAT + 0.25f));
-        float[][] c = {{-R - 0.04f, 0.1f}, {-0.5f, -R - 0.1f}, {-0.34f, -R - 0.42f}, {0.34f, -R - 0.42f}, {0.5f, -R - 0.1f}, {R + 0.04f, 0.1f}};
+        float[][] c = {{-W - 0.04f, 0.1f}, {-0.66f, -W + 0.12f}, {-0.36f, -W - 0.42f}, {0.36f, -W - 0.42f}, {0.66f, -W + 0.12f}, {W + 0.04f, 0.1f}};
         for (int i = 0; i + 1 < c.length; i++) f.bar(c[i][0], y, c[i][1] * tight, c[i + 1][0], y + (i % 2 == 0 ? 0.04f : -0.04f), c[i + 1][1] * tight, 0.045f, 0xC9974F, 0.05f, 0f);
     }
 
@@ -303,6 +333,8 @@ final class RocketScene extends Scene {
     }
 
     private void plume(Fx f) {
+        f.push();
+        f.m.scale(BIG);
         float k = outBack(seg(t, FIRE, FIRE + 0.3f)), big = t > GO ? 1.25f : 0.5f + 0.45f * seg(t, FIRE, GO);
         for (int i = 0; i < 3; i++) {
             float w = (0.46f - i * 0.12f) * (1f + 0.1f * sin(t * 70f + i * 2f)), l = (4.4f - i * 1.1f) * big * k * (1f + 0.14f * sin(t * 53f + i));
@@ -312,6 +344,7 @@ final class RocketScene extends Scene {
         f.glow(0f, -0.5f, 0f, 2.1f * k, Fx.a(0.85f, 0xFFA040));
         f.glow(0f, -0.35f, 0f, 0.9f * k, Fx.a(0.9f, 0xFFF4D0));
         for (int i = 0; i < 4; i++) f.glow(0f, -0.9f - i * 0.62f * big, 0f, (0.42f - i * 0.06f) * k, Fx.a(0.7f, 0xFFF0C0));
+        f.pop();
     }
 
     /** Blocky-faced cheese moon with craters. */
@@ -321,7 +354,7 @@ final class RocketScene extends Scene {
         boolean hit = t > MOON;
         float wob = hit ? 1f - outElastic(seg(t, MOON, MOON + 1.2f)) : 0f;
         f.sprite(true, mx, my, mz + 3f, mr * 3.2f * k, mr * 3.2f * k, t * 0.12f, Fx.RAYS, Fx.a(0.28f, GOLD), false);
-        f.glow(mx, my, mz + 2f, mr * 2.7f * k, Fx.a(0.5f, 0xFFE9A8));
+        f.glow(mx, my, mz + 2f, mr * 2.4f * k, Fx.a(0.32f, 0xFFE9A8));
         f.push();
         f.m.translate(mx, my + 0.35f * sin(t * 1.6f), mz).rotateX(-0.62f).rotateZ(0.1f * sin(t * 1.3f)).scale(mr * k * (1f + 0.2f * wob), mr * k * (1f - 0.2f * wob), mr * k);
         f.bright = 1f;

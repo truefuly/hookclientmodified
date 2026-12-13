@@ -5,7 +5,7 @@ final class PinataScene extends Scene {
     private static final float POP = 0.6f, COME = 0.85f, MISS = 1.5f, ONE = 2.5f, TWO = 3.15f, WIND = 3.45f, THREE = 4.1f, END = 7.2f;
     private static final int[] PARTY = {0xFF4F9A, 0xFFC928, 0x2CC9B8, 0xFF7A2A, 0x7BD63A, 0x9A5CF0};
     private static final int[] SWEET = {0xFF3D6E, 0xFFB81F, 0x2BB8FF, 0x5ED63A, 0xB65CFF, 0xFF7A2A};
-    private static final float HANG = 1.55f;
+    private static final float HANG = 1.95f, BIG = 1.35f;
     private final Body hero;
     private final float roof;
     private final Body.Track swings = new Body.Track().to(0f, 0f, "ra 60 20 10 40; la 70 40 0 60")
@@ -25,13 +25,29 @@ final class PinataScene extends Scene {
         this.hero = killer.copy();
         this.hero.gear = Body.BLINDFOLD;
         this.hero.bat = true;
-        this.roof = Math.max(3.4f, Math.min(5.4f, ceiling - 0.9f));
+        this.roof = Math.max(4.2f, Math.min(6.4f, ceiling - 0.9f));
     }
 
     @Override
     float speed() {
         float k = Math.min(seg(t, THREE - 0.1f, THREE - 0.02f), 1f - seg(t, THREE + 0.08f, THREE + 0.2f));
         return 1f - 0.75f * k;
+    }
+
+    /** Two paper cannons left and right. */
+    private void cannon(float side) {
+        float x = side * 4.4f, z = 1.2f, g = ground(x, z);
+        sound("burst", 0.9f, 1.15f, x, 0.5f, z);
+        real("entity.firework_rocket.large_blast", 0.8f, 1.1f, x, 0.5f, z);
+        lamp(x, g + 1f, z, 0xFFE0A0, 1.5f, 8f, 0.3f);
+        shake(0.3f);
+        part(Fx.FLARE, true).at(x, g + 0.6f, z).size(2.2f, 0.4f).life(0.22f).spin(0f, 3f).color(0xFFFFFFFF, 0x80FFC060);
+        for (int i = burst(150); i > 0; i--) {
+            float v = rr(0.35f, 1f);
+            part(Fx.WHITE, false).at(x, g + 0.5f, z).vel(-side * rr(1f, 8f) * v, rr(9f, 17f) * v, rr(-3.5f, 3.5f) * v).drag(1.7f).fall(5f).flutter().bounce(0f).size(rr(0.05f, 0.1f), 0.06f).spin(rr(0f, 6f), rr(-7f, 7f)).life(rr(1.8f, 3.2f)).color(Fx.a(1f, PARTY[i % 6]), Fx.a(1f, PARTY[(i + 2) % 6])).fadeIn(0.01f);
+        }
+        for (int i = burst(14); i > 0; i--) part(Fx.STREAK, false).at(x, g + 0.5f, z).vel(-side * rr(2f, 8f), rr(8f, 15f), rr(-3f, 3f)).drag(1.5f).fall(7f).stretch(0.16f).size(0.1f, 0.07f).life(rr(1f, 1.7f)).color(Fx.a(1f, PARTY[i % 6]), Fx.a(0.8f, PARTY[(i + 2) % 6]));
+        for (int i = burst(10); i > 0; i--) smoke(x, g + 0.5f, z).vel(-side * rr(0f, 3f), rr(1f, 5f), rr(-1f, 1f)).drag(2.2f).size(0.3f, rr(0.9f, 1.5f)).life(rr(0.6f, 1.2f)).color(0xB0FFFFFF, 0x00E8E0F4);
     }
 
     /** Swing angle of the hanging donkey, pushed by every hit. */
@@ -61,6 +77,14 @@ final class PinataScene extends Scene {
             }
             part(Fx.RAYS, true).at(0f, 1.5f, 0.3f).size(1f, 3.6f).life(0.5f).spin(0f, 2f).color(0xC0FFE27A, 0x00FF5A9A);
         }
+        if (at(THREE + 0.12f)) {
+            cannon(1f);
+            cannon(-1f);
+        }
+        if (at(4.95f)) cannon(1f);
+        if (at(5.25f)) cannon(-1f);
+        if (at(THREE + 0.15f)) sound("cheer", 0.9f, 1f, 0f, 2f, 0f);
+        if (at(WIND)) sound("riser", 0.8f, 1f, 0f, 1.5f, 0f);
         if (at(COME)) puff(hx(), 1f, hz(), 16);
         if (during(POP, 3.4f)) for (int i = count(7f, dt); i > 0; i--)
             part(Fx.NOTE, false).at(rr(-1.6f, 1.6f), rr(1.4f, 2.6f), rr(-0.5f, 1f)).vel(rr(-0.4f, 0.4f), rr(0.8f, 1.5f), 0f).size(0.16f, 0.24f).spin(rr(-0.4f, 0.4f), rr(-1f, 1f)).life(1.1f).color(Fx.a(1f, PARTY[rnd.nextInt(6)]), Fx.a(0.6f, 0xFFFFFF));
@@ -84,10 +108,11 @@ final class PinataScene extends Scene {
             for (int i = count(75f * k, dt); i > 0; i--) sweet(0f, 0.6f, 0f, 2.8f, 9.5f);
             for (int i = count(190f * k, dt); i > 0; i--) paper(0f, 0.8f, 0f, 3.2f, 10.5f);
         }
-        if (at(4.75f) || at(5.15f) || at(5.6f)) {
+        if (at(4.45f) || at(4.75f) || at(4.95f) || at(5.15f) || at(5.4f) || at(5.6f) || at(5.85f)) {
             float x = rr(-4f, 4f), y = Math.min(ceiling - 1f, rr(5f, 7.5f)), z = rr(1f, 5f), hue = rnd.nextFloat();
             play(net.minecraft.class_3417.field_15188, 0.8f, rr(0.9f, 1.3f), x, y, z);
-            if (t < 4.9f) sound("partyhorn", 0.6f, 1.1f, 0f, 1f, 0f);
+            lamp(x, y, z, Fx.hue(hue, 0.6f, 1f), 1.3f, 13f, 0.5f);
+            if (t > 4.6f && t < 4.9f) sound("partyhorn", 0.6f, 1.1f, 0f, 1f, 0f);
             firework(x, y, z, hue);
         }
         if (during(THREE + 0.3f, 6.2f)) for (int i = count(26f, dt); i > 0; i--) {
@@ -116,7 +141,9 @@ final class PinataScene extends Scene {
         float a = swing(t);
         sound("bonk", 1f, 1f, 0f, 1.5f, 0f);
         sound("punch", 0.8f, 1.2f, 0f, 1.5f, 0f);
-        impact(x * 0.35f, HANG, -0.4f, 1.5f, 0xFFD23A);
+        real("entity.player.attack.crit", 0.9f, 0.8f, 0f, 1.5f, 0f);
+        shake(0.2f);
+        impact(x * 0.35f, HANG, -0.4f, 2.2f, 0xFFD23A);
         word(word, x, 3f, -0.7f, 0.78f, 0.6f);
         for (int i = burst(sweets); i > 0; i--) sweet(0f, HANG, 0f, 4f, 3f);
         confetti(0f, HANG, 0f, 45, 6f);
@@ -126,14 +153,18 @@ final class PinataScene extends Scene {
     private void burstOpen() {
         sound("burst", 1f, 1f, 0f, 1.5f, 0f);
         sound("bighit", 0.9f, 1.1f, 0f, 1.5f, 0f);
-        Word w = word(Fx.FIESTA, 0f, 3.6f, -0.6f, 1.1f, 1.8f);
+        sound("boom", 1f, 1.25f, 0f, 1.5f, 0f);
+        shake(0.9f);
+        shock(0f, HANG, 0f, 12f, 0.06f, 0.6f);
+        lamp(0f, HANG, 0f, 0xFFD080, 2.2f, 16f, 0.6f);
+        Word w = word(Fx.FIESTA, 0f, 4f, -0.6f, 1.25f, 1.8f);
         w.rise = 0.7f;
-        impact(0f, HANG, 0f, 3f, 0xFFE27A);
-        wave(0f, 0f, 0f, 0.5f, 7f, 0.7f, Fx.SHOCK, 0xFF7AB8, true);
+        impact(0f, HANG, 0f, 4f, 0xFFE27A);
+        wave(0f, 0f, 0f, 0.5f, 11f, 0.7f, Fx.SHOCK, 0xFF7AB8, true);
         wave(0f, HANG, 0f, 0.4f, 5f, 0.5f, Fx.RING, 0x7AE8FF, false);
-        part(Fx.RAYS, true).at(0f, HANG, 0.4f).size(2f, 6f).life(0.8f).spin(0f, 1.8f).color(0xD0FFE27A, 0x00FF5A9A);
-        for (int i = burst(70); i > 0; i--) sweet(0f, HANG, 0f, 7.5f, 8f);
-        confetti(0f, HANG, 0f, 330, 12f);
+        part(Fx.RAYS, true).at(0f, HANG, 0.4f).size(3f, 9f).life(0.8f).spin(0f, 1.8f).color(0xD0FFE27A, 0x00FF5A9A);
+        for (int i = burst(110); i > 0; i--) sweet(0f, HANG, 0f, 9f, 10f);
+        confetti(0f, HANG, 0f, 480, 15f);
         // scraps of the donkey
         for (int i = burst(40); i > 0; i--) {
             float a = rr(0f, TAU), v = rr(2f, 8f);
@@ -150,7 +181,7 @@ final class PinataScene extends Scene {
         float a = rr(0f, TAU), v = wide * rr(0.25f, 1f);
         int r = rnd.nextInt(16), kind = r < 7 ? Bit.CANDY : r < 10 ? Bit.LOLLI : r < 12 ? Bit.COIN : r < 13 ? Bit.TACO : r < 14 ? Bit.INGOT : r < 15 ? Bit.GIFT : Bit.CUBE;
         float size = switch (kind) {
-            case Bit.CANDY -> rr(0.2f, 0.3f);
+            case Bit.CANDY -> rr(0.24f, 0.4f);
             case Bit.LOLLI -> 0.32f;
             case Bit.COIN -> 0.26f;
             case Bit.TACO -> 0.42f;
@@ -173,9 +204,9 @@ final class PinataScene extends Scene {
 
     private void firework(float x, float y, float z, float hue) {
         int c = Fx.hue(hue, 0.6f, 1f), c2 = Fx.hue(hue + 0.14f, 0.8f, 1f);
-        part(Fx.GLOW, true).at(x, y, z).size(2.6f, 1f).life(0.3f).color(0xFFFFFFFF, Fx.a(0.2f, c)).fadeIn(0.02f);
-        for (int i = burst(55); i > 0; i--) {
-            float a = rr(0f, TAU), e = (float) Math.asin(rr(-1f, 1f)), v = rr(4.5f, 6.5f);
+        part(Fx.GLOW, true).at(x, y, z).size(4f, 1.5f).life(0.3f).color(0xFFFFFFFF, Fx.a(0.2f, c)).fadeIn(0.02f);
+        for (int i = burst(80); i > 0; i--) {
+            float a = rr(0f, TAU), e = (float) Math.asin(rr(-1f, 1f)), v = rr(7f, 10.5f);
             part(Fx.STREAK, true).at(x, y, z).vel(cos(a) * cos(e) * v, sin(e) * v, sin(a) * cos(e) * v).drag(1.9f).fall(2.5f).stretch(0.12f).size(0.09f, 0.03f).life(rr(0.7f, 1.1f)).color(Fx.a(1f, c), Fx.a(0.8f, c2));
         }
     }
@@ -185,7 +216,7 @@ final class PinataScene extends Scene {
     }
 
     private float hz() {
-        return -1.75f;
+        return -2f;
     }
 
     private static float headBounce(int i) {
@@ -206,6 +237,11 @@ final class PinataScene extends Scene {
     @Override
     void draw(Fx f) {
         if (t > THREE && t < THREE + 1f) f.light(0f, 1.6f, 0f, 0xFFD890, 1.2f * (1f - seg(t, THREE, THREE + 1f)), 8f);
+        // coloured party lights wander over the ground
+        if (t > POP) for (int i = 0; i < 3; i++) {
+            float a = t * (1.6f + i * 0.35f) + i * TAU / 3f, on = seg(t, POP, POP + 0.2f) * (1f - seg(t, 6.4f, END)) * (0.75f + 0.25f * sin(t * 12f + i * 2f));
+            f.light(cos(a) * 3.6f, 1.5f, sin(a) * 3f + 0.5f, Fx.hue(t * 0.22f + i / 3f, 0.85f, 1f), 0.85f * on, 5.5f);
+        }
         if (t < POP) {
             // blown up like a balloon
             float k = smooth(seg(t, 0.02f, POP)), wob = sin(t * 34f) * 0.07f * k, fat = 1f + 0.75f * k;
@@ -291,7 +327,7 @@ final class PinataScene extends Scene {
         decal(f, false, sin(a) * 0.8f, 0f, 0.95f, 0f, Fx.SHADOW, 0x80FFFFFF);
         f.push();
         f.m.translate(0f, HANG + 0.95f, 0f).rotateZ(a).rotateX(0.16f * sin(t * 2.1f) + 0.3f * a).rotateY(-PI / 2f + 0.5f * sin(t * 0.9f) + a * 0.9f).translate(shake, -0.95f, 0f);
-        f.m.scale(0.35f + 0.65f * in);
+        f.m.translate(0f, 0.95f, 0f).scale(BIG * (0.35f + 0.65f * in)).translate(0f, -0.95f, 0f);
         f.flash = Math.min(0.8f, hurt);
         // rope round the belly
         f.bar(0f, 0.95f, 0f, 0f, 0.36f, 0f, 0.025f, 0xC9974F, 0f, 0f);

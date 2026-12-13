@@ -61,9 +61,23 @@ public final class Fx {
     private static final String FSH = BLOCKS + "uniform sampler2D Sampler0;\nuniform sampler2D DepthSampler;\nin vec2 uv;\nin vec4 tint;\nflat in float hard;\nout vec4 fragColor;\n"
         + "float lin(float z) {\n    float n = Depth.x;\n    float f = Depth.y;\n    return 2.0 * n * f / (f + n - (z * 2.0 - 1.0) * (f - n));\n}\n"
         + "void main() {\n    vec4 c = texture(Sampler0, uv) * tint;\n    float scene = lin(texture(DepthSampler, gl_FragCoord.xy / Screen.xy).r);\n    float me = lin(gl_FragCoord.z);\n"
+        + "    if (hard < 0.5 && uv.y < 0.125 && uv.x < 0.5) {\n        // smoke: thin towards the light = bright side, thick = shaded side\n        vec2 a = dFdx(uv), b = dFdy(uv);\n"
+        + "        vec2 d = (a / max(1e-7, length(a)) * Screen.z + b / max(1e-7, length(b)) * Screen.w) * 0.017;\n        float t = texture(Sampler0, uv + d).a * 0.6 + texture(Sampler0, uv + d * 1.9).a * 0.4;\n        float o = texture(Sampler0, uv - d * 1.3).a;\n"
+        + "        c.rgb *= clamp(0.84 + 0.75 * (o - t), 0.5, 1.3);\n    }\n"
         + "    if (hard > 0.5) {\n        if (me > scene + 0.004 + me * 0.0025) discard;\n    } else {\n        // soft: fades where it touches blocks, so puffs never cut a hard line\n        c.a *= clamp((scene - me) / Depth.z, 0.0, 1.0) * smoothstep(0.2, 1.1, me);\n    }\n"
         + "    if (c.a < 0.003) discard;\n    fragColor = c;\n}\n";
-    private static final class_12289 SOURCES = (id, type) -> SHADER.equals(id) ? type == ShaderType.VERTEX ? VSH : FSH : null;
+    /** Solid things: paint, glass and metal mirror the sky. How shiny a corner is travels in its alpha. */
+    private static final class_2960 GLOSS = class_2960.method_60655("hook", "core/killfx_gloss");
+    private static final String GLOSS_V = BLOCKS + "in vec3 Position;\nin vec4 Color;\nout vec4 tint;\nout vec3 pos;\nvoid main() {\n    gl_Position = ProjMat * ViewMat * vec4(Position, 1.0);\n    pos = Position;\n    tint = Color;\n}\n";
+    private static final String GLOSS_F = BLOCKS + "in vec4 tint;\nin vec3 pos;\nout vec4 fragColor;\nvoid main() {\n    vec3 c = tint.rgb;\n    float shine = (1.0 - tint.a) * 1.25;\n    if (shine > 0.01) {\n"
+        + "        vec3 n = normalize(cross(dFdx(pos), dFdy(pos)));\n        if (dot(n, pos) > 0.0) n = -n;\n        vec3 v = normalize(pos), r = reflect(v, n), sun = vec3(0.36, 0.84, -0.41);\n"
+        + "        float f = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-v, n)), 4.0);\n        vec3 sky = mix(vec3(0.86, 0.91, 0.97), vec3(0.30, 0.50, 0.86), clamp(r.y * 1.5, 0.0, 1.0));\n"
+        + "        sky += 0.25 * smoothstep(0.75, 1.0, sin(r.x * 7.0 + r.z * 4.0)) * smoothstep(0.1, 0.5, r.y);\n        vec3 env = mix(vec3(0.20, 0.20, 0.17), sky, smoothstep(-0.06, 0.05, r.y)) * Depth.w;\n"
+        + "        c = mix(c, env, shine * (0.08 + 0.62 * f)) + pow(max(0.0, dot(r, normalize(sun))), 60.0) * 1.3 * shine * Depth.w;\n    }\n    fragColor = vec4(c, 1.0);\n}\n";
+    private static final class_12289 SOURCES = (id, type) -> SHADER.equals(id) ? type == ShaderType.VERTEX ? VSH : FSH : GLOSS.equals(id) ? type == ShaderType.VERTEX ? GLOSS_V : GLOSS_F : null;
+    private static final RenderPipeline GLOSSY = RenderPipeline.builder(new RenderPipeline.Snippet[0]).withLocation(class_2960.method_60655("hook", "pipeline/killfx_gloss")).withVertexShader(GLOSS).withFragmentShader(GLOSS)
+        .withUniform("Projection", class_10789.field_60031).withUniform("KillFx", class_10789.field_60031).withoutBlend().withDepthWrite(true).withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST).withCull(false)
+        .withVertexFormat(class_290.field_1576, VertexFormat.class_5596.field_27382).build();
 
     private static final RenderPipeline SOLID = plain("killfx_solid", "core/position_color", class_290.field_1576, false, null, true);
     private static final RenderPipeline SKIN = plain("killfx_skin", "core/position_tex_color", class_290.field_1575, true, BlendFunction.TRANSLUCENT, true);
@@ -94,7 +108,10 @@ public final class Fx {
     private static ByteBuffer data;
     private static volatile class_1011 loaded;
     private static volatile boolean loading;
-    private static boolean softOk, broken;
+    private static boolean softOk, glossOk, broken;
+    /** Shadows and light on the real blocks; off at low detail. */
+    final World world = new World();
+    static boolean wantWorld = true;
 
     /** Reads the sprite sheet in the background, so the first kill does not stutter. */
     static void warmUp() {
@@ -136,10 +153,10 @@ public final class Fx {
 
     // ------------------------------------------------------------------ one frame
 
-    private final class_9799 solidBytes = new class_9799(1 << 20), alphaBytes = new class_9799(1 << 19), addBytes = new class_9799(1 << 19);
+    private final class_9799 solidBytes = new class_9799(1 << 20), alphaBytes = new class_9799(1 << 19), addBytes = new class_9799(1 << 19), topBytes = new class_9799(1 << 12);
     private final Map<class_2960, class_9799> skinBytes = new LinkedHashMap<>();
     private final Map<class_2960, class_287> skins = new LinkedHashMap<>();
-    private class_287 solid, alpha, add;
+    private class_287 solid, alpha, add, top;
     private final Matrix4f view = new Matrix4f();
     Matrix4f m = new Matrix4f();
     private final ArrayDeque<Matrix4f> stack = new ArrayDeque<>();
@@ -148,6 +165,10 @@ public final class Fx {
     float rx, ry, rz, ux, uy, uz;
     /** How bright the place is, 0..1. */
     float bright = 1f;
+    private float placeBright = 1f;
+    /** Colour over skinned boxes and how strong (spirits). */
+    int aura;
+    float auraK;
     /** White flash over everything solid (when something gets hit). */
     float flash;
     /** Alpha of skinned boxes. */
@@ -162,24 +183,30 @@ public final class Fx {
         solid = new class_287(solidBytes, VertexFormat.class_5596.field_27382, class_290.field_1576);
         alpha = new class_287(alphaBytes, VertexFormat.class_5596.field_27382, class_290.field_1575);
         add = new class_287(addBytes, VertexFormat.class_5596.field_27382, class_290.field_1575);
+        top = new class_287(topBytes, VertexFormat.class_5596.field_27382, class_290.field_1575);
         skins.clear();
         quads = 0;
-        softOk = compiled(SOFT_ALPHA) && compiled(SOFT_ADD);
+        softOk = compiled(SOFT_ALPHA, SOURCES) && compiled(SOFT_ADD, SOURCES);
+        glossOk = compiled(GLOSSY, SOURCES);
+        world.begin();
     }
 
-    private static boolean compiled(RenderPipeline p) {
+    static boolean compiled(RenderPipeline p, class_12289 sources) {
         try {
-            return RenderSystem.getDevice().precompilePipeline(p, SOURCES).isValid();
+            return RenderSystem.getDevice().precompilePipeline(p, sources).isValid();
         } catch (Throwable t) {
             return false;
         }
     }
 
     /** Starts the next scene: its own light, no leftovers of the one before. */
-    void scene(double x, double y, double z, float yaw, float bright) {
+    void scene(double x, double y, double z, float yaw, float bright, float day) {
+        world.scene(x, y, z, bright, day);
         while (!stack.isEmpty()) pop();
         m.identity().translate((float) x, (float) y, (float) z).rotateY(yaw);
         this.bright = bright;
+        this.placeBright = bright;
+        this.auraK = 0f;
         this.flash = 0f;
         this.ghost = 1f;
         lights.clear();
@@ -199,7 +226,14 @@ public final class Fx {
     /** A lamp: lights solid shapes and smoke near it. Position goes through the current matrix. */
     void light(float x, float y, float z, int rgb, float strength, float radius) {
         if (strength <= 0.01f) return;
-        lights.add(new float[]{tx(x, y, z), ty(x, y, z), tz(x, y, z), (rgb >> 16 & 255) / 255f * strength, (rgb >> 8 & 255) / 255f * strength, (rgb & 255) / 255f * strength, radius});
+        float[] l = {tx(x, y, z), ty(x, y, z), tz(x, y, z), (rgb >> 16 & 255) / 255f * strength, (rgb >> 8 & 255) / 255f * strength, (rgb & 255) / 255f * strength, radius};
+        lights.add(l);
+        world.lamp(l[0], l[1], l[2], l[3] * 0.8f, l[4] * 0.8f, l[5] * 0.8f, radius * 1.35f);
+    }
+
+    /** Pressure wave: a ball shell that bends what is behind it. */
+    void shock(float x, float y, float z, float radius, float width, float strength) {
+        world.shock(tx(x, y, z), ty(x, y, z), tz(x, y, z), radius, width, strength);
     }
 
     float tx(float x, float y, float z) { return m.m00() * x + m.m10() * y + m.m20() * z + m.m30(); }
@@ -215,19 +249,51 @@ public final class Fx {
             Matrix4f proj = HalloweenSky.projection();
             data.clear();
             view.get(0, data);
-            put(64, proj.m32() / (proj.m22() - 1f), proj.m32() / (proj.m22() + 1f), 0.45f, 0f);
-            put(80, target.field_1482, target.field_1481, 0f, 0f);
+            put(64, proj.m32() / (proj.m22() - 1f), proj.m32() / (proj.m22() + 1f), 0.45f, placeBright);
+            float sx = rx * World.SUN.x + ry * World.SUN.y + rz * World.SUN.z, sy = ux * World.SUN.x + uy * World.SUN.y + uz * World.SUN.z;
+            put(80, target.field_1482, target.field_1481, sx, sy);
             data.position(0);
             data.limit(96);
             RenderSystem.getDevice().createCommandEncoder().writeToBuffer(ubo.slice(), data);
             GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().method_71106(new Matrix4f((Matrix4fc) RenderSystem.getModelViewMatrix()).mul(view), new Vector4f(1f, 1f, 1f, 1f), new Vector3f(), new Matrix4f());
-            draw(solid, SOLID, transforms, null, target, true);
+            class_9801 solids = solid.method_60794();
+            List<class_9801> bodies = new ArrayList<>();
+            List<GpuTextureView> faces = new ArrayList<>();
             for (Map.Entry<class_2960, class_287> e : skins.entrySet()) {
-                class_1044 tex = class_310.method_1551().method_1531().method_4619(e.getKey());
-                draw(e.getValue(), SKIN, transforms, tex.method_71659(), target, true);
+                bodies.add(e.getValue().method_60794());
+                faces.add(class_310.method_1551().method_1531().method_4619(e.getKey()).method_71659());
+            }
+            GpuBuffer solidVertices = solids == null ? null : SOLID.getVertexFormat().uploadImmediateVertexBuffer(solids.method_60818());
+            if (wantWorld && world.ready()) {
+                try {
+                    try (RenderPass pass = world.shadows(proj, view, target)) {
+                        if (solids != null) cast(pass, World.CASTER, solidVertices, solids, null);
+                    }
+                    for (int i = 0; i < bodies.size(); i++) {
+                        class_9801 mesh = bodies.get(i);
+                        if (mesh == null) continue;
+                        GpuBuffer vertices = SKIN.getVertexFormat().uploadImmediateVertexBuffer(mesh.method_60818());
+                        try (RenderPass pass = world.more()) {
+                            cast(pass, World.CASTER_SKIN, vertices, mesh, faces.get(i));
+                        }
+                    }
+                    world.apply(target);
+                } catch (Throwable t) {
+                    world.fail(t);
+                }
+            }
+            try (class_9801 mesh = solids) {
+                draw(mesh, solidVertices, glossOk ? GLOSSY : SOLID, transforms, null, target, true);
+            }
+            for (int i = 0; i < bodies.size(); i++) {
+                try (class_9801 mesh = bodies.get(i)) {
+                    draw(mesh, null, SKIN, transforms, faces.get(i), target, true);
+                }
             }
             draw(alpha, softOk ? SOFT_ALPHA : PLAIN_ALPHA, transforms, atlasView, target, !softOk);
             draw(add, softOk ? SOFT_ADD : PLAIN_ADD, transforms, atlasView, target, !softOk);
+            // words last, so no glow washes them out
+            draw(top, softOk ? SOFT_ALPHA : PLAIN_ALPHA, transforms, atlasView, target, !softOk);
         } catch (Throwable t) {
             broken = true;
             System.err.println("Hook: kill animations switched off: " + t);
@@ -239,10 +305,28 @@ public final class Fx {
         data.putFloat(at, a).putFloat(at + 4, b).putFloat(at + 8, c).putFloat(at + 12, d);
     }
 
+    private void cast(RenderPass pass, RenderPipeline pipeline, GpuBuffer vertices, class_9801 mesh, GpuTextureView tex) {
+        RenderSystem.class_5590 seq = RenderSystem.getSequentialBuffer(VertexFormat.class_5596.field_27382);
+        int count = mesh.method_60822().comp_751();
+        GpuBuffer index = seq.method_68274(count);
+        pass.setPipeline(pipeline);
+        pass.setUniform("KillWorld", world.ubo());
+        if (tex != null) pass.bindTexture("Sampler0", tex, RenderSystem.getSamplerCache().method_75294(FilterMode.NEAREST));
+        pass.setVertexBuffer(0, vertices);
+        pass.setIndexBuffer(index, seq.method_31924());
+        pass.drawIndexed(0, 0, count, 1);
+    }
+
     private void draw(class_287 builder, RenderPipeline pipeline, GpuBufferSlice transforms, GpuTextureView tex, class_276 target, boolean depth) {
         try (class_9801 mesh = builder.method_60794()) {
+            draw(mesh, null, pipeline, transforms, tex, target, depth);
+        }
+    }
+
+    private void draw(class_9801 mesh, GpuBuffer uploaded, RenderPipeline pipeline, GpuBufferSlice transforms, GpuTextureView tex, class_276 target, boolean depth) {
+        {
             if (mesh == null) return;
-            GpuBuffer vertices = pipeline.getVertexFormat().uploadImmediateVertexBuffer(mesh.method_60818());
+            GpuBuffer vertices = uploaded != null ? uploaded : pipeline.getVertexFormat().uploadImmediateVertexBuffer(mesh.method_60818());
             RenderSystem.class_5590 seq = RenderSystem.getSequentialBuffer(VertexFormat.class_5596.field_27382);
             int count = mesh.method_60822().comp_751();
             GpuBuffer index = seq.method_68274(count);
@@ -252,7 +336,7 @@ public final class Fx {
                 : RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Hook kill animation", color, OptionalInt.empty())) {
                 pass.setPipeline(pipeline);
                 RenderSystem.bindDefaultUniforms(pass);
-                if (depth) pass.setUniform("DynamicTransforms", transforms);
+                if (depth && pipeline != GLOSSY) pass.setUniform("DynamicTransforms", transforms);
                 else pass.setUniform("KillFx", ubo);
                 if (tex != null) pass.bindTexture("Sampler0", tex, RenderSystem.getSamplerCache().method_75294(pipeline == SKIN ? FilterMode.NEAREST : FilterMode.LINEAR));
                 if (!depth) pass.bindTexture("DepthSampler", target.method_71640(), RenderSystem.getSamplerCache().method_75294(FilterMode.NEAREST));
@@ -283,7 +367,7 @@ public final class Fx {
         }
         float r = (rgb >> 16 & 255) / 255f, g = (rgb >> 8 & 255) / 255f, b = (rgb & 255) / 255f;
         float s = 0f;
-        if (shine > 0f) {
+        if (shine > 0f && !glossOk) {
             float pl = (float) Math.sqrt(px * px + py * py + pz * pz) + 1e-4f, hx = SX - px / pl, hy = SY - py / pl, hz = SZ - pz / pl;
             float hl = (float) Math.sqrt(hx * hx + hy * hy + hz * hz) + 1e-4f, k = Math.max(0f, (nx * hx + ny * hy + nz * hz) / hl);
             k *= k;
@@ -302,7 +386,7 @@ public final class Fx {
             g += (1f - g) * flash;
             b += (1f - b) * flash;
         }
-        return 0xFF000000 | c8(r) << 16 | c8(g) << 8 | c8(b);
+        return (glossOk ? 255 - c8(shine * 0.8f) : 255) << 24 | c8(r) << 16 | c8(g) << 8 | c8(b);
     }
 
     /** Smoke colour under the scene's light. */
@@ -487,11 +571,33 @@ public final class Fx {
         nx /= l; ny /= l; nz /= l;
         class_287 b = skin(tex);
         for (int i = 0; i < 4; i++) {
-            int k = i * 3, col = lit(tint, nx, ny, nz, p[k], p[k + 1], p[k + 2], 0f, 0f) & 0xFFFFFF | c8(ghost) << 24;
+            int k = i * 3, col = mix(lit(tint, nx, ny, nz, p[k], p[k + 1], p[k + 2], 0f, 0f), aura, auraK) & 0xFFFFFF | c8(ghost) << 24;
             b.method_22912(p[k], p[k + 1], p[k + 2]).method_22913(i == 0 || i == 3 ? u0 : u1, i < 2 ? v0 : v1).method_39415(col);
         }
         quads++;
     }
+
+    /** A real block of the world (-0.5 to 0.5 in the current matrix): its own pictures and colours. */
+    void block(Ground g) {
+        for (int i = 0; i < 6; i++) if (g.sprite[i] != null) {
+            float[] u = g.uv[i];
+            face(g.atlas, g.tint[i], CUBE[i], u[0], u[1], u[2], u[3]);
+        }
+    }
+
+    /** Pictures of a block: down, up, north, south, west, east. */
+    static final class Ground {
+        final class_2960 atlas = net.minecraft.class_1059.field_5275;
+        final Object[] sprite = new Object[6];
+        final float[][] uv = new float[6][];
+        final int[] tint = new int[6];
+    }
+
+    private static final float H = 0.5f;
+    private static final float[][] CUBE = {
+        {-H, -H, H, H, -H, H, H, -H, -H, -H, -H, -H}, {-H, H, -H, H, H, -H, H, H, H, -H, H, H},
+        {H, H, -H, -H, H, -H, -H, -H, -H, H, -H, -H}, {-H, H, H, H, H, H, H, -H, H, -H, -H, H},
+        {-H, H, -H, -H, H, H, -H, -H, H, -H, -H, -H}, {H, H, H, H, H, -H, H, -H, -H, H, -H, H}};
 
     // ------------------------------------------------------------------ sprites and glow
 
@@ -526,7 +632,7 @@ public final class Fx {
         if (opacity <= 0.01f || size <= 0.001f) return;
         float px = tx(x, y, z), py = ty(x, y, z), pz = tz(x, y, z), c = (float) Math.cos(rot), s = (float) Math.sin(rot), w = size * 2f;
         int col = word % 4 * 2, row = 4 + word / 4;
-        card(alpha, px, py, pz, (rx * c + ux * s) * w, (ry * c + uy * s) * w, (rz * c + uz * s) * w, (ux * c - rx * s) * size, (uy * c - ry * s) * size, (uz * c - rz * s) * size,
+        card(top, px, py, pz, (rx * c + ux * s) * w, (ry * c + uy * s) * w, (rz * c + uz * s) * w, (ux * c - rx * s) * size, (uy * c - ry * s) * size, (uz * c - rz * s) * size,
             (col + E) / 8f, (row + E) / 8f, (col + 2 - E) / 8f, (row + 1 - E) / 8f, a(opacity, 0xFFFFFF), true);
     }
 
@@ -554,6 +660,22 @@ public final class Fx {
         sv(b, ax + nx * w0, ay + ny * w0, az + nz * w0, u1, v1, c0, hard);
         sv(b, bx + nx * w1, by + ny * w1, bz + nz * w1, u1, v0, c1, hard);
         sv(b, bx - nx * w1, by - ny * w1, bz - nz * w1, u0, v0, c1, hard);
+        quads++;
+    }
+
+    /** Thin bright line of even width. */
+    void beam(float x0, float y0, float z0, float x1, float y1, float z1, float w, int argb) {
+        class_287 b = add;
+        float ax = tx(x0, y0, z0), ay = ty(x0, y0, z0), az = tz(x0, y0, z0), bx = tx(x1, y1, z1), by = ty(x1, y1, z1), bz = tz(x1, y1, z1);
+        float dx = bx - ax, dy = by - ay, dz = bz - az, mx = (ax + bx) * 0.5f, my = (ay + by) * 0.5f, mz = (az + bz) * 0.5f;
+        float nx = dy * mz - dz * my, ny = dz * mx - dx * mz, nz = dx * my - dy * mx, l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (l < 1e-6f) return;
+        nx *= w / l; ny *= w / l; nz *= w / l;
+        float u = cu(WHITE, 0.5f), v = cv(WHITE, 0.5f);
+        sv(b, ax - nx, ay - ny, az - nz, u, v, argb, true);
+        sv(b, ax + nx, ay + ny, az + nz, u, v, argb, true);
+        sv(b, bx + nx, by + ny, bz + nz, u, v, argb, true);
+        sv(b, bx - nx, by - ny, bz - nz, u, v, argb, true);
         quads++;
     }
 

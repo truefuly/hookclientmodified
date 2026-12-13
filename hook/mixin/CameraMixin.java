@@ -116,6 +116,11 @@ public class CameraMixin {
                 }
             }
             this.hook$turned = true;
+            float[] shake = hook.killfx.KillAnimationModule.shaking();
+            if (shake != null) {
+                var1.set(0, (Object)Float.valueOf((Float)var1.get(0) + shake[0]));
+                var1.set(1, (Object)Float.valueOf((Float)var1.get(1) + shake[1]));
+            }
         }
     }
 

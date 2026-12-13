@@ -49,6 +49,35 @@ final class KungFuScene extends Scene {
         return 1f - 0.72f * Math.max(a, b);
     }
 
+    /** How visible the giant spirit is that fights along behind the victim. */
+    private float spirit(float t) {
+        return ceiling < 7f ? 0f : Math.min(seg(t, HIYA, HIYA + 0.25f), 1f - seg(t, DOWN + 0.1f, DOWN + 0.5f));
+    }
+
+    private void spirit(Fx f) {
+        float k = spirit(t);
+        if (k <= 0.01f) return;
+        float s = 4.1f * (0.85f + 0.15f * k), z = planted + 4.2f, jump = t > UPPER && t < SLAM ? 0.9f * smooth(seg(t, UPPER, AIR)) : t >= SLAM ? 0.9f * (1f - in2(seg(t, SLAM, DOWN))) : 0f;
+        float[] p = t < UPPER ? moves.get(t) : t < SLAM ? Body.mix(Body.pose("t -16 30 0; h 10 0 0; ra 178 0 18 30; la 60 20 20 80; rl -14 0 14 10; ll 20 0 14 30"), Body.pose("t -22 40 0; h 14 0 0; ra 196 0 10 60; la 70 20 20 80; rl -14 0 14 10; ll 20 0 14 30"), seg(t, AIR, SLAM))
+            : Body.mix(Body.pose("t -22 40 0; h 14 0 0; ra 196 0 10 60; la 70 20 20 80; rl -14 0 14 10; ll 20 0 14 30"), Body.pose("t 44 -24 0; h -22 0 0; ra 62 0 6 0; la -30 0 30 40; rl -24 0 12 12; ll 48 0 12 46; y -3"), in2(seg(t, SLAM, DOWN)));
+        f.push();
+        f.m.translate(0f, Math.max(-1f, ground(0f, Math.min(z, planted))) + jump, z).rotateY(PI).scale(s);
+        f.aura = t > WIND ? 0x66C8FF : 0xFFB63A;
+        f.auraK = 0.6f;
+        f.ghost = (0.5f + 0.06f * sin(t * 19f)) * k;
+        float b = f.bright;
+        f.bright = 1f;
+        hero.draw(f, p);
+        f.bright = b;
+        f.auraK = 0f;
+        f.ghost = 1f;
+        f.pop();
+        int c = t > WIND ? CHI : FIRE;
+        f.sprite(true, 0f, 4.4f + jump, z + 1f, 7.5f, 7.5f, t * 0.7f, Fx.RAYS, Fx.a(0.22f * k, c), false);
+        f.glow(0f, 4f + jump, z + 0.8f, 6.5f, Fx.a(0.16f * k, c));
+        f.light(0f, 3.4f, z - 2f, c, 0.55f * k, 13f);
+    }
+
     private float hx, hy, hz, hyaw;
 
     private void hero(float t) {
@@ -94,6 +123,20 @@ final class KungFuScene extends Scene {
             float a = rr(0f, TAU), r = rr(0.3f, 0.75f);
             part(Fx.FLAME, true).at(hx + cos(a) * r, rr(0f, 0.9f), hz + sin(a) * r).vel(0f, rr(1.6f, 3.6f), 0f).size(0.3f, 0.04f).life(rr(0.3f, 0.6f)).spin(rr(0f, 6f), rr(-3f, 3f)).color(Fx.a(0.5f, t > 2f ? CHI : 0xFFD070), Fx.a(0.2f, t > 2f ? 0x3A5AFF : 0xFF4A10));
         }
+        // the spirit burns
+        if (spirit(t) > 0.2f) for (int i = count(95f, dt); i > 0; i--) {
+            float z = planted + 4.2f;
+            part(Fx.FLAME, true).at(rr(-2.6f, 2.6f), rr(0f, 7f), z + rr(-0.8f, 0.8f)).vel(rr(-0.3f, 0.3f), rr(3f, 7f), 0f).size(rr(0.5f, 1f), 0.08f).spin(rr(0f, 6f), rr(-2f, 2f)).life(rr(0.35f, 0.7f)).color(Fx.a(0.34f, t > WIND ? CHI : 0xFFD070), Fx.a(0f, t > WIND ? 0x3A5AFF : 0xFF4A10));
+        }
+        if (at(HIYA)) {
+            sound("yell", 1f, 1f, 0f, 1.6f, -1f);
+            sound("boom", 0.8f, 1.1f, 0f, 2f, 3f);
+            shake(0.4f);
+            shock(0f, 3f, planted + 4f, 11f, 0.03f, 0.6f);
+            lamp(0f, 3f, planted + 2f, FIRE, 1.6f, 16f, 0.5f);
+            wave(0f, 0f, 0f, 1f, 9f, 0.6f, Fx.SHOCK, FIRE, true);
+        }
+        if (at(COMBO)) sound("combo", 0.6f, 1f, 0f, 1f, 0f);
         for (int i = 0; i < HITS.length; i++) if (at(HITS[i])) quickHit(i);
         if (at(WIND)) sound("charge", 0.8f, 1.15f, 0f, 1f, -1f);
         if (during(WIND, UPPER)) for (int i = count(120f, dt); i > 0; i--) {
@@ -103,12 +146,19 @@ final class KungFuScene extends Scene {
         }
         if (at(UPPER)) {
             sound("bighit", 1f, 1.1f, 0f, 1f, 0f);
+            sound("boom", 1f, 1.2f, 0f, 1f, 0f);
             sound("whoosh", 1f, 0.7f, 0f, 1f, 0f);
-            impact(0f, 1.6f, -0.3f, 2.4f, CHI);
-            wave(0f, 0f, 0f, 0.6f, 6f, 0.55f, Fx.SHOCK, CHI, true);
+            sound("yell", 0.8f, 1.25f, 0f, 1.6f, -1f);
+            real("entity.lightning_bolt.impact", 0.8f, 1.2f, 0f, 1f, 0f);
+            impact(0f, 1.6f, -0.3f, 3.2f, CHI);
+            crater(0f, 0f, 1.9f, 3.2f);
+            shake(0.75f);
+            shock(0f, 1.6f, 0f, 9f, 0.05f, 0.5f);
+            lamp(0f, 2f, 0f, CHI, 2.2f, 14f, 0.5f);
+            wave(0f, 0f, 0f, 0.6f, 9f, 0.6f, Fx.SHOCK, CHI, true);
             word(Fx.POW, 1.5f, 2.6f, -0.8f, 0.85f, 0.7f);
-            dustRing(0f, -0.4f, 26, 7f, 0.45f, Fx.mix(groundRgb, 0xE8E0D0, 0.6f));
-            chunks(0f, 0f, 14, 5f);
+            dustRing(0f, -0.4f, 40, 9f, 0.6f, Fx.mix(groundRgb, 0xE8E0D0, 0.6f));
+            chunks(0f, 0f, 30, 8f);
             sparks(0f, 1.6f, -0.3f, 40, 11f, 0xFFFFFFFF, Fx.a(1f, CHI));
         }
         if (during(UPPER, AIR)) for (int i = count(110f, dt); i > 0; i--) {
@@ -119,13 +169,16 @@ final class KungFuScene extends Scene {
             float y = top + 0.9f;
             sound("punch", 1f, 0.85f + i * 0.14f, 0f, y, 0f);
             sound("whoosh", 0.9f, 1.1f + i * 0.15f, 0f, y, 0f);
-            impact(0f, y + rr(-0.2f, 0.3f), -0.1f, 1.35f, i == 1 ? 0xFF5A3A : FIRE);
+            shake(0.3f);
+            impact(0f, y + rr(-0.2f, 0.3f), -0.1f, 2f, i == 1 ? 0xFF5A3A : FIRE);
             sparks(0f, y, 0f, 22, 9f, 0xFFFFF0C0, 0xFFFF6A1A);
             word(i == 0 ? Fx.BAM : i == 1 ? Fx.WHACK : Fx.BONK, i % 2 == 0 ? -1.7f : 1.7f, y + 0.5f + i * 0.25f, -0.9f, 0.62f, 0.5f);
         }
         if (at(SLAM)) {
             sound("bighit", 1f, 0.9f, 0f, top, 0f);
-            impact(0f, top + 0.8f, 0.2f, 2.6f, 0xFF6A2A);
+            impact(0f, top + 0.8f, 0.2f, 3.4f, 0xFF6A2A);
+            sound("yell", 0.9f, 0.85f, 0f, top, 0f);
+            shake(0.5f);
             sparks(0f, top + 0.8f, 0.2f, 45, 12f, 0xFFFFF0C0, 0xFFFF4A10);
         }
         if (during(SLAM, DOWN)) for (int i = count(260f, dt); i > 0; i--) {
@@ -135,15 +188,23 @@ final class KungFuScene extends Scene {
         if (at(DOWN)) {
             float g = ground(0f, planted);
             sound("bighit", 1f, 0.72f, 0f, 0f, planted);
-            impact(0f, g + 0.4f, planted, 2.8f, 0xFFD080);
-            wave(0f, 0f, planted, 0.8f, 8f, 0.7f, Fx.SHOCK, 0xFFE0B0, true);
+            sound("boom", 1f, 0.8f, 0f, 0f, planted);
+            sound("rubble", 1f, 0.9f, 0f, 0f, planted);
+            real("entity.generic.explode", 0.8f, 0.6f, 0f, 0f, planted);
+            impact(0f, g + 0.4f, planted, 3.6f, 0xFFD080);
+            crater(0f, planted, 3.4f, 2.7f);
+            shake(1f);
+            shock(0f, g + 0.5f, planted, 15f, 0.06f, 0.7f);
+            lamp(0f, g + 1.5f, planted, 0xFFC890, 2f, 15f, 0.5f);
+            wave(0f, 0f, planted, 0.8f, 13f, 0.8f, Fx.SHOCK, 0xFFE0B0, true);
             wave(0f, 0f, planted, 0.5f, 5f, 0.9f, Fx.RING, 0xFFFFFF, true);
-            dustRing(0f, planted, 44, 8.5f, 0.6f, Fx.mix(groundRgb, 0xE8E0D0, 0.5f));
-            chunks(0f, planted, 34, 7f);
-            for (int i = burst(16); i > 0; i--) smoke(rr(-0.5f, 0.5f), g + 0.2f, planted + rr(-0.5f, 0.5f)).vel(rr(-1.2f, 1.2f), rr(3f, 7f), rr(-1.2f, 1.2f)).drag(2.2f).size(0.4f, rr(1.1f, 1.8f)).life(rr(0.8f, 1.5f)).color(Fx.a(0.6f, Fx.mix(groundRgb, 0xE8E0D0, 0.4f)), Fx.a(0f, groundRgb));
+            dustRing(0f, planted, 70, 12f, 0.8f, Fx.mix(groundRgb, 0xE8E0D0, 0.5f));
+            chunks(0f, planted, 70, 10f);
+            for (int i = burst(34); i > 0; i--) smoke(rr(-0.7f, 0.7f), g + 0.2f, planted + rr(-0.5f, 0.5f)).vel(rr(-1.2f, 1.2f), rr(3f, 13f), rr(-1.2f, 1.2f)).drag(2.2f).size(0.5f, rr(1.3f, 2.4f)).life(rr(0.8f, 1.5f)).color(Fx.a(0.6f, Fx.mix(groundRgb, 0xE8E0D0, 0.4f)), Fx.a(0f, groundRgb));
         }
         if (at(HERO)) {
             sound("punch", 1f, 0.6f, 0f, 0f, hz);
+            shake(0.35f);
             dustRing(0f, hz, 26, 5.5f, 0.42f, Fx.mix(groundRgb, 0xE8E0D0, 0.6f));
             wave(0f, 0f, hz, 0.3f, 4f, 0.5f, Fx.SHOCK, 0xFFFFFF, true);
             chunks(0f, hz, 10, 3.5f);
@@ -169,25 +230,20 @@ final class KungFuScene extends Scene {
         float x = (right ? -0.12f : 0.12f) + rr(-0.15f, 0.15f), y = i == 2 ? 0.8f : rr(1.15f, 1.65f), z = -0.28f;
         sound("punch", 0.85f, 1.05f + i * 0.07f, 0f, 1f, 0f);
         if (i < 4) sound("whoosh", 0.7f, 1.3f + i * 0.1f, 0f, 1f, 0f);
-        impact(x, y, z, 0.8f + i * 0.03f, i % 3 == 0 ? FIRE : i % 3 == 1 ? 0xFF6A3A : 0xFFE86A);
-        sparks(x, y, z, 9, 7f, 0xFFFFF0C0, 0xFFFF7A1A);
+        impact(x, y, z, 1.15f + i * 0.06f, i % 3 == 0 ? FIRE : i % 3 == 1 ? 0xFF6A3A : 0xFFE86A);
+        sparks(x, y, z, 14, 9f, 0xFFFFF0C0, 0xFFFF7A1A);
         for (int k = burst(2); k > 0; k--) smoke(x, y, z + 0.4f).vel(rr(-1f, 1f), rr(-0.3f, 1f), rr(1f, 3.5f)).drag(3f).size(0.18f, 0.55f).life(0.45f).color(0x90FFFFFF, 0x00E0E0E0);
         if (i == 0 || i == 2 || i == 4 || i == 7) word(i == 0 ? Fx.POW : i == 2 ? Fx.BAM : i == 4 ? Fx.BONK : Fx.WHACK, (right ? -1f : 1f) * rr(1.1f, 1.6f) * (i == 2 ? -1f : 1f), rr(1.7f, 2.7f), -0.7f, 0.44f, 0.42f);
     }
 
     private void boom() {
         float g = ground(0f, planted);
+        sound("boom", 1f, 0.9f, 0f, 1f, planted);
         sound("bighit", 1f, 0.6f, 0f, 1f, planted);
-        sound("burst", 0.8f, 0.8f, 0f, 1f, planted);
-        wave(0f, 0f, planted, 1f, 9f, 0.7f, Fx.SHOCK, 0xFFB060, true);
-        part(Fx.GLOW, true).at(0f, g + 1f, planted).size(4.5f, 1f).life(0.35f).color(0xFFFFF0C0, 0x40FF6A10).fadeIn(0.02f);
-        for (int i = burst(60); i > 0; i--) {
-            float a = rr(0f, TAU), e = rr(-0.1f, 1.4f), v = rr(2f, 8f);
-            part(Fx.FLAME, true).at(0f, g + 0.7f, planted).vel(cos(a) * cos(e) * v, sin(e) * v, sin(a) * cos(e) * v).drag(3.2f).size(rr(0.6f, 1.2f), 0.15f).spin(rr(0f, 6f), rr(-3f, 3f)).life(rr(0.35f, 0.8f)).color(0xFFFFE8A0, 0x80FF3A08);
-            if (i % 2 == 0) smoke(0f, g + 0.8f, planted).vel(cos(a) * cos(e) * v * 0.7f, sin(e) * v * 0.8f + 0.8f, sin(a) * cos(e) * v * 0.7f).drag(2f).size(0.6f, rr(1.4f, 2.4f)).life(rr(0.8f, 1.25f)).color(0xC0504A48, 0x00302C2C);
-        }
-        sparks(0f, g + 0.8f, planted, 60, 14f, 0xFFFFF0B0, 0xFFFF5A10);
-        chunks(0f, planted, 18, 8f);
+        sound("fire", 0.7f, 1.2f, 0f, 1f, planted);
+        real("entity.generic.explode", 1f, 0.8f, 0f, 1f, planted);
+        fireball(0f, g + 0.8f, planted, 1.9f);
+        chunks(0f, planted, 44, 11f);
     }
 
     private float victimY(float t) {
@@ -205,6 +261,15 @@ final class KungFuScene extends Scene {
         if (during(WIND, UPPER)) f.light(-0.3f, 0.8f, -0.9f, CHI, 1.3f * seg(t, WIND, UPPER), 5f);
         if (during(HIYA, 1.2f)) f.light(0f, 1f, -1.6f, 0xFFA030, 0.8f, 5f);
         if (during(BOOM, BOOM + 0.5f)) f.light(0f, 1.2f, planted, 0xFFA040, 2f * (1f - seg(t, BOOM, BOOM + 0.5f)), 10f);
+        spirit(f);
+        // pillar of power under the uppercut
+        float pillar = seg(t, UPPER, UPPER + 0.05f) * (1f - seg(t, UPPER + 0.12f, UPPER + 0.5f));
+        if (pillar > 0.01f) {
+            float up = Math.min(ceiling, 13f), wide = 1.5f * (0.5f + 0.5f * pillar);
+            f.cone(true, wide, 0f, wide * 0.7f, up, 28, Fx.a(0.6f * pillar, CHI), Fx.a(0f, CHI), t * 6f, 0.5f);
+            f.cone(true, wide * 0.5f, 0f, wide * 0.35f, up, 22, Fx.a(0.7f * pillar, 0xFFFFFF), Fx.a(0f, 0xE0F6FF), -t * 8f, 0.2f);
+            for (int i = 0; i < 4; i++) bolt(f, sin(i * 1.7f) * 0.8f, 0f, cos(i * 1.7f) * 0.8f, sin(i * 2.3f + 1f) * 2.6f, up * 0.6f, cos(i * 2.3f + 1f) * 2.6f, 0.04f, 1.3f, CHI, pillar, i);
+        }
         drawVictim(f);
         if (t < GONE + 0.06f) drawHero(f);
         // a speeding background while the fists fly

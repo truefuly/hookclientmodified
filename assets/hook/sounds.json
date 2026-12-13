@@ -15,6 +15,14 @@
    }
   ]
  },
+ "killfx.boom": {
+  "sounds": [
+   {
+    "name": "hook:killfx/boom",
+    "attenuation_distance": 48
+   }
+  ]
+ },
  "killfx.burst": {
   "sounds": [
    {
@@ -71,10 +79,26 @@
    }
   ]
  },
+ "killfx.cheer": {
+  "sounds": [
+   {
+    "name": "hook:killfx/cheer",
+    "attenuation_distance": 48
+   }
+  ]
+ },
  "killfx.clank": {
   "sounds": [
    {
     "name": "hook:killfx/clank",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.combo": {
+  "sounds": [
+   {
+    "name": "hook:killfx/combo",
     "attenuation_distance": 48
    }
   ]
@@ -103,6 +127,14 @@
    }
   ]
  },
+ "killfx.fire": {
+  "sounds": [
+   {
+    "name": "hook:killfx/fire",
+    "attenuation_distance": 48
+   }
+  ]
+ },
  "killfx.gong": {
   "sounds": [
    {
@@ -115,6 +147,14 @@
   "sounds": [
    {
     "name": "hook:killfx/inflate",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.laser": {
+  "sounds": [
+   {
+    "name": "hook:killfx/laser",
     "attenuation_distance": 48
    }
   ]
@@ -143,10 +183,34 @@
    }
   ]
  },
+ "killfx.riser": {
+  "sounds": [
+   {
+    "name": "hook:killfx/riser",
+    "attenuation_distance": 48
+   }
+  ]
+ },
  "killfx.rocket": {
   "sounds": [
    {
     "name": "hook:killfx/rocket",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.rubble": {
+  "sounds": [
+   {
+    "name": "hook:killfx/rubble",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.scream": {
+  "sounds": [
+   {
+    "name": "hook:killfx/scream",
     "attenuation_distance": 48
    }
   ]
@@ -171,6 +235,14 @@
   "sounds": [
    {
     "name": "hook:killfx/twinkle",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.ufo_arrive": {
+  "sounds": [
+   {
+    "name": "hook:killfx/ufo_arrive",
     "attenuation_distance": 48
    }
   ]
@@ -211,6 +283,22 @@
   "sounds": [
    {
     "name": "hook:killfx/whoosh",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.yell": {
+  "sounds": [
+   {
+    "name": "hook:killfx/yell",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.zap": {
+  "sounds": [
+   {
+    "name": "hook:killfx/zap",
     "attenuation_distance": 48
    }
   ]

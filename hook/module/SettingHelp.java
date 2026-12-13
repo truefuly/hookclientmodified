@@ -112,6 +112,7 @@ public final class SettingHelp {
         "Kill Animation|Mobs Too|Also plays when you kill a mob",
         "Kill Animation|Volume|How loud the effects are",
         "Kill Animation|-Detail|How many particles. Lower = more FPS",
+        "Kill Animation|-Camera Shake|Hits and explosions shake the picture. Your aim does not move",
         "Kill Animation|-Hide Dead Body|Hides the falling body while the animation plays",
         "Kill Animation|Preview Key|Shows the next effect in front of you, without a kill",
         "3D Character|Character|Which character replaces your player model",

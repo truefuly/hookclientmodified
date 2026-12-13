@@ -38,7 +38,10 @@ abstract class Scene {
     /** How far it is open above the victim and the colour of the ground there. */
     float ceiling = 64f;
     int groundRgb = 0x7A6A50;
-    private float bright = 1f;
+    /** Everything runs this much faster than it is written down. */
+    static final float PACE = 1.22f;
+    private float bright = 1f, day = 1f;
+    Fx.Ground soil;
     private float cos, sin;
 
     Scene(Place p, float length) {
@@ -75,7 +78,7 @@ abstract class Scene {
     }
 
     final boolean tick(float real) {
-        final float dt = real * speed();
+        final float dt = real * speed() * PACE;
         this.before = this.t;
         this.t += dt;
         update(dt);
@@ -89,21 +92,34 @@ abstract class Scene {
         bits.removeIf(b -> !b.step(this, dt));
         waves.removeIf(w -> (w.age += dt) >= w.life);
         words.removeIf(w -> (w.age += dt) >= w.life);
+        lamps.removeIf(l -> (l[7] += dt) >= l[6]);
+        shocks.removeIf(l -> (l[6] += dt) >= l[5]);
+        craters.removeIf(c -> (c.age += dt) >= c.life);
+        shaking = Math.max(0f, shaking - real * 1.9f);
         return this.t < this.length;
     }
 
     final void render(Fx f, double camX, double camY, double camZ) {
-        f.scene(ox - camX, oy - camY, oz - camZ, yaw, bright);
+        f.scene(ox - camX, oy - camY, oz - camZ, yaw, bright, day);
         this.cx = camX;
         this.cy = camY;
         this.cz = camZ;
+        for (float[] l : lamps) {
+            float k = 1f - l[7] / l[6];
+            f.light(l[0], l[1], l[2], Float.floatToRawIntBits(l[3]), l[4] * k * k, l[5]);
+        }
+        for (float[] l : shocks) {
+            float k = l[6] / l[5], r = l[3] * out3(k);
+            f.shock(l[0], l[1], l[2], r, 0.3f + 0.28f * r, l[4] * (1f - k) * (1f - k));
+        }
+        for (Crater c : craters) c.draw(f, this);
         draw(f);
         for (int i = 0; i < bits.size(); i++) bits.get(i).draw(f, this);
         drawWaves(f);
         drawParts(f);
         for (Word w : words) {
             float a = w.age / w.life, pop = outBack(seg(w.age, 0f, 0.16f)) * (1f + 0.12f * a);
-            f.word(w.id, w.x, w.y + a * w.rise, w.z, w.size * pop, w.rot + 0.05f * sin(w.age * 22f) * (1f - a), 1f - seg(a, 0.72f, 1f));
+            f.word(w.id, w.x, w.y + a * w.rise, w.z, w.size * 1.18f * pop, w.rot + 0.05f * sin(w.age * 22f) * (1f - a), 1f - seg(a, 0.72f, 1f));
         }
     }
 
@@ -116,6 +132,7 @@ abstract class Scene {
         float sky = w.method_8314(class_1944.field_9284, at) / 15f, block = w.method_8314(class_1944.field_9282, at) / 15f;
         double h = Math.cos((w.method_8532() % 24000L - 6000L) / 24000.0 * Math.PI * 2);
         float day = (float) Math.max(0.0, Math.min(1.0, h * 2.2 + 0.55));
+        this.day = day * sky;
         float least = ((net.minecraft.class_2874) w.method_40134().comp_349()).comp_642() ? 0.6f : 0.65f;
         bright = Math.max(least, Math.max(sky * (0.34f + 0.66f * day), block * 0.92f));
         int free = 0;
@@ -124,6 +141,38 @@ abstract class Scene {
         class_2338 below = class_2338.method_49637(ox, oy - 0.2, oz);
         int col = w.method_8320(below).method_26205((class_1922) w, below).field_16011;
         if (col != 0) groundRgb = col;
+        // grass: the dust is earth, not green
+        if ((groundRgb >> 8 & 255) > (groundRgb >> 16 & 255) && (groundRgb >> 8 & 255) > (groundRgb & 255)) groundRgb = 0x8A6A4A;
+        try {
+            soil = pictures(w, below);
+        } catch (Throwable ignored) {
+            // plain cubes instead
+        }
+    }
+
+    /** What the block under the victim looks like, so broken pieces are pieces of it. */
+    private static Fx.Ground pictures(class_638 w, class_2338 at) {
+        class_2680 state = w.method_8320(at);
+        if (state.method_26215()) return null;
+        class_310 mc = class_310.method_1551();
+        var model = mc.method_1541().method_3349(state);
+        Fx.Ground g = new Fx.Ground();
+        var parts = model.method_68512(class_5819.method_43049(7L));
+        for (class_2350 d : class_2350.values()) {
+            net.minecraft.class_1058 pic = model.method_68511();
+            int tint = 0xFFFFFF;
+            out:
+            for (var part : parts) for (var q : part.method_68509(d)) {
+                pic = q.comp_3724();
+                if (q.comp_3722() >= 0) tint = mc.method_1505().method_1697(state, w, at, q.comp_3722()) & 0xFFFFFF;
+                break out;
+            }
+            int i = d.ordinal();
+            g.sprite[i] = pic;
+            g.uv[i] = new float[]{pic.method_4594(), pic.method_4593(), pic.method_4577(), pic.method_4575()};
+            g.tint[i] = tint;
+        }
+        return g;
     }
 
     static boolean clear(class_638 w, double x, double y, double z) {
@@ -343,9 +392,117 @@ abstract class Scene {
         }
     }
 
+    /** One of the game's own sounds, kept close enough to be heard. */
+    final void real(String id, float vol, float pitch, float x, float y, float z) {
+        play(class_3414.method_47908(class_2960.method_60656(id)), vol, pitch, Math.max(-5f, Math.min(5f, x * 0.5f)), Math.min(4f, y * 0.5f), Math.max(-3f, Math.min(5f, z * 0.5f)));
+    }
+
+    // ------------------------------------------------------------------ big effects
+
+    private final List<float[]> lamps = new ArrayList<>(), shocks = new ArrayList<>();
+    private final List<Crater> craters = new ArrayList<>();
+    /** How hard the ground shakes now, 0..1. */
+    float shaking;
+
+    final void shake(float much) {
+        shaking = Math.min(1f, Math.max(shaking, much) + 0.15f * much);
+    }
+
+    /** Short flash that lights up everything around. */
+    final void lamp(float x, float y, float z, int rgb, float strength, float radius, float life) {
+        lamps.add(new float[]{x, y, z, Float.intBitsToFloat(rgb & 0xFFFFFF), strength, radius, life, 0f});
+    }
+
+    /** Pressure wave that bends the air. */
+    final void shock(float x, float y, float z, float radius, float strength, float life) {
+        shocks.add(new float[]{x, y, z, radius, strength, life, 0f});
+    }
+
+    /** The ground breaks: blocks stand up around the spot and sink back later. */
+    final void crater(float x, float z, float radius, float life) {
+        Crater c = new Crater();
+        c.x = x;
+        c.z = z;
+        c.r = radius;
+        c.life = life;
+        c.seed = rnd.nextInt(1000);
+        craters.add(c);
+    }
+
+    static final class Crater {
+        float x, z, r, life, age;
+        int seed;
+
+        void draw(Fx f, Scene s) {
+            float sink = smooth(seg(age, life - 0.7f, life)), g0 = s.ground(x, z);
+            s.decal(f, false, x, z, r * 1.9f, seed, Fx.CRACK, Fx.a(0.95f * (1f - sink), 0xFFFFFF));
+            s.decal(f, false, x, z, r * 0.8f, 0f, Fx.SHADOW, Fx.a(0.75f * (1f - sink), 0xFFFFFF));
+            Random q = new Random(seed);
+            for (int ring = 0; ring < 3; ring++) {
+                int n = Math.max(5, Math.round((6 + ring * 5) * Math.min(1.9f, r / 1.8f)));
+                for (int i = 0; i < n; i++) {
+                    float a = (i + q.nextFloat() * 0.5f) * TAU / n + ring, far = r * (0.46f + ring * 0.3f + q.nextFloat() * 0.12f), size = Math.min(0.62f, r * 0.3f) * (1f - ring * 0.14f) * (0.75f + 0.5f * q.nextFloat()), tilt = 0.45f + 0.5f * q.nextFloat(), roll = q.nextFloat() - 0.5f;
+                    float k = outBack(seg(age, ring * 0.045f, ring * 0.045f + 0.13f)) * (1f - sink);
+                    if (k <= 0.01f) continue;
+                    float px = x + cos(a) * far, pz = z + sin(a) * far, g = s.ground(px, pz);
+                    if (Math.abs(g - g0) > 1.2f) continue;
+                    f.push();
+                    f.m.translate(px, g + size * (-0.62f + 0.75f * k), pz).rotateY((float) Math.atan2(cos(a), sin(a)) + roll * 0.6f).rotateX(-tilt * k).rotateZ(roll * 0.7f).scale(size, size * 0.8f, size);
+                    if (s.soil != null) f.block(s.soil);
+                    else f.box(-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, s.groundRgb);
+                    f.pop();
+                }
+            }
+        }
+    }
+
+    /** A real explosion: flash, pressure wave, fire that turns into black smoke, burning pieces. */
+    final void fireball(float x, float y, float z, float s) {
+        part(Fx.GLOW, true).at(x, y, z).size(s * 4f, s * 2f).life(0.2f).color(0xFFFFFFFF, 0x80FFB060).fadeIn(0.01f);
+        part(Fx.FLARE, true).at(x, y, z).size(s * 3.2f, s * 4.5f).life(0.16f).spin(rr(0f, 3f), 2f).color(0xFFFFFFFF, 0x40FFC070).fadeIn(0.01f);
+        lamp(x, y + 0.5f, z, 0xFFB066, 2.6f, 6f + 5f * s, 0.55f);
+        lamp(x, y + 1f, z, 0xFF6A20, 1.2f, 5f + 4f * s, 1.3f);
+        shock(x, y, z, 5f + 4f * s, 0.045f, 0.5f);
+        wave(x, 0f, z, s, 5f * s + 2f, 0.55f, Fx.SHOCK, 0xFFC080, true);
+        shake(0.45f + 0.25f * s);
+        for (int i = burst(Math.round(34 + 22 * s)); i > 0; i--) {
+            float a = rr(0f, TAU), e = rr(-0.2f, 1.45f), v = rr(1.5f, 8f) * (0.5f + 0.5f * s), c = cos(e);
+            part(Fx.FLAME, true).at(x, y, z).vel(cos(a) * c * v, sin(e) * v, sin(a) * c * v).drag(3.6f).size(s * rr(0.35f, 0.7f), s * rr(0.7f, 1.2f)).spin(rr(0f, 6f), rr(-2.5f, 2.5f)).life(rr(0.3f, 0.75f)).color(0xFFFFEBB0, 0x60FF3404).fadeIn(0.02f);
+        }
+        for (int i = burst(Math.round(20 + 16 * s)); i > 0; i--) {
+            float a = rr(0f, TAU), e = rr(-0.1f, 1.45f), v = rr(1f, 6.5f) * (0.5f + 0.5f * s), c = cos(e);
+            smoke(x, y + 0.2f, z).vel(cos(a) * c * v, sin(e) * v + 1.6f, sin(a) * c * v).drag(2.1f).fall(-1.2f).size(s * 0.5f, s * rr(1.2f, 2.3f)).life(rr(1f, 2.1f)).color(0xE04A4440, 0x00181616).fadeIn(0.1f);
+        }
+        sparks(x, y, z, Math.round(30 + 20 * s), 9f + 4f * s, 0xFFFFF2C0, 0xFFFF5A10);
+        for (int i = burst(Math.round(5 + 3 * s)); i > 0; i--) {
+            float a = rr(0f, TAU), v = rr(3f, 8f);
+            Bit b = bit(Bit.CUBE, x, y + 0.2f, z, cos(a) * v, rr(5f, 11f), sin(a) * v, rr(0.08f, 0.18f), 0x2A2018, rr(1.1f, 1.8f));
+            b.trail = 1;
+        }
+    }
+
+    /** Lightning between two points, jumps to a new shape many times a second. */
+    final void bolt(Fx f, float x0, float y0, float z0, float x1, float y1, float z1, float wide, float wild, int rgb, float alpha, int seed) {
+        if (alpha <= 0.01f) return;
+        Random q = new Random((long) (t * 26f) * 7919L + seed);
+        float px = x0, py = y0, pz = z0;
+        int n = 9;
+        for (int i = 1; i <= n; i++) {
+            float k = i / (float) n, w = i == n ? 0f : wild;
+            float nx = lerp(x0, x1, k) + (q.nextFloat() - 0.5f) * w, ny = lerp(y0, y1, k) + (q.nextFloat() - 0.5f) * w * 0.6f, nz = lerp(z0, z1, k) + (q.nextFloat() - 0.5f) * w;
+            f.streak(true, px, py, pz, nx, ny, nz, wide * 5f, wide * 5f, Fx.GLOW, Fx.a(alpha * 0.45f, rgb), Fx.a(alpha * 0.45f, rgb), false);
+            f.beam(px, py, pz, nx, ny, nz, wide, Fx.a(alpha, 0xFFFFFF));
+            if (i < n && q.nextInt(3) == 0) f.beam(nx, ny, nz, nx + (q.nextFloat() - 0.5f) * wild * 2f, ny - q.nextFloat() * wild, nz + (q.nextFloat() - 0.5f) * wild * 2f, wide * 0.5f, Fx.a(alpha * 0.8f, rgb));
+            px = nx;
+            py = ny;
+            pz = nz;
+        }
+        f.glow(x1, y1, z1, wide * 14f, Fx.a(alpha * 0.8f, rgb));
+    }
+
     // ------------------------------------------------------------------ particles
 
-    static final int MAX_PARTS = 1900;
+    static final int MAX_PARTS = 2600;
     final List<Part> parts = new ArrayList<>();
 
     static final class Part {
@@ -469,7 +626,7 @@ abstract class Scene {
         int c = Fx.mix(p.c0, p.c1, k);
         c = c & 0xFFFFFF | (int) ((c >>> 24) * Math.max(0f, fade)) << 24;
         if ((c >>> 24) < 2) return;
-        float px = f.tx(p.x, p.y, p.z), py = f.ty(p.x, p.y, p.z), pz = f.tz(p.x, p.y, p.z), size = lerp(p.size0, p.size1, p.lit ? out3(k) : k);
+        float px = f.tx(p.x, p.y, p.z), py = f.ty(p.x, p.y, p.z), pz = f.tz(p.x, p.y, p.z), size = lerp(p.size0, p.size1, p.lit ? out3(k) : k) * (p.lit || p.cell == Fx.FLAME ? 1.25f : 1f);
         if (p.lit) c = f.litSoft(c, px, py, pz);
         if (p.flutter || p.cell == Fx.WHITE) {
             // paper: turns and shows its edge
@@ -527,11 +684,14 @@ abstract class Scene {
 
     /** Star-shaped flash with a ring: something got hit. */
     final void impact(float x, float y, float z, float size, int rgb) {
-        float dim = Math.min(1f, 1.5f / (0.5f + size));
+        float dim = Math.min(1f, 1f / (0.35f + size));
         part(Fx.FLARE, true).at(x, y, z).size(size * 1.4f, size * 1.9f).life(0.16f).spin(rnd.nextFloat() * 3f, 2f).color(Fx.a(dim, 0xFFFFFF), Fx.a(0.2f, rgb)).fadeIn(0.01f);
         part(Fx.GLOW, true).at(x, y, z).size(size * 1.3f, size * 0.6f).life(0.2f).color(Fx.a(dim * 0.9f, rgb), Fx.a(0f, rgb)).fadeIn(0.01f);
         part(Fx.SPEED, true).at(x, y, z).size(size * 0.8f, size * 2f).life(0.2f).spin(rnd.nextFloat() * 6f, 0f).color(0xD0FFFFFF, Fx.a(0f, rgb)).fadeIn(0.01f);
-        wave(x, y, z, size * 0.2f, size * 1.7f, 0.28f, Fx.RING, rgb, false);
+        wave(x, y, z, size * 0.2f, size * 2f, 0.28f, Fx.RING, rgb, false);
+        lamp(x, y, z, rgb, 0.9f + 0.3f * size, 3f + 2.2f * size, 0.22f);
+        if (size > 0.7f) shock(x, y, z, size * 2f, 0.014f + 0.01f * size, 0.3f);
+        shake(0.13f * size);
     }
 
     /** Pieces of the block that was stood on. */
@@ -539,7 +699,7 @@ abstract class Scene {
         float g = ground(x, z);
         for (int i = burst(n); i > 0; i--) {
             float a = rnd.nextFloat() * TAU, v = speed * rr(0.3f, 1f);
-            bit(Bit.CUBE, x + cos(a) * 0.4f, g + 0.2f, z + sin(a) * 0.4f, cos(a) * v, speed * rr(0.6f, 1.4f), sin(a) * v, rr(0.06f, 0.17f), Fx.mix(groundRgb, rnd.nextBoolean() ? 0 : 0xFFFFFF, rr(0f, 0.22f)), rr(0.9f, 1.9f));
+            bit(soil != null ? Bit.SOIL : Bit.CUBE, x + cos(a) * 0.4f, g + 0.2f, z + sin(a) * 0.4f, cos(a) * v, speed * rr(0.6f, 1.4f), sin(a) * v, rr(0.08f, 0.26f), Fx.mix(groundRgb, rnd.nextBoolean() ? 0 : 0xFFFFFF, rr(0f, 0.22f)), rr(0.9f, 1.9f));
         }
     }
 
@@ -574,7 +734,7 @@ abstract class Scene {
 
     private void drawWaves(Fx f) {
         for (Wave w : waves) {
-            float k = w.age / w.life, r = lerp(w.r0, w.r1, out3(k));
+            float k = w.age / w.life, r = lerp(w.r0, w.r1 * 1.25f, out3(k));
             int c = Fx.a((1f - k) * (1f - k) * 0.9f, w.rgb);
             if (w.flat) decal(f, true, w.x, w.z, r, w.age * 0.6f, w.cell, c);
             else f.sprite(true, w.x, w.y, w.z, r, r, 0f, w.cell, c, true);
@@ -594,12 +754,14 @@ abstract class Scene {
         b.life = life;
         b.rx = rnd.nextFloat() * TAU; b.ry = rnd.nextFloat() * TAU;
         b.sx = rr(-11f, 11f); b.sy = rr(-9f, 9f);
-        if (bits.size() < 340) bits.add(b);
+        if (bits.size() < 420) bits.add(b);
         return b;
     }
 
     static final class Bit {
-        static final int CUBE = 0, SHARD = 1, CANDY = 2, LOLLI = 3, COIN = 4, TACO = 5, INGOT = 6, GIFT = 7, CAP = 8, PANEL = 9;
+        static final int CUBE = 0, SHARD = 1, CANDY = 2, LOLLI = 3, COIN = 4, TACO = 5, INGOT = 6, GIFT = 7, CAP = 8, PANEL = 9, SOIL = 10;
+        /** 1 = burns, 2 = smokes while it flies. */
+        int trail;
         int kind, rgb, hits;
         float x, y, z, vx, vy, vz, rx, ry, sx, sy, size, life, age, fall = 19f, spring = 0.48f;
 
@@ -611,6 +773,10 @@ abstract class Scene {
             z += vz * dt;
             rx += sx * dt;
             ry += sy * dt;
+            if (trail > 0 && hits < 2) for (int i = s.count(55f, dt); i > 0; i--) {
+                if (trail == 1) s.part(Fx.FLAME, true).at(x, y, z).vel(s.rr(-0.3f, 0.3f), s.rr(0f, 0.8f), s.rr(-0.3f, 0.3f)).size(size * 1.3f, 0.03f).spin(s.rr(0f, 6f), 2f).life(s.rr(0.2f, 0.4f)).color(0xFFFFE0A0, 0x80FF3A08);
+                if (trail == 2 || i % 2 == 0) s.smoke(x, y, z).size(0.1f, s.rr(0.25f, 0.5f)).life(s.rr(0.5f, 1f)).color(0xA0605A56, 0x00282424);
+            }
             float g = s.ground(x, z) + size * (kind == SHARD || kind == COIN ? 0.2f : 0.5f);
             if (vy < 0f && y < g && y > g - 1.5f) {
                 y = g;
@@ -684,6 +850,7 @@ abstract class Scene {
                 }
                 case CAP -> f.lathe(new float[]{0f, 0.2f, 0.45f, 0.5f, 0f}, new float[]{0.14f, 0.12f, 0.06f, -0.04f, -0.04f}, 12, (i, j) -> i == 1 && j % 3 == 0 ? 0x33363C : 0xC9CED6, 0.9f, 0f);
                 case PANEL -> f.wedge(-0.8f, 0.8f, -0.35f, 0.3f, -0.05f, -0.75f, 0.7f, -0.3f, 0.35f, 0.07f, rgb, 0.5f, 0f);
+                case SOIL -> f.block(s.soil);
                 default -> f.box(-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, rgb);
             }
             f.pop();

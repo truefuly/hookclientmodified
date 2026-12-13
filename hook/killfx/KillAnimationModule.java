@@ -56,6 +56,7 @@ public final class KillAnimationModule extends Module {
     private final NumberSetting volume = new NumberSetting(EncryptedString.of("Volume"), 0.0, 100.0, 80.0, 5.0);
     private final ModeSetting<Detail> detail = new ModeSetting<Detail>(EncryptedString.of("Detail"), Detail.High, Detail.class);
     private final BooleanSetting hideBody = new BooleanSetting(EncryptedString.of("Hide Dead Body"), true);
+    private final BooleanSetting shake = new BooleanSetting(EncryptedString.of("Camera Shake"), true);
     private final BindSetting preview = new BindSetting(EncryptedString.of("Preview Key"), -1, false);
 
     private final Fx fx = new Fx();
@@ -79,8 +80,8 @@ public final class KillAnimationModule extends Module {
 
     public KillAnimationModule() {
         super(EncryptedString.of("Kill Animation"), EncryptedString.of("Plays a crazy animated scene with the player you just killed"), -1, Category.VISUALS);
-        this.addSettings(this.ufo, this.car, this.kungFu, this.rocket, this.pinata, this.order, this.kills, this.mobs, this.volume, this.detail, this.hideBody, this.preview);
-        this.moreSettings(this.detail, this.hideBody);
+        this.addSettings(this.ufo, this.car, this.kungFu, this.rocket, this.pinata, this.order, this.kills, this.mobs, this.volume, this.detail, this.shake, this.hideBody, this.preview);
+        this.moreSettings(this.detail, this.shake, this.hideBody);
         instance = this;
     }
 
@@ -274,6 +275,20 @@ public final class KillAnimationModule extends Module {
 
     // ------------------------------------------------------------------ every frame
 
+    private float trembling;
+    private final float[] tremor = new float[2];
+
+    /** How far the picture is off right now (yaw, pitch in degrees); null when it is still. Your aim does not move. */
+    public static float[] shaking() {
+        KillAnimationModule m = instance;
+        if (m == null || m.scenes.isEmpty() || m.trembling < 0.02f || !m.isEnabled() || !m.shake.getValue()) return null;
+        float a = m.trembling * m.trembling * 2.1f;
+        double t = System.nanoTime() / 1.0e9;
+        m.tremor[0] = a * (float) (Math.sin(t * 71) * 0.6 + Math.sin(t * 113 + 1) * 0.4);
+        m.tremor[1] = a * (float) (Math.sin(t * 83 + 2) * 0.6 + Math.sin(t * 127 + 4) * 0.4);
+        return m.tremor;
+    }
+
     void testMobs(boolean on) {
         this.mobs.setValue(on);
     }
@@ -313,8 +328,11 @@ public final class KillAnimationModule extends Module {
         }
         class_243 cam = RenderUtils.getCamera().method_71156();
         this.fx.begin();
+        Fx.wantWorld = this.detail.getValue() != Detail.Low;
+        this.trembling = 0f;
         for (Scene s : this.scenes) {
             double dx = s.ox - cam.field_1352, dy = s.oy - cam.field_1351, dz = s.oz - cam.field_1350;
+            this.trembling = Math.max(this.trembling, s.shaking * (float) Math.max(0.0, 1.0 - Math.sqrt(dx * dx + dy * dy + dz * dz) / 28.0));
             if (dx * dx + dy * dy + dz * dz < 160 * 160) s.render(this.fx, cam.field_1352, cam.field_1351, cam.field_1350);
         }
         this.fx.end();
