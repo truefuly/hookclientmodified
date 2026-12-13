@@ -231,9 +231,9 @@ public final class HookUiController {
             this.halloween.calm();
         }
         var1.pushTransform(var13[0], var13[1], 1.0f);
-        this.drawBackground(var1, var12);
+        // the game behind the menu always stays clear: no picture, tint or blur, whatever the theme
         this.drawParticles(var1, var12);
-        if (this.hw > 0.003f) {
+        if (false) {
             var1.pushAlpha(var12);
             this.halloween.background(var1, var2, var3, this.time, this.dt, this.hw, new float[]{this.wx, this.wy, this.d(WIN_W), this.d(WIN_H)});
             var1.popAlpha();

@@ -142,7 +142,7 @@ implements HookUiController.UiDataSource {
         try {
             HookClickGuiScreen var1 = Hook.INSTANCE.GUI;
             if (var1 != null && Hook.mc != null && Hook.mc.field_1755 == var1) {
-                return Math.round((float)var0 * var1.ui.visibility());
+                return 0; // the game stays sharp behind the menu
             }
         }
         catch (Throwable throwable) {

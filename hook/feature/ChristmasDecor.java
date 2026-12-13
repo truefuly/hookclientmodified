@@ -57,7 +57,7 @@ final class ChristmasDecor {
     void background(UiRenderer ui, int sw, int sh, float time, float dt, float amount, float u) {
         if (amount <= 0.003f) return;
         if (!this.seeded) seed();
-        UiTextureData scene = UiImageCache.art("christmas/scene.jpg", 0, 0);
+        UiTextureData scene = null; // only snow, the game stays visible
         this.shown = scene == null ? 0f : Math.min(1f, this.shown + dt / 0.35f);
         float over = sh * 0.04f; // the menu may shake a little: no empty border
         float s = Math.max((sw + 2 * over) / SW, (sh + over) / SH);
