@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class NoRenderMixin {
     @Inject(method = "method_3950(Lnet/minecraft/class_1297;Lnet/minecraft/class_4604;DDD)Z", at = @At("HEAD"), cancellable = true, remap = false)
     private void hook$noRender(net.minecraft.class_1297 entity, net.minecraft.class_4604 frustum, double x, double y, double z, CallbackInfoReturnable<Boolean> cir) {
-        if (NoRenderModule.hides(entity)) cir.setReturnValue(false);
+        if (NoRenderModule.hides(entity) || hook.killfx.KillAnimationModule.hides(entity)) cir.setReturnValue(false);
     }
 }

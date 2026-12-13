@@ -172,7 +172,7 @@ public final class CharacterPickerScreen extends class_437 {
                 if (shown != null) {
                     int st = CharacterModelCache.state(shown, this.level());
                     if (st != 1) {
-                        String msg = st == 2 ? "This model couldn't be loaded" : "Preparing " + shown.name() + "…";
+                        String msg = st == 2 ? "This model couldn't be loaded" : !hook.manager.CharacterStore.ready(shown.id()) ? hook.manager.CharacterStore.status(shown.id()) : "Preparing " + shown.name() + "…";
                         float tw = ui.textWidth(msg, this.d(12), 1) + this.d(24);
                         ui.round(cx - tw / 2.0f, vy + this.d(16), tw, this.d(28), this.d(10), UiRenderer.argb(0.9f, 20, 21, 26));
                         ui.textCentered(msg, cx, vy + this.d(23), this.d(12), 1, st == 2 ? UiRenderer.argb(1.0f, 255, 120, 120) : UiRenderer.white(0.85f));

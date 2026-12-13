@@ -19,21 +19,21 @@ import net.fabricmc.api.Environment;
 public final class Character3dHelper {
     /** Neighbor stays first: it replaces a saved character that no longer exists. Authors: assets/hook/characters/CREDITS.md */
     private static final List<CharacterDefinition> BUILT_IN = List.of(
-            BakedCharacterAsset.builtIn("neighbor", "Neighbor", "/assets/hook/characters/neighbor.anc"),
-            BakedCharacterAsset.builtIn("tung_sahur", "Tung Tung Tung Sahur", "/assets/hook/characters/tung_tung_sahur.anc"),
-            BakedCharacterAsset.builtIn("six_seven", "67", "/assets/hook/characters/six_seven.anc"),
-            BakedCharacterAsset.builtIn("six_seven_kid", "67 Kid", "/assets/hook/characters/six_seven_kid.anc"),
-            BakedCharacterAsset.builtIn("spongebob", "SpongeBob", "/assets/hook/characters/spongebob.anc"),
-            BakedCharacterAsset.builtIn("batman", "Batman", "/assets/hook/characters/batman.anc"),
-            BakedCharacterAsset.builtIn("skibidi_toilet", "Skibidi Toilet", "/assets/hook/characters/skibidi_toilet.anc"),
-            BakedCharacterAsset.builtIn("dancing_banana", "Dancing Banana", "/assets/hook/characters/dancing_banana.anc"),
-            BakedCharacterAsset.builtIn("rico", "Rico", "/assets/hook/characters/rico.anc"),
-            BakedCharacterAsset.builtIn("bonnie", "Bonnie", "/assets/hook/characters/bonnie.anc"),
-            BakedCharacterAsset.builtIn("ghost_azrael", "Ghost Azrael", "/assets/hook/characters/ghost_azrael.anc"),
-            BakedCharacterAsset.builtIn("juri_han", "Juri Han", "/assets/hook/characters/juri_han.anc"),
-            BakedCharacterAsset.builtIn("verity", "Verity Monster", "/assets/hook/characters/verity.anc"),
-            BakedCharacterAsset.builtIn("breckie_hill", "Breckie Hill", "/assets/hook/characters/breckie_hill.anc"),
-            BakedCharacterAsset.builtIn("charlie_kirk", "Charlie Kirk", "/assets/hook/characters/charlie_kirk.anc"));
+            BakedCharacterAsset.builtIn("neighbor", "Neighbor"),
+            BakedCharacterAsset.builtIn("tung_sahur", "Tung Tung Tung Sahur"),
+            BakedCharacterAsset.builtIn("six_seven", "67"),
+            BakedCharacterAsset.builtIn("six_seven_kid", "67 Kid"),
+            BakedCharacterAsset.builtIn("spongebob", "SpongeBob"),
+            BakedCharacterAsset.builtIn("batman", "Batman"),
+            BakedCharacterAsset.builtIn("skibidi_toilet", "Skibidi Toilet"),
+            BakedCharacterAsset.builtIn("dancing_banana", "Dancing Banana"),
+            BakedCharacterAsset.builtIn("rico", "Rico"),
+            BakedCharacterAsset.builtIn("bonnie", "Bonnie"),
+            BakedCharacterAsset.builtIn("ghost_azrael", "Ghost Azrael"),
+            BakedCharacterAsset.builtIn("juri_han", "Juri Han"),
+            BakedCharacterAsset.builtIn("verity", "Verity Monster"),
+            BakedCharacterAsset.builtIn("breckie_hill", "Breckie Hill"),
+            BakedCharacterAsset.builtIn("charlie_kirk", "Charlie Kirk"));
     private static volatile List<CharacterDefinition> designs = BUILT_IN;
 
     private Character3dHelper() {

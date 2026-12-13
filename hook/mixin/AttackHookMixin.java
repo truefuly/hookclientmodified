@@ -19,6 +19,7 @@ public abstract class AttackHookMixin {
             return;
         }
         HitGlowModule.onAttack(target);
+        hook.killfx.KillAnimationModule.onAttack(target);
         hook.feature.ShieldBreakerModule.beforeAttack(target);
     }
 

@@ -1,0 +1,692 @@
+package hook.killfx;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import net.minecraft.class_1109;
+import net.minecraft.class_1113;
+import net.minecraft.class_1922;
+import net.minecraft.class_1944;
+import net.minecraft.class_2338;
+import net.minecraft.class_2350;
+import net.minecraft.class_265;
+import net.minecraft.class_2680;
+import net.minecraft.class_2960;
+import net.minecraft.class_310;
+import net.minecraft.class_3414;
+import net.minecraft.class_3419;
+import net.minecraft.class_5819;
+import net.minecraft.class_638;
+
+/**
+ * One kill animation while it plays. Its own space: 0,0,0 is where the victim stood, +Z points away from the killer,
+ * +X to the side, units are blocks. Subclasses move things in {@link #update} and draw them in {@link #draw}.
+ */
+abstract class Scene {
+    static final float PI = (float) Math.PI, TAU = PI * 2f;
+
+    final Random rnd = new Random();
+    final double ox, oy, oz;
+    final float length;
+    float yaw;
+    final Body victim, killer;
+    /** Scene time now and one step ago, in seconds. */
+    float t, before;
+    float detail = 1f, volume = 1f;
+    /** How far it is open above the victim and the colour of the ground there. */
+    float ceiling = 64f;
+    int groundRgb = 0x7A6A50;
+    private float bright = 1f;
+    private float cos, sin;
+
+    Scene(Place p, float length) {
+        this.ox = p.x;
+        this.oy = p.y;
+        this.oz = p.z;
+        this.yaw = p.yaw;
+        this.victim = p.victim;
+        this.killer = p.killer;
+        this.length = length;
+        turnTo(p.yaw);
+        surroundings();
+    }
+
+    /** Turns the whole scene; only before it starts. */
+    final void turnTo(float yaw) {
+        this.yaw = yaw;
+        this.cos = (float) Math.cos(yaw);
+        this.sin = (float) Math.sin(yaw);
+        heights.clear();
+    }
+
+    /** Where and with whom a scene plays. */
+    record Place(double x, double y, double z, float yaw, Body victim, Body killer) {
+    }
+
+    abstract void update(float dt);
+
+    abstract void draw(Fx f);
+
+    /** 1 = normal speed, less = slow motion. */
+    float speed() {
+        return 1f;
+    }
+
+    final boolean tick(float real) {
+        final float dt = real * speed();
+        this.before = this.t;
+        this.t += dt;
+        update(dt);
+        for (int i = parts.size() - 1; i >= 0; i--) {
+            if (!parts.get(i).step(this, dt)) {
+                int last = parts.size() - 1;
+                parts.set(i, parts.get(last));
+                parts.remove(last);
+            }
+        }
+        bits.removeIf(b -> !b.step(this, dt));
+        waves.removeIf(w -> (w.age += dt) >= w.life);
+        words.removeIf(w -> (w.age += dt) >= w.life);
+        return this.t < this.length;
+    }
+
+    final void render(Fx f, double camX, double camY, double camZ) {
+        f.scene(ox - camX, oy - camY, oz - camZ, yaw, bright);
+        this.cx = camX;
+        this.cy = camY;
+        this.cz = camZ;
+        draw(f);
+        for (int i = 0; i < bits.size(); i++) bits.get(i).draw(f, this);
+        drawWaves(f);
+        drawParts(f);
+        for (Word w : words) {
+            float a = w.age / w.life, pop = outBack(seg(w.age, 0f, 0.16f)) * (1f + 0.12f * a);
+            f.word(w.id, w.x, w.y + a * w.rise, w.z, w.size * pop, w.rot + 0.05f * sin(w.age * 22f) * (1f - a), 1f - seg(a, 0.72f, 1f));
+        }
+    }
+
+    private double cx, cy, cz;
+
+    private void surroundings() {
+        class_638 w = class_310.method_1551().field_1687;
+        if (w == null) return;
+        class_2338 at = class_2338.method_49637(ox, oy + 1.0, oz);
+        float sky = w.method_8314(class_1944.field_9284, at) / 15f, block = w.method_8314(class_1944.field_9282, at) / 15f;
+        double h = Math.cos((w.method_8532() % 24000L - 6000L) / 24000.0 * Math.PI * 2);
+        float day = (float) Math.max(0.0, Math.min(1.0, h * 2.2 + 0.55));
+        float least = ((net.minecraft.class_2874) w.method_40134().comp_349()).comp_642() ? 0.6f : 0.65f;
+        bright = Math.max(least, Math.max(sky * (0.34f + 0.66f * day), block * 0.92f));
+        int free = 0;
+        while (free < 64 && clear(w, ox, oy + 1.5 + free, oz)) free++;
+        ceiling = free + 1.5f;
+        class_2338 below = class_2338.method_49637(ox, oy - 0.2, oz);
+        int col = w.method_8320(below).method_26205((class_1922) w, below).field_16011;
+        if (col != 0) groundRgb = col;
+    }
+
+    static boolean clear(class_638 w, double x, double y, double z) {
+        class_2338 p = class_2338.method_49637(x, y, z);
+        return w.method_8320(p).method_26220((class_1922) w, p).method_1110();
+    }
+
+    /** Free blocks from the victim along a direction in scene space, at knee and chest height. */
+    float freeAlong(float dx, float dz, float max) {
+        class_638 w = class_310.method_1551().field_1687;
+        if (w == null) return max;
+        for (float d = 0.5f; d < max; d += 0.5f)
+            for (float h : new float[]{0.7f, 1.4f}) if (!clear(w, wx(dx * d, dz * d), oy + Math.max(-1f, ground(dx * d, dz * d)) + h, wz(dx * d, dz * d))) return d;
+        return max;
+    }
+
+    final double wx(float x, float z) {
+        return ox + x * cos + z * sin;
+    }
+
+    final double wz(float x, float z) {
+        return oz - x * sin + z * cos;
+    }
+
+    // ------------------------------------------------------------------ ground
+
+    private final Map<Long, Float> heights = new HashMap<>();
+    private long heightsAt;
+
+    /** Height of the ground at a spot (scene space), following steps and slabs. */
+    final float ground(float x, float z) {
+        return column((int) Math.floor(wx(x, z)), (int) Math.floor(wz(x, z)));
+    }
+
+    private float column(int bx, int bz) {
+        // blocks can change while it plays
+        long now = (long) (t * 2f);
+        if (now != heightsAt) {
+            heights.clear();
+            heightsAt = now;
+        }
+        return heights.computeIfAbsent((long) bx << 32 | bz & 0xFFFFFFFFL, k -> {
+            class_638 w = class_310.method_1551().field_1687;
+            if (w == null) return 0f;
+            int base = (int) Math.floor(oy + 0.001);
+            for (int y = base + 1; y >= base - 6; y--) {
+                class_2338 p = new class_2338(bx, y, bz);
+                class_2680 st = w.method_8320(p);
+                if (st.method_26215()) continue;
+                class_265 shape = st.method_26220((class_1922) w, p);
+                if (shape.method_1110()) continue;
+                float top = (float) (y + shape.method_1105(class_2350.class_2351.field_11052) - oy);
+                if (top <= 1.3f) return top;
+            }
+            return -6f;
+        });
+    }
+
+    /** Picture lying on the ground, cut along the blocks so it follows steps. */
+    final void decal(Fx f, boolean glow, float x, float z, float size, float rot, int cell, int argb) {
+        float c = (float) Math.cos(rot) * size, s = (float) Math.sin(rot) * size;
+        decal(f, glow, x - c + s, z - s - c, 2f * c, 2f * s, -2f * s, 2f * c, cell, argb);
+    }
+
+    private final float[] poly = new float[64], cut = new float[64];
+
+    /** Same for any parallelogram: corner, first side (picture left to right), second side (top to bottom). */
+    final void decal(Fx f, boolean glow, float x0, float z0, float ax, float az, float bx, float bz, int cell, int argb) {
+        if ((argb >>> 24) < 2) return;
+        float det = ax * bz - az * bx;
+        if (Math.abs(det) < 1e-6f) return;
+        double p0x = wx(x0, z0), p0z = wz(x0, z0);
+        double vax = ax * cos + az * sin, vaz = -ax * sin + az * cos, vbx = bx * cos + bz * sin, vbz = -bx * sin + bz * cos;
+        double d = vax * vbz - vaz * vbx;
+        double[] qx = {p0x, p0x + vax, p0x + vax + vbx, p0x + vbx}, qz = {p0z, p0z + vaz, p0z + vaz + vbz, p0z + vbz};
+        double minX = Math.min(Math.min(qx[0], qx[1]), Math.min(qx[2], qx[3])), maxX = Math.max(Math.max(qx[0], qx[1]), Math.max(qx[2], qx[3]));
+        double minZ = Math.min(Math.min(qz[0], qz[1]), Math.min(qz[2], qz[3])), maxZ = Math.max(Math.max(qz[0], qz[1]), Math.max(qz[2], qz[3]));
+        for (int gx = (int) Math.floor(minX); gx <= (int) Math.floor(maxX); gx++)
+            for (int gz = (int) Math.floor(minZ); gz <= (int) Math.floor(maxZ); gz++) {
+                float h = column(gx, gz);
+                if (h < -5f || h > 1.15f) continue;
+                int n = 4;
+                for (int i = 0; i < 4; i++) {
+                    poly[i * 2] = (float) (qx[i] - gx);
+                    poly[i * 2 + 1] = (float) (qz[i] - gz);
+                }
+                n = clip(n, 0, 0f, 1f);
+                n = clip(n, 0, 1f, -1f);
+                n = clip(n, 1, 0f, 1f);
+                n = clip(n, 1, 1f, -1f);
+                if (n < 3) continue;
+                float py = (float) (oy + h + 0.012 - cy);
+                for (int i = 1; i + 1 < n; i += 2) {
+                    int[] k = {0, i, i + 1, Math.min(i + 2, n - 1)};
+                    for (int j : k) {
+                        double px = poly[j * 2] + gx, pz = poly[j * 2 + 1] + gz, rx = px - p0x, rz = pz - p0z;
+                        float u = (float) ((rx * vbz - rz * vbx) / d), v = (float) ((vax * rz - vaz * rx) / d);
+                        f.groundVertex(glow, (float) (px - cx), py, (float) (pz - cz), cell, Math.max(0f, Math.min(1f, u)), Math.max(0f, Math.min(1f, v)), argb);
+                    }
+                }
+            }
+    }
+
+    private int clip(int n, int axis, float at, float side) {
+        int out = 0;
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            float a = (poly[i * 2 + axis] - at) * side, b = (poly[j * 2 + axis] - at) * side;
+            if (a >= 0f) {
+                cut[out * 2] = poly[i * 2];
+                cut[out++ * 2 + 1] = poly[i * 2 + 1];
+            }
+            if (a >= 0f != b >= 0f) {
+                float k = a / (a - b);
+                cut[out * 2] = poly[i * 2] + (poly[j * 2] - poly[i * 2]) * k;
+                cut[out++ * 2 + 1] = poly[i * 2 + 1] + (poly[j * 2 + 1] - poly[i * 2 + 1]) * k;
+            }
+        }
+        System.arraycopy(cut, 0, poly, 0, out * 2);
+        return out;
+    }
+
+    // ------------------------------------------------------------------ time and easing
+
+    /** True in the one step in which the scene passes this moment. */
+    final boolean at(float time) {
+        return before <= time && t > time;
+    }
+
+    final boolean during(float from, float to) {
+        return t >= from && t < to;
+    }
+
+    /** How many things to spawn this step at this rate per second. */
+    final int count(float perSecond, float dt) {
+        float n = perSecond * dt * detail;
+        int k = (int) n;
+        return rnd.nextFloat() < n - k ? k + 1 : k;
+    }
+
+    final int burst(int n) {
+        return Math.max(1, Math.round(n * detail));
+    }
+
+    static float clamp(float v) {
+        return v < 0f ? 0f : Math.min(v, 1f);
+    }
+
+    /** 0 before a, 1 after b, straight between. */
+    static float seg(float t, float a, float b) {
+        return clamp((t - a) / (b - a));
+    }
+
+    static float lerp(float a, float b, float k) {
+        return a + (b - a) * k;
+    }
+
+    static float smooth(float k) {
+        return k * k * (3f - 2f * k);
+    }
+
+    static float out3(float k) {
+        k = 1f - k;
+        return 1f - k * k * k;
+    }
+
+    static float in2(float k) {
+        return k * k;
+    }
+
+    static float in3(float k) {
+        return k * k * k;
+    }
+
+    static float outBack(float k) {
+        k -= 1f;
+        return 1f + 2.9f * k * k * k + 1.9f * k * k;
+    }
+
+    static float outElastic(float k) {
+        return k <= 0f ? 0f : k >= 1f ? 1f : (float) (Math.pow(2, -9 * k) * Math.sin((k * 9 - 0.75) * TAU / 3) + 1);
+    }
+
+    static float outBounce(float k) {
+        if (k < 1 / 2.75f) return 7.5625f * k * k;
+        if (k < 2 / 2.75f) return 7.5625f * (k -= 1.5f / 2.75f) * k + 0.75f;
+        if (k < 2.5 / 2.75) return 7.5625f * (k -= 2.25f / 2.75f) * k + 0.9375f;
+        return 7.5625f * (k -= 2.625f / 2.75f) * k + 0.984375f;
+    }
+
+    static float sin(float a) {
+        return (float) Math.sin(a);
+    }
+
+    static float cos(float a) {
+        return (float) Math.cos(a);
+    }
+
+    final float rr(float a, float b) {
+        return a + (b - a) * rnd.nextFloat();
+    }
+
+    // ------------------------------------------------------------------ sound
+
+    /** One of the mod's own sounds (assets/hook/sounds.json). */
+    final void sound(String name, float vol, float pitch, float x, float y, float z) {
+        play(class_3414.method_47908(class_2960.method_60655("hook", "killfx." + name)), vol, pitch, x, y, z);
+    }
+
+    final void play(class_3414 sound, float vol, float pitch, float x, float y, float z) {
+        if (volume * vol <= 0.01f) return;
+        try {
+            class_310.method_1551().method_1483().method_4873(new class_1109(sound.comp_3319(), class_3419.field_15248, Math.min(1f, vol * volume), pitch, class_5819.method_43047(), false, 0,
+                class_1113.class_1114.field_5476, wx(x, z), oy + y, wz(x, z), false));
+        } catch (Throwable ignored) {
+            // a missing sound never stops the picture
+        }
+    }
+
+    // ------------------------------------------------------------------ particles
+
+    static final int MAX_PARTS = 1900;
+    final List<Part> parts = new ArrayList<>();
+
+    static final class Part {
+        float x, y, z, vx, vy, vz, size0 = 0.2f, size1 = 0.2f, rot, spin, drag, fall, life = 1f, age, stretch, bounce = -1f, in = 0.08f, flicker, swirl;
+        int cell, c0 = -1, c1 = -1;
+        boolean glow, lit, flutter;
+
+        Part at(float x, float y, float z) { this.x = x; this.y = y; this.z = z; return this; }
+
+        Part vel(float x, float y, float z) { vx = x; vy = y; vz = z; return this; }
+
+        Part size(float a, float b) { size0 = a; size1 = b; return this; }
+
+        Part life(float l) { life = l; return this; }
+
+        /** Colours at birth and at the end, with alpha. */
+        Part color(int a, int b) { c0 = a; c1 = b; return this; }
+
+        Part drag(float d) { drag = d; return this; }
+
+        Part fall(float g) { fall = g; return this; }
+
+        Part spin(float r, float s) { rot = r; spin = s; return this; }
+
+        Part stretch(float s) { stretch = s; return this; }
+
+        Part bounce(float b) { bounce = b; return this; }
+
+        Part swirl(float s) { swirl = s; return this; }
+
+        Part fadeIn(float k) { in = k; return this; }
+
+        Part flicker(float f) { flicker = f; return this; }
+
+        Part lit() { lit = true; return this; }
+
+        Part flutter() { flutter = true; return this; }
+
+        boolean step(Scene s, float dt) {
+            if ((age += dt) >= life) return false;
+            if (drag > 0f) {
+                float k = (float) Math.exp(-drag * dt);
+                vx *= k; vy *= k; vz *= k;
+            }
+            vy -= fall * dt;
+            if (swirl != 0f) {
+                float c = cos(swirl * dt), n = sin(swirl * dt), ax = vx * c - vz * n;
+                vz = vx * n + vz * c;
+                vx = ax;
+            }
+            if (flutter) {
+                vx += sin(age * 7f + rot * 9f) * 5f * dt;
+                vz += cos(age * 6f + rot * 7f) * 5f * dt;
+            }
+            x += vx * dt;
+            y += vy * dt;
+            z += vz * dt;
+            rot += spin * dt;
+            if (bounce >= 0f && vy < 0f) {
+                float g = s.ground(x, z) + 0.03f;
+                if (y < g && y > g - 1.2f) {
+                    y = g;
+                    vy = -vy * bounce;
+                    vx *= 0.6f;
+                    vz *= 0.6f;
+                    spin *= 0.4f;
+                    if (Math.abs(vy) < 0.4f) { vy = 0f; flutter = false; }
+                }
+            }
+            return true;
+        }
+    }
+
+    private static final Part SPARE = new Part();
+
+    /** New particle; when too many are alive a dummy is returned that nobody sees. */
+    final Part part(int cell, boolean glow) {
+        Part p = parts.size() >= MAX_PARTS * detail ? SPARE : new Part();
+        p.cell = cell;
+        p.glow = glow;
+        if (p != SPARE) parts.add(p);
+        return p;
+    }
+
+    final Part smoke(float x, float y, float z) {
+        return part(Fx.SMOKE + rnd.nextInt(4), false).at(x, y, z).spin(rnd.nextFloat() * TAU, rr(-0.8f, 0.8f)).lit();
+    }
+
+    final Part spark(float x, float y, float z) {
+        return part(Fx.STREAK, true).at(x, y, z).stretch(0.06f).fall(14f).bounce(0.4f).size(0.05f, 0.02f).life(rr(0.35f, 0.9f)).color(0xFFFFE9A8, 0xFFFF5A14);
+    }
+
+    private Part[] order = new Part[256];
+    private float[] depth = new float[256];
+
+    private void drawParts(Fx f) {
+        int n = 0;
+        if (order.length < parts.size()) {
+            order = new Part[parts.size() + 256];
+            depth = new float[order.length];
+        }
+        for (int i = 0; i < parts.size(); i++) {
+            Part p = parts.get(i);
+            if (p.glow) drawPart(f, p);
+            else order[n++] = p;
+        }
+        // see-through puffs from far to near
+        final Fx g = f;
+        java.util.Arrays.sort(order, 0, n, (a, b) -> Float.compare(dist(g, b), dist(g, a)));
+        for (int i = 0; i < n; i++) drawPart(f, order[i]);
+    }
+
+    private static float dist(Fx f, Part p) {
+        float x = f.tx(p.x, p.y, p.z), y = f.ty(p.x, p.y, p.z), z = f.tz(p.x, p.y, p.z);
+        return x * x + y * y + z * z;
+    }
+
+    private static void drawPart(Fx f, Part p) {
+        float k = p.age / p.life, fade = Math.min(1f, k / p.in) * Math.min(1f, (1f - k) * (p.lit ? 1.6f : 3f));
+        if (p.flicker > 0f) fade *= 0.55f + 0.45f * sin(p.age * p.flicker + p.rot * 5f);
+        int c = Fx.mix(p.c0, p.c1, k);
+        c = c & 0xFFFFFF | (int) ((c >>> 24) * Math.max(0f, fade)) << 24;
+        if ((c >>> 24) < 2) return;
+        float px = f.tx(p.x, p.y, p.z), py = f.ty(p.x, p.y, p.z), pz = f.tz(p.x, p.y, p.z), size = lerp(p.size0, p.size1, p.lit ? out3(k) : k);
+        if (p.lit) c = f.litSoft(c, px, py, pz);
+        if (p.flutter || p.cell == Fx.WHITE) {
+            // paper: turns and shows its edge
+            float w = Math.abs(cos(p.age * 9f + p.rot * 4f));
+            c = c & 0xFF000000 | Fx.mix(c, 0, 0.35f * (1f - w)) & 0xFFFFFF;
+            f.sprite(p.glow, p.x, p.y, p.z, size, size * (0.25f + 0.75f * w), p.rot, p.cell, c, true);
+            return;
+        }
+        if (p.stretch > 0f) {
+            org.joml.Matrix4f m = f.m;
+            float dx = (m.m00() * p.vx + m.m10() * p.vy + m.m20() * p.vz) * p.stretch, dy = (m.m01() * p.vx + m.m11() * p.vy + m.m21() * p.vz) * p.stretch, dz = (m.m02() * p.vx + m.m12() * p.vy + m.m22() * p.vz) * p.stretch;
+            float l = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (l > 1e-4f) {
+                float want = Math.max(size * 2f, Math.min(l, 2.5f)) / l;
+                f.particle(p.glow, px, py, pz, size, 0f, dx * want, dy * want, dz * want, p.cell, c);
+                return;
+            }
+        }
+        f.particle(p.glow, px, py, pz, size, p.rot, 0f, 0f, 0f, p.cell, c);
+    }
+
+    // ------------------------------------------------------------------ ready-made bursts
+
+    /** A body standing somewhere, following the ground. */
+    final void stand(Fx f, Body who, float x, float y, float z, float turn, float[] pose) {
+        f.push();
+        f.m.translate(x, y + Math.max(-1f, ground(x, z)), z).rotateY(turn);
+        who.draw(f, pose);
+        f.pop();
+    }
+
+    /** Stars circling over a knocked out head. */
+    final void dizzyStars(Fx f, float x, float y, float z, float r) {
+        for (int i = 0; i < 5; i++) {
+            float a = t * 4.5f + i * TAU / 5f;
+            f.sprite(false, x + cos(a) * r, y + 0.08f * sin(t * 6f + i * 2f), z + sin(a) * r, 0.13f, 0.13f, t * 3f + i, Fx.STAR, 0xFFFFFFFF, true);
+        }
+    }
+
+    /** Round cloud of dust rolling away over the ground. */
+    final void dustRing(float x, float z, int n, float speed, float size, int rgb) {
+        float g = ground(x, z);
+        for (int i = burst(n); i > 0; i--) {
+            float a = rnd.nextFloat() * TAU, v = speed * rr(0.7f, 1.15f);
+            smoke(x + cos(a) * 0.3f, g + rr(0.1f, 0.35f), z + sin(a) * 0.3f).vel(cos(a) * v, rr(0.1f, 0.9f), sin(a) * v).drag(3.2f).size(size * 0.5f, size * rr(1.4f, 2.2f)).life(rr(0.7f, 1.4f)).color(Fx.a(0.62f, rgb), Fx.a(0f, rgb));
+        }
+    }
+
+    final void sparks(float x, float y, float z, int n, float speed, int from, int to) {
+        for (int i = burst(n); i > 0; i--) {
+            float a = rnd.nextFloat() * TAU, e = rr(-0.5f, 1.3f), v = speed * rr(0.35f, 1f);
+            spark(x, y, z).vel(cos(a) * cos(e) * v, sin(e) * v, sin(a) * cos(e) * v).color(from, to);
+        }
+    }
+
+    /** Star-shaped flash with a ring: something got hit. */
+    final void impact(float x, float y, float z, float size, int rgb) {
+        float dim = Math.min(1f, 1.5f / (0.5f + size));
+        part(Fx.FLARE, true).at(x, y, z).size(size * 1.4f, size * 1.9f).life(0.16f).spin(rnd.nextFloat() * 3f, 2f).color(Fx.a(dim, 0xFFFFFF), Fx.a(0.2f, rgb)).fadeIn(0.01f);
+        part(Fx.GLOW, true).at(x, y, z).size(size * 1.3f, size * 0.6f).life(0.2f).color(Fx.a(dim * 0.9f, rgb), Fx.a(0f, rgb)).fadeIn(0.01f);
+        part(Fx.SPEED, true).at(x, y, z).size(size * 0.8f, size * 2f).life(0.2f).spin(rnd.nextFloat() * 6f, 0f).color(0xD0FFFFFF, Fx.a(0f, rgb)).fadeIn(0.01f);
+        wave(x, y, z, size * 0.2f, size * 1.7f, 0.28f, Fx.RING, rgb, false);
+    }
+
+    /** Pieces of the block that was stood on. */
+    final void chunks(float x, float z, int n, float speed) {
+        float g = ground(x, z);
+        for (int i = burst(n); i > 0; i--) {
+            float a = rnd.nextFloat() * TAU, v = speed * rr(0.3f, 1f);
+            bit(Bit.CUBE, x + cos(a) * 0.4f, g + 0.2f, z + sin(a) * 0.4f, cos(a) * v, speed * rr(0.6f, 1.4f), sin(a) * v, rr(0.06f, 0.17f), Fx.mix(groundRgb, rnd.nextBoolean() ? 0 : 0xFFFFFF, rr(0f, 0.22f)), rr(0.9f, 1.9f));
+        }
+    }
+
+    // ------------------------------------------------------------------ rings and words
+
+    static final class Wave {
+        float x, y, z, r0, r1, life, age;
+        int cell, rgb;
+        boolean flat;
+    }
+
+    static final class Word {
+        int id;
+        float x, y, z, size, rot, life, age, rise = 0.5f;
+    }
+
+    final List<Wave> waves = new ArrayList<>();
+    final List<Word> words = new ArrayList<>();
+
+    final void wave(float x, float y, float z, float r0, float r1, float life, int cell, int rgb, boolean flat) {
+        Wave w = new Wave();
+        w.x = x; w.y = y; w.z = z; w.r0 = r0; w.r1 = r1; w.life = life; w.cell = cell; w.rgb = rgb; w.flat = flat;
+        waves.add(w);
+    }
+
+    final Word word(int id, float x, float y, float z, float size, float life) {
+        Word w = new Word();
+        w.id = id; w.x = x; w.y = y; w.z = z; w.size = size; w.life = life; w.rot = rr(-0.14f, 0.14f);
+        words.add(w);
+        return w;
+    }
+
+    private void drawWaves(Fx f) {
+        for (Wave w : waves) {
+            float k = w.age / w.life, r = lerp(w.r0, w.r1, out3(k));
+            int c = Fx.a((1f - k) * (1f - k) * 0.9f, w.rgb);
+            if (w.flat) decal(f, true, w.x, w.z, r, w.age * 0.6f, w.cell, c);
+            else f.sprite(true, w.x, w.y, w.z, r, r, 0f, w.cell, c, true);
+        }
+    }
+
+    // ------------------------------------------------------------------ bouncing things
+
+    final List<Bit> bits = new ArrayList<>();
+
+    final Bit bit(int kind, float x, float y, float z, float vx, float vy, float vz, float size, int rgb, float life) {
+        Bit b = new Bit();
+        b.kind = kind;
+        b.x = x; b.y = y; b.z = z; b.vx = vx; b.vy = vy; b.vz = vz;
+        b.size = size;
+        b.rgb = rgb;
+        b.life = life;
+        b.rx = rnd.nextFloat() * TAU; b.ry = rnd.nextFloat() * TAU;
+        b.sx = rr(-11f, 11f); b.sy = rr(-9f, 9f);
+        if (bits.size() < 340) bits.add(b);
+        return b;
+    }
+
+    static final class Bit {
+        static final int CUBE = 0, SHARD = 1, CANDY = 2, LOLLI = 3, COIN = 4, TACO = 5, INGOT = 6, GIFT = 7, CAP = 8, PANEL = 9;
+        int kind, rgb, hits;
+        float x, y, z, vx, vy, vz, rx, ry, sx, sy, size, life, age, fall = 19f, spring = 0.48f;
+
+        boolean step(Scene s, float dt) {
+            if ((age += dt) >= life) return false;
+            vy -= fall * dt;
+            x += vx * dt;
+            y += vy * dt;
+            z += vz * dt;
+            rx += sx * dt;
+            ry += sy * dt;
+            float g = s.ground(x, z) + size * (kind == SHARD || kind == COIN ? 0.2f : 0.5f);
+            if (vy < 0f && y < g && y > g - 1.5f) {
+                y = g;
+                vy = -vy * spring;
+                vx *= 0.68f;
+                vz *= 0.68f;
+                sx *= 0.6f;
+                sy *= 0.6f;
+                if (vy < 0.9f) {
+                    vy = 0f;
+                    vx *= 0.8f; vz *= 0.8f;
+                    sx = sy = 0f;
+                    // comes to rest on a side
+                    rx = Math.round(rx / (PI / 2f)) * (PI / 2f);
+                }
+                hits++;
+            }
+            return true;
+        }
+
+        void draw(Fx f, Scene s) {
+            float k = Math.min(1f, (life - age) / 0.3f) * Math.min(1f, age / 0.05f), r = size * smooth(k);
+            // nothing in your face
+            float px = f.tx(x, y, z), py = f.ty(x, y, z), pz = f.tz(x, y, z);
+            r *= seg((float) Math.sqrt(px * px + py * py + pz * pz), 0.5f, 2f);
+            if (r < 0.004f) return;
+            f.push();
+            f.m.translate(x, y, z).rotateY(ry).rotateX(rx).scale(r);
+            switch (kind) {
+                case SHARD -> f.sheet(false, new float[]{-0.6f, 0f, -0.5f, 0.5f, 0f, -0.3f, 0.2f, 0f, 0.7f, -0.2f, 0f, 0.5f}, Fx.WHITE, Fx.a(0.6f, rgb), Fx.a(0.35f, 0xFFFFFF), true);
+                case CANDY -> {
+                    f.ball(0f, 0f, 0f, 0.42f, 0.42f, 0.5f, (i, j) -> (j / 2 & 1) == 0 ? rgb : 0xFFF6EE, 6, 0.5f, 0.12f);
+                    f.wedge(-0.06f, 0.06f, 0.42f, 0.5f, -0.06f, -0.06f, 0.06f, 0.42f, 0.5f, 0.06f, rgb, 0f, 0.1f);
+                    for (int e = -1; e <= 1; e += 2) {
+                        f.quad(-0.05f, 0f, 0.44f * e, 0.05f, 0f, 0.44f * e, 0.36f, 0.12f, 0.86f * e, -0.36f, -0.12f, 0.86f * e, 0xFFF6EE, 0.2f, 0.15f);
+                        f.quad(0f, -0.05f, 0.44f * e, 0f, 0.05f, 0.44f * e, 0.12f, 0.34f, 0.84f * e, -0.12f, -0.34f, 0.84f * e, rgb, 0.2f, 0.15f);
+                    }
+                }
+                case LOLLI -> {
+                    f.box(-0.05f, -1.1f, -0.05f, 0.05f, 0f, 0.05f, 0xFDFDF6);
+                    f.push();
+                    f.m.translate(0f, 0.3f, 0f).rotateX(PI / 2f);
+                    f.lathe(new float[]{0f, 0.2f, 0.36f, 0.5f, 0.5f, 0.36f, 0.2f, 0f}, new float[]{-0.13f, -0.13f, -0.12f, -0.06f, 0.06f, 0.12f, 0.13f, 0.13f}, 16, (i, j) -> ((j + (i > 3 ? 7 - i : i) * 2) / 2 & 1) == 0 ? rgb : 0xFFFFFF, 0.6f, 0.1f);
+                    f.pop();
+                }
+                case COIN -> {
+                    f.tube(0.5f, -0.07f, 0.5f, 0.07f, 14, 0xFFC928, 0.9f, 0.2f);
+                    f.tube(0.33f, -0.09f, 0.33f, 0.09f, 14, 0xFFE27A, 0.9f, 0.25f);
+                }
+                case TACO -> {
+                    for (int e = -1; e <= 1; e += 2) {
+                        for (int i = 0; i < 8; i++) {
+                            float a0 = PI * i / 8f, a1 = PI * (i + 1) / 8f;
+                            f.quad(0f, -0.32f, 0f, cos(a0) * 0.62f, -0.32f + sin(a0) * 0.75f, 0.24f * e * sin(a0), cos(a1) * 0.62f, -0.32f + sin(a1) * 0.75f, 0.24f * e * sin(a1), 0f, -0.32f, 0f, 0xE8B04A, 0.1f, 0.05f);
+                        }
+                    }
+                    f.box(-0.42f, -0.16f, -0.1f, 0.42f, 0.16f, 0.1f, 0x7A4424);
+                    f.box(-0.4f, 0.12f, -0.15f, 0.4f, 0.3f, 0.12f, 0x57B83A);
+                    f.box(-0.3f, 0.24f, -0.07f, -0.1f, 0.42f, 0.13f, 0xE23B2E);
+                    f.box(0.06f, 0.24f, -0.1f, 0.26f, 0.42f, 0.09f, 0xE23B2E);
+                    f.box(-0.12f, 0.26f, -0.12f, 0.06f, 0.38f, 0.1f, 0xFFD84A);
+                }
+                case INGOT -> f.wedge(-0.6f, 0.6f, -0.3f, 0.3f, -0.2f, -0.48f, 0.48f, -0.2f, 0.2f, 0.2f, rgb, 0.9f, 0.15f);
+                case GIFT -> {
+                    f.box(-0.5f, -0.5f, -0.5f, 0.5f, 0.4f, 0.5f, rgb, 0.15f, 0.05f);
+                    f.box(-0.55f, 0.28f, -0.55f, 0.55f, 0.52f, 0.55f, rgb, 0.15f, 0.12f);
+                    f.box(-0.12f, -0.52f, -0.56f, 0.12f, 0.54f, 0.56f, 0xFFF3C8);
+                    f.box(-0.56f, -0.52f, -0.12f, 0.56f, 0.54f, 0.12f, 0xFFF3C8);
+                    f.wedge(-0.3f, 0f, -0.07f, 0.07f, 0.54f, -0.34f, -0.1f, -0.07f, 0.07f, 0.8f, 0xFFF3C8, 0f, 0.1f);
+                    f.wedge(0f, 0.3f, -0.07f, 0.07f, 0.54f, 0.1f, 0.34f, -0.07f, 0.07f, 0.8f, 0xFFF3C8, 0f, 0.1f);
+                }
+                case CAP -> f.lathe(new float[]{0f, 0.2f, 0.45f, 0.5f, 0f}, new float[]{0.14f, 0.12f, 0.06f, -0.04f, -0.04f}, 12, (i, j) -> i == 1 && j % 3 == 0 ? 0x33363C : 0xC9CED6, 0.9f, 0f);
+                case PANEL -> f.wedge(-0.8f, 0.8f, -0.35f, 0.3f, -0.05f, -0.75f, 0.7f, -0.3f, 0.35f, 0.07f, rgb, 0.5f, 0f);
+                default -> f.box(-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, rgb);
+            }
+            f.pop();
+        }
+    }
+}

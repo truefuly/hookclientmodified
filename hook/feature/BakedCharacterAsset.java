@@ -9,7 +9,6 @@ package hook.feature;
 
 import hook.feature.CharacterDefinition;
 import hook.feature.CharacterRig;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import net.fabricmc.api.EnvType;
@@ -25,14 +24,9 @@ extends CharacterDefinition {
         this.source = source;
     }
 
-    public static BakedCharacterAsset builtIn(String id, String name, String resourcePath) {
-        return new BakedCharacterAsset(id, name, () -> {
-            InputStream stream = BakedCharacterAsset.class.getResourceAsStream(resourcePath);
-            if (stream == null) {
-                throw new FileNotFoundException(resourcePath);
-            }
-            return stream;
-        });
+    /** One of ours: its file comes from the HookVisuals server and is kept on this PC. */
+    public static BakedCharacterAsset builtIn(String id, String name) {
+        return new BakedCharacterAsset(id, name, () -> hook.manager.CharacterStore.open(id));
     }
 
     InputStream open() throws IOException {

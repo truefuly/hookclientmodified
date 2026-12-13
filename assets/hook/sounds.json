@@ -1,0 +1,218 @@
+{
+ "killfx.bighit": {
+  "sounds": [
+   {
+    "name": "hook:killfx/bighit",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.bonk": {
+  "sounds": [
+   {
+    "name": "hook:killfx/bonk",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.burst": {
+  "sounds": [
+   {
+    "name": "hook:killfx/burst",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.car_come": {
+  "sounds": [
+   {
+    "name": "hook:killfx/car_come",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.car_crash": {
+  "sounds": [
+   {
+    "name": "hook:killfx/car_crash",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.car_horn": {
+  "sounds": [
+   {
+    "name": "hook:killfx/car_horn",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.car_rev": {
+  "sounds": [
+   {
+    "name": "hook:killfx/car_rev",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.car_skid": {
+  "sounds": [
+   {
+    "name": "hook:killfx/car_skid",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.charge": {
+  "sounds": [
+   {
+    "name": "hook:killfx/charge",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.clank": {
+  "sounds": [
+   {
+    "name": "hook:killfx/clank",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.count": {
+  "sounds": [
+   {
+    "name": "hook:killfx/count",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.count_go": {
+  "sounds": [
+   {
+    "name": "hook:killfx/count_go",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.fiesta": {
+  "sounds": [
+   {
+    "name": "hook:killfx/fiesta",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.gong": {
+  "sounds": [
+   {
+    "name": "hook:killfx/gong",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.inflate": {
+  "sounds": [
+   {
+    "name": "hook:killfx/inflate",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.partyhorn": {
+  "sounds": [
+   {
+    "name": "hook:killfx/partyhorn",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.poof": {
+  "sounds": [
+   {
+    "name": "hook:killfx/poof",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.punch": {
+  "sounds": [
+   {
+    "name": "hook:killfx/punch",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.rocket": {
+  "sounds": [
+   {
+    "name": "hook:killfx/rocket",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.splat": {
+  "sounds": [
+   {
+    "name": "hook:killfx/splat",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.steam": {
+  "sounds": [
+   {
+    "name": "hook:killfx/steam",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.twinkle": {
+  "sounds": [
+   {
+    "name": "hook:killfx/twinkle",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.ufo_beam": {
+  "sounds": [
+   {
+    "name": "hook:killfx/ufo_beam",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.ufo_gulp": {
+  "sounds": [
+   {
+    "name": "hook:killfx/ufo_gulp",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.ufo_hum": {
+  "sounds": [
+   {
+    "name": "hook:killfx/ufo_hum",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.ufo_zip": {
+  "sounds": [
+   {
+    "name": "hook:killfx/ufo_zip",
+    "attenuation_distance": 48
+   }
+  ]
+ },
+ "killfx.whoosh": {
+  "sounds": [
+   {
+    "name": "hook:killfx/whoosh",
+    "attenuation_distance": 48
+   }
+  ]
+ }
+}

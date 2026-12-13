@@ -64,7 +64,7 @@ public final class CharacterModelCache {
 
     static void prepare(CharacterDefinition var0, CharacterDetailLevel var1) {
         String var2 = var0.id() + "/" + var1.name();
-        if (!ENTRIES.containsKey(var2)) {
+        if (!ENTRIES.containsKey(var2) && hook.manager.CharacterStore.ready(var0.id())) {
             CacheEntry var3 = new CacheEntry(var0, var1);
             ENTRIES.put(var2, var3);
             CharacterModelCache.trim();
@@ -76,6 +76,8 @@ public final class CharacterModelCache {
         String var2 = var0.id() + "/" + var1.name();
         CacheEntry var3 = ENTRIES.get(var2);
         if (var3 == null) {
+            // not on this PC yet: your normal skin (or the character before) until it is
+            if (!hook.manager.CharacterStore.ready(var0.id())) return CharacterModelCache.previous();
             CacheEntry var5 = new CacheEntry(var0, var1);
             ENTRIES.put(var2, var5);
             CharacterModelCache.trim();

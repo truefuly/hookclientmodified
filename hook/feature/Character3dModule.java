@@ -102,6 +102,7 @@ extends ClientModule {
         this.heldItems = this.addSetting("held-items", new BooleanSetting("Held Items", false));
         this.showOthers = this.addSetting("show-others", new BooleanSetting("Show Others' Characters", true));
         instance = this;
+        hook.manager.CharacterStore.start();
         CharacterModelCache.listen();
         this.friendCache = new Int2BooleanOpenHashMap();
         this.level = new WeakReference<>(null);

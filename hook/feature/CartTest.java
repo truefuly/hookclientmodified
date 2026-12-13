@@ -14,7 +14,7 @@ import net.minecraft.class_310;
  * Developer self-test (only with -Dhook.carttest): runs Xbow Cart and Bow Cart in a singleplayer world from many
  * distances / directions and reads the integrated server to see whether the TNT minecart really blew up instantly.
  */
-final class CartTest {
+public final class CartTest {
     static final boolean ENABLED = System.getProperty("hook.carttest") != null;
 
     private static final String ONLY = System.getProperty("hook.carttest.only");
@@ -64,6 +64,7 @@ final class CartTest {
         if ("autominer".equals(ONLY)) { autominer(mc, p); return; }
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
         if (AntiScreenshareLeakTest.ON) { AntiScreenshareLeakTest.tick(mc, p); return; }
+        if ("killfx".equals(ONLY)) { hook.killfx.KillFxTest.tick(mc, p); return; }
         if ("hitbox".equals(ONLY)) { HitboxTest.tick(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
         if ("xbowhl".equals(ONLY)) { xbowHighlight(mc, p); return; }
@@ -1610,7 +1611,7 @@ final class CartTest {
         }
     }
 
-    static void cmd(String c) {
+    public static void cmd(String c) {
         class_310 mc = class_310.method_1551();
         if (mc.method_1562() != null) mc.method_1562().method_45730(c);
     }
