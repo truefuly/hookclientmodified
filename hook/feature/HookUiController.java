@@ -727,21 +727,22 @@ public final class HookUiController {
         for (int var29 = 0; var29 < var32.size(); ++var29) {
             var1.text(var32.get(var29), var3 + var13, var4 + this.d(45.0f) + (float)var29 * this.d(16.0f), this.d(11.8f), 0, SUB);
         }
-        boolean var33 = var7 && this.hot(var19, var20, var18, var18);
+        boolean bare = var2.getSettings().isEmpty(); // nothing to set: no gear, no page
+        boolean var33 = !bare && var7 && this.hot(var19, var20, var18, var18);
         float var30 = this.an(var9 + ":g", var33 ? 1.0f : 0.0f, 16.0f);
-        var1.round(var19, var20, var18, var18, this.d(11.0f), UiRenderer.white(0.035f + 0.03f * var11 + 0.07f * var30));
+        if (!bare) var1.round(var19, var20, var18, var18, this.d(11.0f), UiRenderer.white(0.035f + 0.03f * var11 + 0.07f * var30));
         float var31 = this.d(17.0f);
-        var1.icon(UiIcon.GEAR, var19 + (var18 - var31) / 2.0f, var20 + (var18 - var31) / 2.0f, var31, UiRenderer.white(0.42f + 0.25f * var11 + 0.33f * var30));
+        if (!bare) var1.icon(UiIcon.GEAR, var19 + (var18 - var31) / 2.0f, var20 + (var18 - var31) / 2.0f, var31, UiRenderer.white(0.42f + 0.25f * var11 + 0.33f * var30));
         this.toggle(var1, var16, var17, var14, var15, var12, var11);
         if (var7) {
             this.hit(var3, var4, var5, var6, var2x -> {
                 if (var2x == 1) {
-                    this.openPage(var2);
+                    if (!bare) this.openPage(var2);
                 } else if (var2x == 0) {
                     this.toggleModule(var2);
                 }
             });
-            this.hit(var19, var20, var18, var18, var2x -> this.openPage(var2));
+            if (!bare) this.hit(var19, var20, var18, var18, var2x -> this.openPage(var2));
         }
     }
 

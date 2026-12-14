@@ -38,8 +38,10 @@ abstract class Scene {
     /** How far it is open above the victim and the colour of the ground there. */
     float ceiling = 64f;
     int groundRgb = 0x7A6A50;
-    /** Everything runs this much faster than it is written down. */
-    static final float PACE = 1.22f;
+    /** No scene takes longer than this, in real seconds. */
+    static final float LONGEST = 6.4f;
+    private float pace;
+    boolean over;
     private float bright = 1f, day = 1f;
     Fx.Ground soil;
     private float cos, sin;
@@ -78,7 +80,8 @@ abstract class Scene {
     }
 
     final boolean tick(float real) {
-        final float dt = real * speed() * PACE;
+        if (pace == 0f) pace = pace();
+        final float dt = real * speed() * quick(this.t) * pace;
         this.before = this.t;
         this.t += dt;
         update(dt);
@@ -96,7 +99,26 @@ abstract class Scene {
         shocks.removeIf(l -> (l[6] += dt) >= l[5]);
         craters.removeIf(c -> (c.age += dt) >= c.life);
         shaking = Math.max(0f, shaking - real * 1.9f);
-        return this.t < this.length;
+        this.over = this.t >= this.length;
+        return !this.over;
+    }
+
+    /** {scene time, speed} in rising order: quick where things only get ready, calm where it hits. */
+    abstract float[][] tempo();
+
+    private float quick(float t) {
+        float[][] k = tempo();
+        for (int i = 1; i < k.length; i++) if (t < k[i][0]) return lerp(k[i - 1][1], k[i][1], (t - k[i - 1][0]) / (k[i][0] - k[i - 1][0]));
+        return k[k.length - 1][1];
+    }
+
+    /** The factor that makes the whole scene, slow motion included, last exactly {@link #LONGEST}. */
+    private float pace() {
+        final float now = this.t, step = 0.01f;
+        float sum = 0f;
+        for (this.t = 0f; this.t < this.length; this.t += step) sum += step / (speed() * quick(this.t));
+        this.t = now;
+        return sum / LONGEST;
     }
 
     final void render(Fx f, double camX, double camY, double camZ) {
@@ -384,14 +406,26 @@ abstract class Scene {
 
     /** One of the mod's own sounds (assets/hook/sounds.json). */
     final void sound(String name, float vol, float pitch, float x, float y, float z) {
-        play(class_3414.method_47908(class_2960.method_60655("hook", "killfx." + name)), vol, pitch, x, y, z);
+        play(name, class_3414.method_47908(class_2960.method_60655("hook", "killfx." + name)), vol, pitch, x, y, z);
+    }
+
+    private final List<Noise> noises = new ArrayList<>();
+
+    /** Fades these sounds out early. */
+    final void hush(String... names) {
+        for (Noise n : noises) for (String s : names) if (n.name.equals(s)) n.quiet = true;
     }
 
     final void play(class_3414 sound, float vol, float pitch, float x, float y, float z) {
+        play("", sound, vol, pitch, x, y, z);
+    }
+
+    private void play(String name, class_3414 sound, float vol, float pitch, float x, float y, float z) {
         if (volume * vol <= 0.01f) return;
         try {
-            class_310.method_1551().method_1483().method_4873(new class_1109(sound.comp_3319(), class_3419.field_15248, Math.min(1f, vol * volume), pitch, class_5819.method_43047(), false, 0,
-                class_1113.class_1114.field_5476, wx(x, z), oy + y, wz(x, z), false));
+            Noise n = new Noise(this, name, sound, Math.min(1f, vol * volume), pitch, wx(x, z), oy + y, wz(x, z));
+            noises.add(n);
+            class_310.method_1551().method_1483().method_4873(n);
         } catch (Throwable ignored) {
             // a missing sound never stops the picture
         }

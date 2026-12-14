@@ -100,6 +100,7 @@ public final class KillAnimationModule extends Module {
     }
 
     private void clear() {
+        for (Scene s : scenes) s.over = true;
         scenes.clear();
         hurt.clear();
         done.clear();
@@ -260,7 +261,7 @@ public final class KillAnimationModule extends Module {
         };
         s.detail = this.detail.getValue() == Detail.Low ? 0.4f : this.detail.getValue() == Detail.Medium ? 0.7f : 1f;
         s.volume = (float) (this.volume.getValue() / 100.0);
-        if (this.scenes.size() >= MAX_SCENES) this.scenes.remove(0);
+        if (this.scenes.size() >= MAX_SCENES) this.scenes.remove(0).over = true;
         this.scenes.add(s);
         return s;
     }
@@ -271,6 +272,7 @@ public final class KillAnimationModule extends Module {
         int effect = next();
         if (effect < 0) return;
         double a = Math.toRadians(me.method_36454()), x = me.method_23317() - Math.sin(a) * 6, z = me.method_23321() + Math.cos(a) * 6;
+        for (Scene s : this.scenes) s.over = true;
         this.scenes.clear();
         play(effect, x, floor(x, me.method_23318() + 1, z), z, (float) -a, Body.of(me), Body.of(me));
     }
@@ -322,7 +324,7 @@ public final class KillAnimationModule extends Module {
         long from = System.nanoTime();
         if (this.mc.method_1493()) dt = 0f;
         // even steps, so it looks the same at 30 and at 300 fps
-        int steps = Math.max(1, (int) Math.ceil(dt / 0.034f));
+        int steps = Math.max(1, (int) Math.ceil(dt / 0.02f));
         for (int i = this.scenes.size() - 1; i >= 0; i--) {
             boolean alive = true;
             if (dt > 0f) for (int k = 0; k < steps && alive; k++) alive = this.scenes.get(i).tick(dt / steps);

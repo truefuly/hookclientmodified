@@ -99,6 +99,7 @@ public final class ModuleManager {
         this.in(Category.COMBAT, new TriggerBotModule());
         this.in(Category.COMBAT, new HitboxModule());
         this.in(Category.COMBAT, new AutoCrystalModule());
+        this.in(Category.COMBAT, new hook.feature.CrystalOptimizerModule());
         this.in(Category.COMBAT, new AutoTotemModule());
         this.in(Category.COMBAT, new HoverTotemModule());
         this.in(Category.COMBAT, new MovementSyncModule());
@@ -229,6 +230,7 @@ public final class ModuleManager {
         hook.Hook.INSTANCE.getEventBus().register(new hook.feature.SbGhost());
         for (Module var2 : this.modules) {
             hook.module.SettingHelp.apply(var2);
+            if (var2 instanceof hook.feature.CrystalOptimizerModule) continue; // only on and off, nothing to set
             var2.addSetting(new BindSetting(EncryptedString.of("Keybind"), var2.getKeybind(), true).setDescription(EncryptedString.of("Press this key to turn the module on or off")));
         }
     }

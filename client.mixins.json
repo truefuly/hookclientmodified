@@ -89,6 +89,8 @@
     "MenuBackgroundMixin",
     "MenuSplashMixin",
     "ItemUseCooldownAccessor",
+    "CrystalOptimizerMixins$Clicks",
+    "CrystalOptimizerMixins$Answers",
     "VanillaHudMixin",
     "VerseFallHudScaleMixin",
     "VerseFallDragScaleMixin",

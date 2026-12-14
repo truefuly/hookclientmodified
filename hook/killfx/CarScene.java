@@ -40,7 +40,7 @@ final class CarScene extends Scene {
     float speed() {
         // the moment of the hit in slow motion
         float k = Math.min(seg(t, HIT - 0.06f, HIT), 1f - seg(t, HIT + 0.2f, HIT + 0.34f));
-        return 1f - 0.8f * k;
+        return 1f - 0.65f * k;
     }
 
     // car: way along its lane, sideways slide, turn, nose up
@@ -91,6 +91,13 @@ final class CarScene extends Scene {
         return side * u;
     }
 
+    private static final float[][] TEMPO = {{0f, 2.2f}, {0.9f, 1.9f}, {1.3f, 1.3f}, {1.9f, 1.3f}, {2.4f, 1.8f}, {3.5f, 1.8f}, {3.9f, 1.3f}, {4.4f, 1.4f}, {5.2f, 2f}, {7f, 2.8f}};
+
+    @Override
+    float[][] tempo() {
+        return TEMPO;
+    }
+
     @Override
     void update(float dt) {
         car(t);
@@ -104,6 +111,7 @@ final class CarScene extends Scene {
             Word b = word(Fx.BEEP, x(-2.4f), 2.8f, 1.2f, 0.55f, 0.85f);
             b.rise = 0.3f;
         }
+        if (at(HIT)) hush("car_come", "car_horn", "scream");
         if (at(HIT)) hit();
         if (at(HIT + 0.3f)) sound("car_skid", 0.85f, 1f, x(3f), 0.5f, 0f);
         if (at(STOP + 0.15f)) sound("car_rev", 1f, 1f, x(stop), 0.5f, 0f);

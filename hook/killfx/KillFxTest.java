@@ -45,7 +45,7 @@ public final class KillFxTest {
             for (hook.module.Module o : hook.Hook.INSTANCE.getModuleManager().c()) if (o.isEnabled()) o.toggle(false);
             m.toggle(true);
         }
-        if (clock < 90) return;
+        if (clock < 90 || VIDEO > 0 && clock > 92 && clock < 600) return;
         mc.field_1690.field_1842 = true;
         if (clock == 90) {
             fake = new class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.fromString("00000000-0000-0000-0000-0000000000" + System.getProperty("hook.killfx.who", "07")), "Victim"));
@@ -53,6 +53,10 @@ public final class KillFxTest {
             fake.method_5673(class_1304.field_6174, new class_1799(class_1802.field_22028));
             fake.method_5673(class_1304.field_6172, new class_1799(class_1802.field_8396));
             fake.method_5673(class_1304.field_6166, new class_1799(class_1802.field_22030));
+        }
+        if (Boolean.getBoolean("hook.killfx.demo")) {
+            demo(mc, p, m);
+            return;
         }
         if ("perf".equals(only)) {
             perf(mc, p, m);
@@ -73,7 +77,7 @@ public final class KillFxTest {
             }
             Show s = SHOWS[show];
             CartTest.cmd("tp @s " + (0.5 + s.x) + " " + (151 + s.y) + " " + (0.5 + s.z) + " " + s.yaw + " " + s.pitch);
-            KillAnimationModule.testSpeed = 0.35f;
+            KillAnimationModule.testSpeed = VIDEO > 0 ? 0.17f : 0.35f;
             scene = m.play(s.effect, 0.5, 151, 0.5, 0f, Body.of(fake), Body.of(p));
             fpsSum = 0;
             fpsN = 0;
@@ -83,7 +87,13 @@ public final class KillFxTest {
         p.method_31549().field_7479 = true;
         p.method_36456(s.yaw);
         p.method_36457(s.pitch);
-        if (shot < s.at.length && scene.t >= s.at[shot]) {
+        if (VIDEO > 0) {
+            // pictures at a steady pace, to be joined into a film
+            if (scene.t * VIDEO >= shot) {
+                shot(mc, "film" + show + "_" + String.format(Locale.ROOT, "%04d", shot));
+                shot++;
+            }
+        } else if (shot < s.at.length && scene.t >= s.at[shot]) {
             shot(mc, "kill" + show + "_" + String.format(Locale.ROOT, "%02d_%.2f", shot, scene.t));
             shot++;
         }
@@ -96,6 +106,47 @@ public final class KillFxTest {
         }
     }
 
+    private static final String[] NAMES = {"UFO Invasion", "Car Ran You Over", "Kung Fu Showdown", "Rocket To The Moon", "Pinata Party"};
+    private static int pause = 200;
+    private static boolean far;
+    private static long began;
+
+    /** A visible show: every scene at normal speed, one after another, again and again until the window is closed. */
+    private static void demo(class_310 mc, class_746 p, KillAnimationModule m) {
+        p.method_31549().field_7479 = true;
+        if (scene != null) {
+            mc.field_1690.field_1842 = true;
+            if (scene.t > 4f && show == 3 && !far) {
+                far = true;
+                seat(SHOWS[4]);
+            }
+            if (m.scenes().contains(scene)) return;
+            scene = null;
+            System.out.println("CARTTEST KILLFX took " + (System.currentTimeMillis() - began) / 1000f + " s");
+            pause = 70;
+        }
+        mc.field_1690.field_1842 = pause > 60;
+        if (pause == 60) {
+            show = (show + 1) % NAMES.length;
+            far = false;
+            seat(SHOWS[show == 4 ? 5 : show]);
+            CartTest.cmd("title @s times 5 35 10");
+            CartTest.cmd("title @s subtitle {\"text\":\"" + (show + 1) + " of 5\",\"color\":\"gray\"}");
+            CartTest.cmd("title @s title {\"text\":\"" + NAMES[show] + "\"}");
+        }
+        if (--pause > 0) return;
+        KillAnimationModule.testSpeed = 1f;
+        began = System.currentTimeMillis();
+        scene = m.play(show, 0.5, 151, 0.5, 0f, Body.of(fake), Body.of(p));
+        System.out.println("CARTTEST KILLFX demo " + NAMES[show]);
+    }
+
+    private static void seat(Show s) {
+        CartTest.cmd(String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", 0.5 + s.x, 151 + s.y, 0.5 + s.z, s.yaw, s.pitch));
+    }
+
+    /** Pictures a second of film (0 = only the chosen moments). */
+    private static final int VIDEO = Integer.getInteger("hook.killfx.video", 0);
     private static long since;
     private static int low = 9999;
 

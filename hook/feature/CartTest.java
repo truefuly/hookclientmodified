@@ -65,6 +65,7 @@ public final class CartTest {
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
         if (AntiScreenshareLeakTest.ON) { AntiScreenshareLeakTest.tick(mc, p); return; }
         if ("killfx".equals(ONLY)) { hook.killfx.KillFxTest.tick(mc, p); return; }
+        if ("pvp".equals(ONLY)) { PvpTest.tick(mc, p); return; }
         if ("hitbox".equals(ONLY)) { HitboxTest.tick(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
         if ("xbowhl".equals(ONLY)) { xbowHighlight(mc, p); return; }

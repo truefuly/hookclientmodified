@@ -25,7 +25,6 @@ public final class SettingHelp {
         "Mace Swap|Preferred Mace|Which mace it takes when you have more than one",
         "Mace Swap|Only Players|Only swaps when you hit a player, not mobs",
         "Mace Swap|Switch Back|Goes back to the item you held after the hit",
-        "Anchor Macro|Totem Slot|Hotbar slot (1-9) where your totem is; it switches there after the blast",
         "Double Anchor|Totem Slot|Hotbar slot (1-9) where your totem is; it switches there after the blast",
         "Pearl Catch|-Max Pitch|",
         "Hover Totem|-Auto Switch To Totem|",

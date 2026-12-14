@@ -46,7 +46,7 @@ final class KungFuScene extends Scene {
     float speed() {
         float a = Math.min(seg(t, UPPER - 0.1f, UPPER - 0.02f), 1f - seg(t, UPPER + 0.1f, UPPER + 0.2f));
         float b = Math.min(seg(t, SLAM - 0.12f, SLAM - 0.04f), 1f - seg(t, SLAM + 0.04f, SLAM + 0.12f));
-        return 1f - 0.72f * Math.max(a, b);
+        return 1f - 0.68f * Math.max(a, b);
     }
 
     /** How visible the giant spirit is that fights along behind the victim. */
@@ -195,6 +195,13 @@ final class KungFuScene extends Scene {
         hz = lerp(-0.85f, -0.95f, rise) + 0.5f * seg(t, 3.6f, SLAM) + (planted - 1.5f) * 0.25f * fall;
         hyaw = TAU * 3f * seg(t, AIR - 0.12f, 3.66f) * (t < 3.7f ? 1f : 0f);
         if (t > 4.62f) hyaw = PI * smooth(seg(t, 4.66f, 4.98f));
+    }
+
+    private static final float[][] TEMPO = {{0f, 2.2f}, {0.6f, 1.9f}, {1.15f, 1.5f}, {2.1f, 1.3f}, {2.4f, 1.7f}, {2.6f, 1.2f}, {3.2f, 1.2f}, {3.8f, 1.3f}, {4.3f, 1.2f}, {4.7f, 2.8f}, {5.5f, 2.8f}, {5.75f, 1.4f}, {6.3f, 1.7f}, {7f, 2.4f}};
+
+    @Override
+    float[][] tempo() {
+        return TEMPO;
     }
 
     @Override

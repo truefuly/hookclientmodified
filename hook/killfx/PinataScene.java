@@ -31,7 +31,7 @@ final class PinataScene extends Scene {
     @Override
     float speed() {
         float k = Math.min(seg(t, THREE - 0.1f, THREE - 0.02f), 1f - seg(t, THREE + 0.08f, THREE + 0.2f));
-        return 1f - 0.75f * k;
+        return 1f - 0.65f * k;
     }
 
     /** Two paper cannons left and right. */
@@ -62,6 +62,13 @@ final class PinataScene extends Scene {
     private static float kick(float t, float from, float fade) {
         float k = t - from;
         return k <= 0f ? 0f : (float) Math.exp(-k * fade) * sin(k * 7.2f) * Math.min(1f, k * 12f);
+    }
+
+    private static final float[][] TEMPO = {{0f, 1.9f}, {0.85f, 2f}, {1.2f, 2.8f}, {2.2f, 2.7f}, {2.5f, 1.5f}, {2.75f, 2f}, {3.1f, 1.5f}, {3.45f, 2f}, {4f, 1.4f}, {4.7f, 1.2f}, {5.4f, 1.6f}, {6.2f, 2.8f}, {7.5f, 2.8f}};
+
+    @Override
+    float[][] tempo() {
+        return TEMPO;
     }
 
     @Override

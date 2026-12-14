@@ -12,4 +12,8 @@ public interface ItemUseCooldownAccessor {
 
     @Accessor(value = "field_1752", remap = false)
     void hook$setItemUseCooldown(int cooldown);
+
+    /** Ticks in which hits are ignored after a hit into the air (used by Crystal Optimizer). */
+    @Accessor(value = "field_1771", remap = false)
+    void hook$setMissTime(int ticks);
 }

@@ -68,6 +68,13 @@ final class UfoScene extends Scene {
         }
     }
 
+    private static final float[][] TEMPO = {{0f, 1.9f}, {0.9f, 1.5f}, {1.9f, 1.4f}, {2.6f, 2f}, {4.1f, 2f}, {4.6f, 1.4f}, {5.2f, 1.1f}, {5.9f, 1.2f}, {7.1f, 1.8f}};
+
+    @Override
+    float[][] tempo() {
+        return TEMPO;
+    }
+
     @Override
     void update(float dt) {
         ship(t);
@@ -118,7 +125,9 @@ final class UfoScene extends Scene {
             }
             dustRing(0f, 0f, 40, 10f, 0.6f, Fx.mix(groundRgb, 0xE8E0D0, 0.6f));
         }
+        if (at(IN)) hush("ufo_beam");
         if (at(GONE)) {
+            hush("ufo_hum");
             sound("twinkle", 0.6f, 1.15f, 0f, 14f, 8f);
             sound("boom", 0.7f, 0.8f, 0f, 14f, 8f);
             lamp(0f, 14f, 8f, 0xCFE8FF, 1.2f, 34f, 0.45f);

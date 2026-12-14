@@ -45,6 +45,13 @@ final class RocketScene extends Scene {
         if (t > FIRE && t < GO) ry += 0.02f * sin(t * 80f);
     }
 
+    private static final float[][] TEMPO = {{0f, 2.6f}, {1.1f, 2.4f}, {1.4f, 2.5f}, {2.5f, 2.5f}, {2.75f, 1.6f}, {3.3f, 1.7f}, {4.4f, 2.2f}, {5.3f, 1.9f}, {5.6f, 1.2f}, {6.2f, 1.6f}, {6.6f, 2.9f}, {7.4f, 2.9f}, {7.65f, 1.6f}, {8.3f, 1.8f}};
+
+    @Override
+    float[][] tempo() {
+        return TEMPO;
+    }
+
     @Override
     void update(float dt) {
         rocket(t);
@@ -144,6 +151,7 @@ final class RocketScene extends Scene {
             for (int i = count(40f, dt); i > 0; i--) spark(0f, ry, rz).vel(rr(-4f, 4f), rr(-12f, -4f), rr(-4f, 4f)).life(rr(0.4f, 1f));
         }
         if (at(3.5f)) sound("twinkle", 0.5f, 0.8f, 0f, 12f, 8f);
+        if (at(MOON)) hush("rocket", "steam", "scream");
         if (at(MOON)) arrive();
         if (during(MOON, AWAY)) for (int i = count(36f, dt); i > 0; i--) {
             float a = rr(0f, TAU), e = rr(-1.2f, 1.4f), r = mr * rr(1.1f, 1.8f);
