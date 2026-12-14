@@ -67,6 +67,7 @@ public final class CartTest {
         if ("killfx".equals(ONLY)) { hook.killfx.KillFxTest.tick(mc, p); return; }
         if ("visuals".equals(ONLY)) { hook.killfx.VisualsTest.tick(mc, p); return; }
         if ("totem".equals(ONLY)) { TotemTest.tick(mc, p); return; }
+        if ("tripletap".equals(ONLY)) { TripleTapTest.tick(mc, p); return; }
         if ("pvp".equals(ONLY)) { PvpTest.tick(mc, p); return; }
         if ("hitbox".equals(ONLY)) { HitboxTest.tick(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }

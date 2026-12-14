@@ -110,6 +110,7 @@ public final class ModuleManager {
         this.in(Category.COMBAT, new hook.feature.AimAssistModule());
         this.in(Category.COMBAT, new hook.feature.AutoWebModule());
         // Macros: scripted sequences you start with a key
+        this.in(Category.COMBAT, new hook.feature.TripleTapModule());
         this.in(Category.COMBAT, new AnchorMacroModule());
         this.in(Category.COMBAT, new DoubleAnchorModule());
         this.in(Category.COMBAT, new PearlCatchModule());

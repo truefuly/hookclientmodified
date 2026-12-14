@@ -19,7 +19,7 @@ public final class ModuleLayout {
     static {
         tab(Category.COMBAT, "Sword", "Trigger Bot", "Aim Assist", "Auto Clicker", "HitBox", "Shield Breaker", "Movement Sync", "True Jump Reset", "Auto Web");
         tab(Category.COMBAT, "Mace", "Mace Swap", "Spear Macro", "Pearl Catch");
-        tab(Category.COMBAT, "Crystal", "Crystal Optimizer", "Auto Crystal", "Anchor Macro", "Double Anchor");
+        tab(Category.COMBAT, "Crystal", "Crystal Optimizer", "Auto Crystal", "Triple Tap", "Anchor Macro", "Double Anchor");
         tab(Category.COMBAT, "Cart", "Xbow Cart", "Bow Cart");
         tab(Category.COMBAT, "Totem", "Auto Totem", "Hover Totem");
 

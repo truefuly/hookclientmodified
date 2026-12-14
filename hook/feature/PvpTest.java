@@ -19,7 +19,7 @@ import net.minecraft.class_746;
 /** Developer self-test: crystals and anchors with made-up ping, clicked like a person would. */
 final class PvpTest {
     private static int clock, run = -1, since, explosions;
-    private static volatile int ping;
+    static volatile int ping;
     private static boolean wired;
     private static final java.util.Set<Integer> seen = new java.util.HashSet<>();
     private static volatile int placed, left;
@@ -32,7 +32,7 @@ final class PvpTest {
     private static final int[][] COMBO = {{0, 0}, {0, 1}, {0, 1}, {30, 1}, {60, 0}, {60, 1}, {60, 1}, {150, 0}, {150, 1}, {0, 1, 500}, {60, 1, 500}};
     private static final String[] ANCHOR = {"speed 10 totem", "speed 8 totem", "speed 5 totem", "speed 1 totem", "speed 8 no-totem", "speed 8 anchor-mode", "speed 8 inventory-glowstone", "speed 10 totem ping", "speed 8 no-glowstone", "speed 8 standing"};
 
-    private static void wire(class_310 mc) {
+    static void wire(class_310 mc) {
         try {
             for (var f : net.minecraft.class_2535.class.getDeclaredFields()) if (f.getType() == Channel.class) {
                 f.setAccessible(true);
