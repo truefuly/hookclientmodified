@@ -68,9 +68,9 @@ public final class CrystalOptimizerModule extends Module {
     private final Map<Integer, Gone> gone = new HashMap<>();
 
     /** Shortest time between two crystals on different blocks, in ms. */
-    private static final long REPEAT = 44;
-    /** The same on one block. The server could take one every 50 ms; on purpose 36 % fewer than that (user wish, twice 20 %). */
-    private static final long REPEAT_SAME = 78;
+    private static final long REPEAT = 50;
+    /** The same on one block. The server could take one every 50 ms; on purpose slower, the same pace as the Truefulys Crystal Optimizer mod (user wish). */
+    private static final long REPEAT_SAME = 89;
     /** Obsidian goes down like any block in the normal game: one per click, and one every 4 ticks with the button held. */
     private static final long REPEAT_OBSIDIAN = 200, CLICK_OBSIDIAN = 50;
     /** A held button does not put obsidian onto the obsidian it has just put down before this time. */
@@ -140,7 +140,7 @@ public final class CrystalOptimizerModule extends Module {
     private void fadeOld() {
         if (echoes.isEmpty()) return;
         boolean going = hand == Hand.CRYSTAL && mc.field_1690.field_1904.method_1434() && mc.field_1755 == null;
-        long now = now(), most = (long) Math.min(340, 90 + answer * 1.6);
+        long now = now(), most = (long) Math.min(390, 100 + answer * 1.83);
         for (Iterator<Map.Entry<class_2338, Shown>> it = echoes.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<class_2338, Shown> e = it.next();
             if (going && now - e.getValue().at < most && isBase(e.getKey())) continue;
@@ -344,11 +344,11 @@ public final class CrystalOptimizerModule extends Module {
         }
     }
 
-    /** With a higher ping the answer of the server sets the pace, so the pause grows with it: 36 % fewer crystals at every ping. */
+    /** With a higher ping the answer of the server sets the pace, so the pause grows with it, just like in the Truefulys Crystal Optimizer mod. */
     private long sameBlock() {
         // up to about 60 ms the server takes one every tick, from about 80 ms on it takes the answer and one more look
         double most = Math.min(1.0, Math.max(0.0, (answer - 60) / 20));
-        return (long) (REPEAT_SAME + (Math.min(375, (answer + 20) * 1.5625) - REPEAT_SAME) * most);
+        return (long) (REPEAT_SAME + (Math.min(430, (answer + 20) * 1.79) - REPEAT_SAME) * most);
     }
 
     /** Standing with crystals on the bar: the obsidian is for them. Bridging and climbing (sneaking, jumping) stay quick. */
