@@ -144,7 +144,8 @@ public final class AnchorMacroModule extends Module {
                 return;
             }
             this.waited = 0;
-            this.due += pause();
+            // the last step comes a tick sooner, whatever the speed is
+            this.due += this.step == BLOW ? Math.max(0.0, pause() - 1.0) : pause();
         }
     }
 

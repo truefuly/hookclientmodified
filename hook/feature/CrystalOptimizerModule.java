@@ -3,21 +3,35 @@ package hook.feature;
 import hook.event.EventListener;
 import hook.event.events.TickEvent;
 import hook.mixin.ItemUseCooldownAccessor;
+import hook.mixin.KeyClicksAccessor;
+import hook.mixin.MinecraftClientAccessor;
 import hook.module.Category;
 import hook.module.Module;
 import hook.utils.EncryptedString;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.class_1268;
 import net.minecraft.class_1297;
 import net.minecraft.class_1511;
 import net.minecraft.class_1657;
-import net.minecraft.class_1747;
 import net.minecraft.class_1799;
 import net.minecraft.class_1802;
 import net.minecraft.class_2246;
+import net.minecraft.class_1839;
 import net.minecraft.class_2338;
+import net.minecraft.class_238;
+import net.minecraft.class_2394;
+import net.minecraft.class_243;
+import net.minecraft.class_2664;
+import net.minecraft.class_304;
+import net.minecraft.class_3414;
+import net.minecraft.class_3419;
+import net.minecraft.class_3966;
+import net.minecraft.class_5819;
+import net.minecraft.class_9334;
 import net.minecraft.class_239;
 import net.minecraft.class_2680;
 import net.minecraft.class_310;
@@ -28,9 +42,10 @@ import net.minecraft.class_640;
 import net.minecraft.class_746;
 
 /**
- * Takes the waiting out of end crystals. It never clicks for you, it only makes your own clicks count at once:
- * a crystal you hit is gone right away and its block is free in the same tick, a crystal you place is there right away,
- * and a hit or a placement that comes before the server has answered is kept and sent the moment it can work.
+ * Takes the waiting out of end crystals. It only makes your own buttons count at once: they are looked at every frame
+ * instead of 20 times a second, the first crystal or obsidian goes down right away, and with the button held the next
+ * ones follow after {@value #REPEAT} ms. A crystal you hit is gone and explodes right away, a crystal you place is there
+ * right away, and a hit or a placement that comes too early is kept and sent the moment it can work.
  * Everything is undone again when the server sees it differently, so no false crystals stay behind.
  */
 public final class CrystalOptimizerModule extends Module {
@@ -43,8 +58,6 @@ public final class CrystalOptimizerModule extends Module {
         class_1511 ghost;
         /** When it was hit, 0 = not yet. */
         long hit;
-        /** The player also wants the next one on the same block. */
-        boolean again;
     }
 
     /** A crystal that was hit and taken away before the server said so. */
@@ -53,6 +66,36 @@ public final class CrystalOptimizerModule extends Module {
 
     private final Map<class_2338, Spot> pending = new HashMap<>();
     private final Map<Integer, Gone> gone = new HashMap<>();
+
+    /** Shortest time between two placements, in ms. */
+    private static final long REPEAT = 70;
+    /** A held button does not put obsidian onto the obsidian it has just put down before this time. */
+    private static final long STACK = 220;
+
+    private enum Hand { NONE, CRYSTAL, OBSIDIAN }
+
+    private Hand hand = Hand.NONE;
+    private long lastPlace, lastTry, placeWish, hitWish, laidAt;
+    private class_2338 laid;
+    private boolean accepted;
+
+    /** How far a crystal on this block had turned when it went; the next one goes on from there. */
+    private record Turn(int age, long at) {
+    }
+
+    private final Map<class_2338, Turn> turns = new HashMap<>();
+
+    /** An explosion that was already shown here. */
+    private record Boom(class_243 at, long time) {
+    }
+
+    /** Where and when a stand-in exploded whose real crystal is still to come. */
+    private class_2338 shownAt;
+    private long shown;
+    private final List<Boom> booms = new ArrayList<>();
+    /** What the last crystal explosion of this server looked and sounded like, null = not seen yet or crystals are safe here. */
+    private class_2394 boomParticle;
+    private class_3414 boomSound;
     private class_638 world;
     private int ghostId = -1730000;
     /** How long the server takes to answer, measured on the crystals themselves, in ms. */
@@ -77,7 +120,199 @@ public final class CrystalOptimizerModule extends Module {
         for (Spot s : pending.values()) if (s.ghost != null) s.ghost.method_31472();
         pending.clear();
         gone.clear();
+        forget();
         super.onDisable();
+    }
+
+    private void forget() {
+        turns.clear();
+        booms.clear();
+        hand = Hand.NONE;
+        lastPlace = lastTry = placeWish = hitWish = laidAt = 0;
+        laid = null;
+    }
+
+    // ------------------------------------------------------------------ every frame
+
+    /** Which hand matters now. Things that do something on their own when used (pearls, food, blocks) always go first. */
+    private static Hand hand(class_746 p) {
+        class_1799 main = p.method_6047();
+        if (main.method_31574(class_1802.field_8301)) return Hand.CRYSTAL;
+        if (main.method_31574(class_1802.field_8281)) return Hand.OBSIDIAN;
+        if (!p.method_6079().method_31574(class_1802.field_8301)) return Hand.NONE;
+        boolean quiet = main.method_7960() || main.method_31574(class_1802.field_8288) || main.method_58694(class_9334.field_50077) != null && main.method_7976() == class_1839.field_8952;
+        return quiet ? Hand.CRYSTAL : Hand.NONE;
+    }
+
+    private static int clicks(class_304 key) {
+        return ((KeyClicksAccessor) key).hook$getClicks();
+    }
+
+    private static boolean special(class_1799 s) {
+        return s.method_31574(class_1802.field_8301) || s.method_31574(class_1802.field_8281);
+    }
+
+    /** Looks at the buttons; called every frame and right before the game looks at them itself. */
+    public static void frame() {
+        CrystalOptimizerModule m = on();
+        if (m != null) m.buttons();
+    }
+
+    private void buttons() {
+        class_746 p = mc.field_1724;
+        if (mc.field_1755 != null || mc.method_18506() != null || mc.method_1493() || mc.field_1761 == null || !p.method_5805() || p.method_7325() || p.method_3144()) return;
+        class_304 use = mc.field_1690.field_1904, attack = mc.field_1690.field_1886;
+        slots(p, attack);
+        Hand now = hand(p);
+        if (now != hand) {
+            // another item in the hand: its first one goes down at once
+            hand = now;
+            lastPlace = lastTry = 0;
+            if (now != Hand.CRYSTAL) hitWish = 0;
+        }
+        if (clicks(attack) > 0) hits(p, use, attack);
+        earlyHit(p);
+        if (hand != Hand.NONE && !p.method_6115()) place(p, use);
+    }
+
+    /** The number keys count at once too when they go to or from crystals and obsidian. */
+    private void slots(class_746 p, class_304 attack) {
+        if (mc.field_1690.field_1879.method_1434() || mc.field_1690.field_1874.method_1434()) return;
+        for (int i = 0; i < 9; i++) {
+            class_304 key = mc.field_1690.field_1852[i];
+            if (clicks(key) == 0 || i == p.method_31548().method_67532()) continue;
+            if (!special(p.method_6047()) && !special(p.method_31548().method_5438(i))) continue;
+            // a hit that was clicked before the switch is done with the old item
+            while (attack.method_1436()) ((MinecraftClientAccessor) mc).invokeDoAttack();
+            while (key.method_1436()) ;
+            p.method_31548().method_61496(i);
+        }
+    }
+
+    private void hits(class_746 p, class_304 use, class_304 attack) {
+        look();
+        while (clicks(attack) > 0) {
+            class_239 at = mc.field_1765;
+            boolean crystal = at instanceof class_3966 e && e.method_17782() instanceof class_1511;
+            boolean main = p.method_6047().method_31574(class_1802.field_8301);
+            if (crystal || main && (at == null || !(at instanceof class_3965 b) || b.method_17783() == class_239.class_240.field_1333)) {
+                attack.method_1436();
+                // a hit into the air normally blocks the next hits for half a second
+                ((ItemUseCooldownAccessor) mc).hook$setMissTime(0);
+                ((MinecraftClientAccessor) mc).invokeDoAttack();
+            } else if (hand == Hand.CRYSTAL && use.method_1434() && at instanceof class_3965 b && isBase(b.method_17777())) {
+                // a moment too early: meant for the crystal that comes next
+                attack.method_1436();
+                hitWish = now();
+                p.method_6104(class_1268.field_5808);
+            } else return;
+        }
+    }
+
+    private void earlyHit(class_746 p) {
+        if (hitWish == 0) return;
+        long now = now();
+        if (now - hitWish > 150 + answer) {
+            hitWish = 0;
+            return;
+        }
+        if (!(mc.field_1765 instanceof class_3966 e) || !(e.method_17782() instanceof class_1511 c) || c.method_31481()) return;
+        Spot s = pending.get(c.method_24515().method_10074());
+        if (s != null && now - s.at < 25) return; // let it be seen
+        hitWish = 0;
+        mc.field_1761.method_2918(p, c);
+    }
+
+    private void place(class_746 p, class_304 use) {
+        class_239 at = mc.field_1765;
+        boolean onCrystal = hand == Hand.CRYSTAL && at instanceof class_3966 e && e.method_17782() instanceof class_1511;
+        if (!onCrystal && !mine(at)) return;
+        // the game must not repeat on its own as well
+        ((ItemUseCooldownAccessor) mc).hook$setItemUseCooldown(2);
+        long now = now();
+        while (use.method_1436()) placeWish = now;
+        if (!use.method_1434() && now - placeWish > (hand == Hand.CRYSTAL ? 150 + answer : 150)) return;
+        if (onCrystal || now - lastPlace < REPEAT - 6) return; // half a frame early is closer than half a frame late
+        look();
+        if (!mine(mc.field_1765)) return;
+        class_3965 hit = (class_3965) mc.field_1765;
+        class_2338 block = hit.method_17777();
+        if (hand == Hand.CRYSTAL) {
+            if (pending.containsKey(block)) return;
+            class_2338 above = block.method_10084();
+            if (!mc.field_1687.method_8320(above).method_26215()) return;
+            // somebody stands there: goes down the moment the place is free, the server is only asked now and then
+            if (now - lastTry < 150 && !mc.field_1687.method_8333(null, new class_238(above.method_10263(), above.method_10264(), above.method_10260(), above.method_10263() + 1.0, above.method_10264() + 2.0, above.method_10260() + 1.0), e -> !e.method_7325()).isEmpty()) return;
+        } else {
+            if (block.equals(laid) && now - laidAt < STACK && placeWish <= laidAt) return;
+            if (now - lastTry < 100) return;
+        }
+        accepted = false;
+        ((MinecraftClientAccessor) mc).invokeDoItemUse();
+        ((ItemUseCooldownAccessor) mc).hook$setItemUseCooldown(2);
+        if (!accepted) {
+            lastTry = now;
+            return;
+        }
+        lastPlace = now;
+        placeWish = 0;
+        if (hand == Hand.OBSIDIAN) {
+            class_2338 beside = block.method_10093(hit.method_17780());
+            laid = isBase(beside) ? beside.method_10062() : block.method_10062();
+            laidAt = now;
+            look();
+        }
+    }
+
+    /** Things this module places; everything else stays with the game. */
+    private boolean mine(class_239 at) {
+        return at instanceof class_3965 b && b.method_17783() == class_239.class_240.field_1332 && (hand == Hand.OBSIDIAN || hand == Hand.CRYSTAL && isBase(b.method_17777()));
+    }
+
+    public static void accepted() {
+        CrystalOptimizerModule m = on();
+        if (m != null) m.accepted = true;
+    }
+
+    // ------------------------------------------------------------------ the look of it
+
+    /** Shows the explosion now; the one from the server is left out then. */
+    private void boom(class_1511 c) {
+        turns.put(c.method_24515().method_10074(), new Turn(c.field_7034, now()));
+        if (boomParticle == null || boomSound == null) return;
+        class_243 at = new class_243(c.method_23317(), c.method_23318(), c.method_23321());
+        booms.add(new Boom(at, now()));
+        class_5819 r = mc.field_1687.field_9229;
+        mc.field_1687.method_8486(at.field_1352, at.field_1351, at.field_1350, boomSound, class_3419.field_15245, 4f, (1f + (r.method_43057() - r.method_43057()) * 0.2f) * 0.7f, false);
+        mc.field_1687.method_8406(boomParticle, at.field_1352, at.field_1351, at.field_1350, 1.0, 0.0, 0.0);
+    }
+
+    /** The server tells about an explosion. True = it was already shown here. */
+    public static boolean exploded(class_2664 packet) {
+        CrystalOptimizerModule m = on();
+        if (m == null) return false;
+        class_243 at = packet.comp_2883();
+        for (Iterator<Boom> it = m.booms.iterator(); it.hasNext(); ) {
+            if (it.next().at.method_1025(at) > 0.5) continue;
+            it.remove();
+            return true;
+        }
+        if (packet.comp_4594() == 6f && m.turns.containsKey(class_2338.method_49638(at).method_10074())) {
+            m.boomParticle = packet.comp_2885();
+            m.boomSound = packet.comp_2886().comp_349();
+        }
+        return false;
+    }
+
+    private void noBooms() {
+        boomParticle = null;
+        boomSound = null;
+    }
+
+    /** The crystal on a block goes on turning where the last one stopped. */
+    private void turn(class_1511 c, class_2338 base) {
+        Turn t = turns.get(base);
+        if (t != null && now() - t.at < 3000) c.field_7034 = t.age + (int) ((now() - t.at) / 50);
     }
 
     // ------------------------------------------------------------------ placing
@@ -96,9 +331,7 @@ public final class CrystalOptimizerModule extends Module {
         CrystalOptimizerModule m = on();
         if (m == null || !holds(player, hand)) return false;
         Spot s = m.pending.get(hit.method_17777());
-        if (s == null) return false;
-        s.again = s.hit != 0;
-        return true;
+        return s != null;
     }
 
     /** True when a click with this hand would put a crystal on this block. */
@@ -115,6 +348,7 @@ public final class CrystalOptimizerModule extends Module {
         class_1511 c = new class_1511(m.mc.field_1687, base.method_10263() + 0.5, base.method_10264() + 1.0, base.method_10260() + 0.5);
         c.method_6839(false);
         c.method_5838(--m.ghostId);
+        m.turn(c, base);
         Spot s = new Spot();
         s.ghost = c;
         m.pending.put(base, s);
@@ -129,6 +363,7 @@ public final class CrystalOptimizerModule extends Module {
         m.gone.remove(id);
         Spot s = m.pending.remove(real.method_24515().method_10074());
         if (s == null) return;
+        if (s.ghost == null) m.turn(real, real.method_24515().method_10074());
         m.answer += (Math.min(1000, now() - s.at) - m.answer) * 0.3;
         if (s.ghost != null) {
             real.field_7034 = s.ghost.field_7034;
@@ -136,14 +371,10 @@ public final class CrystalOptimizerModule extends Module {
             m.look();
         }
         class_746 p = m.mc.field_1724;
-        if (s.hit == 0 || now() - s.hit > 900 || m.mc.field_1755 != null || !p.method_5805() || !p.method_56094(real, 0.0)) return;
-        // the hit that came too early
+        if (s.hit == 0 || now() - s.hit > 2000 || m.mc.field_1755 != null || !p.method_5805() || !p.method_56094(real, 0.0)) return;
+        // the hit that came too early; the next crystal follows in this same frame
         m.mc.field_1761.method_2918(p, real);
         p.method_6104(class_1268.field_5808);
-        if (!s.again && !m.mc.field_1690.field_1904.method_1434()) return;
-        class_1268 hand = holds(p, class_1268.field_5808) ? class_1268.field_5808 : class_1268.field_5810;
-        if (!holds(p, hand) || p.method_6115() || !(m.mc.field_1765 instanceof class_3965 at) || at.method_17783() != class_239.class_240.field_1332 || !m.isBase(at.method_17777())) return;
-        if (m.mc.field_1761.method_2896(p, hand, at).method_23665()) p.method_6104(hand);
     }
 
     // ------------------------------------------------------------------ breaking
@@ -172,6 +403,11 @@ public final class CrystalOptimizerModule extends Module {
             s.hit = now();
             s.ghost = null;
         }
+        if (ghost instanceof class_1511 c) {
+            m.boom(c);
+            m.shown = now();
+            m.shownAt = c.method_24515().method_10074();
+        }
         ghost.method_31472();
         m.free();
     }
@@ -183,6 +419,9 @@ public final class CrystalOptimizerModule extends Module {
         // too weak (weakness effect): the crystal would survive
         if (m.mc.field_1724.method_45325(class_5134.field_23721) <= 0.0) return;
         m.gone.put(c.method_5628(), new Gone(c, now()));
+        // the stand-in of this one has already exploded
+        if (c.method_24515().method_10074().equals(m.shownAt) && now() - m.shown < 2000) m.shownAt = null;
+        else m.boom(c);
         c.method_31472();
         m.free();
     }
@@ -195,7 +434,6 @@ public final class CrystalOptimizerModule extends Module {
 
     /** The block is free: the very next click, even in this tick, can already place. */
     private void free() {
-        ((ItemUseCooldownAccessor) mc).hook$setItemUseCooldown(0);
         look();
     }
 
@@ -219,6 +457,8 @@ public final class CrystalOptimizerModule extends Module {
             world = mc.field_1687;
             pending.clear();
             gone.clear();
+            forget();
+            noBooms();
             if (p == null) return;
         }
         long now = now();
@@ -229,6 +469,7 @@ public final class CrystalOptimizerModule extends Module {
                 Spot s = it.next();
                 if (now - s.at <= patience) continue;
                 it.remove();
+                noBooms();
                 if (s.ghost != null) s.ghost.method_31472();
             }
             // it is still there for the server: bring it back
@@ -238,6 +479,7 @@ public final class CrystalOptimizerModule extends Module {
                 it.remove();
                 int id = g.crystal.method_5628();
                 if (mc.field_1687.method_8469(id) != null) continue;
+                noBooms();
                 class_1511 back = new class_1511(mc.field_1687, g.crystal.method_23317(), g.crystal.method_23318(), g.crystal.method_23321());
                 back.method_5838(id);
                 back.method_5826(g.crystal.method_5667());
@@ -247,12 +489,9 @@ public final class CrystalOptimizerModule extends Module {
                 mc.field_1687.method_53875(back);
             }
         }
-        class_1799 main = p.method_6047();
-        boolean crystal = main.method_31574(class_1802.field_8301);
-        if (!crystal && (!p.method_6079().method_31574(class_1802.field_8301) || main.method_7909() instanceof class_1747)) return;
+        booms.removeIf(b -> now - b.time > 2500);
+        turns.values().removeIf(t -> now - t.at > 3000);
         // a hit into the air normally blocks the next hits for half a second
-        if (crystal) ((ItemUseCooldownAccessor) mc).hook$setMissTime(0);
-        // and every placement waits 4 ticks; also right after placing the obsidian
-        if (mc.field_1765 instanceof class_3965 at && at.method_17783() == class_239.class_240.field_1332 && isBase(at.method_17777())) ((ItemUseCooldownAccessor) mc).hook$setItemUseCooldown(0);
+        if (p.method_6047().method_31574(class_1802.field_8301)) ((ItemUseCooldownAccessor) mc).hook$setMissTime(0);
     }
 }

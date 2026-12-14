@@ -27,7 +27,9 @@ final class PvpTest {
     private static int goneAt, placedAt;
 
     /** crystal runs: ping, module on. */
-    private static final int[][] CRYSTAL = {{0, 0}, {0, 1}, {60, 0}, {60, 1}, {150, 0}, {150, 1}, {60, 2}, {60, 3}, {0, -4}, {0, 4}, {60, -4}, {60, 4}, {150, 4}, {60, -5}, {0, 5}, {60, 5}, {150, 5}};
+    private static final int[][] CRYSTAL = {{0, 0}, {0, 1}, {60, 0}, {60, 1}, {150, 0}, {150, 1}, {60, 2}, {60, 3}, {0, -4}, {0, 4}, {60, -4}, {60, 4}, {150, 4}, {60, -5}, {0, 5}, {60, 5}, {150, 5}, {0, -6}, {0, 6}, {30, 6}, {60, 6}, {150, 6}, {60, 7}};
+    /** ping, module on: obsidian, then crystals, place held the whole time. */
+    private static final int[][] COMBO = {{0, 0}, {0, 1}, {0, 1}, {30, 1}, {60, 0}, {60, 1}, {60, 1}, {150, 0}, {150, 1}};
     private static final String[] ANCHOR = {"speed 10 totem", "speed 8 totem", "speed 5 totem", "speed 1 totem", "speed 8 no-totem", "speed 8 anchor-mode", "speed 8 inventory-glowstone", "speed 10 totem ping", "speed 8 no-glowstone", "speed 8 standing"};
 
     private static void wire(class_310 mc) {
@@ -73,6 +75,8 @@ final class PvpTest {
 
     static void tick(class_310 mc, class_746 p) {
         clock++;
+        mc.method_61964().method_61939(); // not away: full frame rate
+        if (clock == 60) System.out.println("CARTTEST PVP fps " + mc.method_47599());
         if (clock == 20) {
             for (hook.module.Module o : hook.Hook.INSTANCE.getModuleManager().c()) if (o.isEnabled()) o.toggle();
             for (String c : new String[]{"gamemode survival", "difficulty normal", "gamerule spawn_mobs false", "time set noon", "effect give @s resistance infinite 255 true", "effect give @s saturation infinite 10 true", "attribute @s explosion_knockback_resistance base set 1", "attribute @s knockback_resistance base set 1",
@@ -80,10 +84,11 @@ final class PvpTest {
             if (!wired) wire(mc);
         }
         if (clock < 80) return;
-        if (run < 0) begin(0);
+        if (run < 0) begin(Integer.getInteger("hook.pvp.from", 0));
         since++;
         if (run < CRYSTAL.length) crystal(mc, p, CRYSTAL[run]);
         else if (run < CRYSTAL.length + ANCHOR.length) anchor(mc, p, ANCHOR[run - CRYSTAL.length]);
+        else if (run < CRYSTAL.length + ANCHOR.length + COMBO.length) combo(mc, p, COMBO[run - CRYSTAL.length - ANCHOR.length]);
         else if (since == 5) {
             System.out.println("CARTTEST DONE pvp");
             CartTest.cmd("attribute @s explosion_knockback_resistance base reset");
@@ -108,7 +113,7 @@ final class PvpTest {
         return n;
     }
 
-    /** 4 = spams the left button 14 times a second like a hand does, 5 = 40 times a second; below 0 the same with the module off; 1 = module on, 2 = the server never lets the crystal in, 3 = weakness (hits do nothing). */
+    /** 4 = spams the left button 14 times a second like a hand does, 5 = 40 times a second, 6 = 16 and 7 = 11 times a second at any moment between the ticks; below 0 the same with the module off; 1 = module on, 2 = the server never lets the crystal in, 3 = weakness (hits do nothing). */
     private static void crystal(class_310 mc, class_746 p, int[] r) {
         if (since == 1) {
             ping = 0;
@@ -137,9 +142,10 @@ final class PvpTest {
             // holds the right button, taps the left one 10 times a second
             mc.field_1690.field_1904.method_23481(true);
             int how = Math.abs(r[1]);
+            if (since == 30) spam(mc, how == 6 ? 62 : how == 7 ? 90 : 0);
             if (how < 4) {
                 if (since % 2 == 0) click(0);
-            } else {
+            } else if (how < 6) {
                 // a real button is also down for a while, that is when the game would start to dig
                 boolean down = how == 5 || since % 10 != 2 && since % 10 != 5 && since % 10 != 8;
                 mc.field_1690.field_1886.method_23481(down);
@@ -149,6 +155,7 @@ final class PvpTest {
             if (since == 125 && r[1] >= 2) System.out.println("CARTTEST PVP during, crystals shown " + count(mc.field_1687.method_18112()));
             return;
         }
+        spam(mc, 0);
         mc.field_1690.field_1904.method_23481(false);
         mc.field_1690.field_1886.method_23481(false);
         if (since == 190) {
@@ -161,6 +168,81 @@ final class PvpTest {
             });
         }
         if (since == 200) begin(run + 1);
+    }
+
+    private static final java.util.concurrent.ScheduledExecutorService HAND = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "hook test hand"); t.setDaemon(true); return t; });
+    private static java.util.concurrent.ScheduledFuture<?> spam;
+
+    /** Taps the left button every so many ms, down for 30 ms each. */
+    private static void spam(class_310 mc, int ms) {
+        if (spam != null) spam.cancel(false);
+        spam = null;
+        if (ms == 0) return;
+        spam = HAND.scheduleAtFixedRate(() -> {
+            mc.execute(() -> { mc.field_1690.field_1886.method_23481(true); click(0); });
+            HAND.schedule(() -> mc.execute(() -> mc.field_1690.field_1886.method_23481(false)), 30, TimeUnit.MILLISECONDS);
+        }, 0, ms, TimeUnit.MILLISECONDS);
+    }
+
+    private static java.util.concurrent.ScheduledFuture<?> eyes;
+    private static long t0, tObsidian, tKey;
+    private static final java.util.List<Long> placedAtMs = new java.util.ArrayList<>(), boomAtMs = new java.util.ArrayList<>();
+    private static int lastStack;
+
+    private static void combo(class_310 mc, class_746 p, int[] r) {
+        if (since == 1) {
+            ping = 0;
+            module(AnchorMacroModule.class, false);
+            module(CrystalOptimizerModule.class, r[1] > 0);
+            for (String c : new String[]{"kill @e[type=!player]", "fill -6 149 -6 6 150 6 stone", "fill -6 151 -6 6 156 6 air", "clear @s", "tp @s 0.5 151 0.5 0 0", "item replace entity @s hotbar.0 with end_crystal 64", "item replace entity @s hotbar.1 with obsidian 64"}) CartTest.cmd(c);
+            p.method_31548().method_61496(1);
+            placedAtMs.clear();
+            boomAtMs.clear();
+            tObsidian = tKey = t0 = 0;
+            lastStack = 64;
+        }
+        if (since < 30) {
+            p.method_36456(0f);
+            p.method_36457(28f);
+        }
+        if (since == 25) ping = r[0];
+        if (since == 30) {
+            class_2338 ob = new class_2338(0, 151, 3);
+            HAND.schedule(() -> mc.execute(() -> {
+                t0 = System.nanoTime();
+                mc.field_1690.field_1904.method_23481(true);
+                click(1);
+            }), 17, TimeUnit.MILLISECONDS);
+            eyes = HAND.scheduleAtFixedRate(() -> mc.execute(() -> {
+                if (t0 == 0) return;
+                long ms = (System.nanoTime() - t0) / 1000000L;
+                if (tObsidian == 0 && mc.field_1687.method_8320(ob).method_27852(class_2246.field_10540)) {
+                    tObsidian = ms + 1;
+                    p.method_36457(13.5f);
+                    // the finger goes to the crystal key 60 ms later
+                    HAND.schedule(() -> mc.execute(() -> {
+                        tKey = (System.nanoTime() - t0) / 1000000L;
+                        class_304.method_1420(class_3675.class_307.field_1668.method_1447(49));
+                        spam(mc, 70);
+                    }), 60, TimeUnit.MILLISECONDS);
+                }
+                int stack = p.method_31548().method_5438(0).method_7947();
+                if (stack < lastStack) placedAtMs.add(ms);
+                lastStack = stack;
+            }), 0, 4, TimeUnit.MILLISECONDS);
+        }
+        if (since == 60) {
+            spam(mc, 0);
+            eyes.cancel(false);
+            mc.field_1690.field_1904.method_23481(false);
+            int obsidian = 64 - p.method_31548().method_5438(1).method_7947();
+            System.out.println("CARTTEST PVP combo ping " + r[0] + " module " + r[1] + ": obsidian after " + tObsidian + " ms (" + obsidian + " used), switched at " + tKey + ", crystals placed at " + placedAtMs.subList(0, Math.min(6, placedAtMs.size())) + " ms, in all " + placedAtMs.size());
+        }
+        if (since == 90) {
+            int client = count(mc.field_1687.method_18112());
+            server(mc, w -> System.out.println("CARTTEST PVP combo left server " + count(w.method_27909()) + " client " + client));
+        }
+        if (since == 95) begin(run + 1);
     }
 
     private static void anchor(class_310 mc, class_746 p, String what) {

@@ -1,5 +1,8 @@
 package hook.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import hook.feature.CrystalOptimizerModule;
 import net.minecraft.class_1268;
 import net.minecraft.class_1269;
@@ -40,6 +43,7 @@ public final class CrystalOptimizerMixins {
 
         @Inject(method = "method_2896(Lnet/minecraft/class_746;Lnet/minecraft/class_1268;Lnet/minecraft/class_3965;)Lnet/minecraft/class_1269;", at = @At("RETURN"), remap = false)
         private void hook$crystalPlaced(class_746 player, class_1268 hand, class_3965 hit, CallbackInfoReturnable<class_1269> cir) {
+            if (cir.getReturnValue() != null && cir.getReturnValue().method_23665()) CrystalOptimizerModule.accepted();
             if (this.hook$places && cir.getReturnValue() != null && cir.getReturnValue().method_23665()) CrystalOptimizerModule.placed(hit);
             this.hook$places = false;
         }
@@ -75,8 +79,39 @@ public final class CrystalOptimizerMixins {
         }
     }
 
+    /** The buttons, once a frame and before the game looks at them in its tick. */
+    @Mixin(net.minecraft.class_757.class)
+    public abstract static class Frame {
+        @Inject(method = "method_3192(Lnet/minecraft/class_9779;Z)V", at = @At("HEAD"), remap = false)
+        private void hook$buttons(CallbackInfo ci) {
+            CrystalOptimizerModule.frame();
+        }
+    }
+
+    @Mixin(net.minecraft.class_310.class)
+    public abstract static class Keys {
+        @Inject(method = "method_1508()V", at = @At("HEAD"), remap = false)
+        private void hook$buttons(CallbackInfo ci) {
+            CrystalOptimizerModule.frame();
+        }
+    }
+
     @Mixin(class_634.class)
     public abstract static class Answers {
+        @Unique
+        private boolean hook$shown;
+
+        @WrapOperation(method = "method_11124(Lnet/minecraft/class_2664;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/class_638;method_8486(DDDLnet/minecraft/class_3414;Lnet/minecraft/class_3419;FFZ)V", remap = false), remap = false)
+        private void hook$boomSound(net.minecraft.class_638 w, double x, double y, double z, net.minecraft.class_3414 sound, net.minecraft.class_3419 group, float volume, float pitch, boolean far, Operation<Void> op, @Local(argsOnly = true) net.minecraft.class_2664 packet) {
+            this.hook$shown = CrystalOptimizerModule.exploded(packet);
+            if (!this.hook$shown) op.call(w, x, y, z, sound, group, volume, pitch, far);
+        }
+
+        @WrapOperation(method = "method_11124(Lnet/minecraft/class_2664;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/class_638;method_8406(Lnet/minecraft/class_2394;DDDDDD)V", remap = false), remap = false)
+        private void hook$boomCloud(net.minecraft.class_638 w, net.minecraft.class_2394 what, double x, double y, double z, double a, double b, double c, Operation<Void> op) {
+            if (!this.hook$shown) op.call(w, what, x, y, z, a, b, c);
+        }
+
         @Inject(method = "method_11112(Lnet/minecraft/class_2604;)V", at = @At("TAIL"), remap = false)
         private void hook$crystalCame(class_2604 packet, CallbackInfo ci) {
             CrystalOptimizerModule.arrived(packet.method_11167());

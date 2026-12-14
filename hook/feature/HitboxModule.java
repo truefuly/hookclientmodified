@@ -28,15 +28,15 @@ import net.minecraft.class_239;
 import net.minecraft.class_243;
 import net.minecraft.class_310;
 import net.minecraft.class_3532;
-import net.minecraft.class_3959;
+import net.minecraft.class_3489;
 import net.minecraft.class_3965;
 import net.minecraft.class_3966;
 import net.minecraft.class_4184;
 import net.minecraft.class_4587;
 
 /**
- * HitBox: looking slightly beside somebody still counts as looking at them. Only people whose real body is in reach
- * and in sight are picked, so every swing it helps with can really land.
+ * HitBox: looking slightly beside somebody still counts as looking at them, also when they stand behind a block or in
+ * cobwebs. Only people whose real body is in reach are picked, so every swing it helps with can really land.
  */
 public final class HitboxModule extends Module {
     private static HitboxModule instance;
@@ -47,9 +47,9 @@ public final class HitboxModule extends Module {
     private final BooleanSetting ignoreFriends = hook.manager.Friends.setting(true, "Your friends keep their normal hitbox");
 
     public HitboxModule() {
-        super(EncryptedString.of("HitBox"), EncryptedString.of("Makes other players easier to hit by growing their hitbox. Only counts when their real body is in reach"), -1, Category.COMBAT);
+        super(EncryptedString.of("HitBox"), EncryptedString.of("Makes other players easier to hit by growing their hitbox. Also behind blocks and in cobwebs, as long as they are in reach"), -1, Category.COMBAT);
         this.mobs.setDescription(EncryptedString.of("Also grows mobs and animals, not only players"));
-        this.show.setDescription(EncryptedString.of("Draws the grown box: green = in reach, white = too far away or behind a wall"));
+        this.show.setDescription(EncryptedString.of("Draws the grown box: green = in reach, white = too far away"));
         this.addSettings(this.expand, this.mobs, this.show, this.ignoreFriends);
         instance = this;
     }
@@ -73,8 +73,8 @@ public final class HitboxModule extends Module {
         class_243 eye = me.method_5836(tick), look = me.method_5828(tick);
         double wall = Double.MAX_VALUE;
         if (hit instanceof class_3965 && hit.method_17783() == class_239.class_240.field_1332) {
-            if (placesThings(me.method_6047()) ) return hit; // building beside somebody has to keep working
-            wall = hit.method_17784().method_1025(eye);
+            if (placesThings(me.method_6047())) return hit; // building beside somebody has to keep working
+            if (digs(me.method_6047())) wall = hit.method_17784().method_1025(eye); // and so has digging to them
         }
         double[] r = reach(me);
         class_243 end = eye.method_1019(look.method_1021(r[1]));
@@ -87,7 +87,7 @@ public final class HitboxModule extends Module {
                 class_243 in = big.method_992(eye, end).orElse(null);
                 if (in == null || in.method_1025(eye) > wall) continue;
             }
-            class_243 spot = reachable(me, box, eye, r);
+            class_243 spot = reachable(box, eye, r);
             if (spot == null) continue;
             double angle = spot.method_1020(eye).method_1029().method_1026(look); // the one closest to the crosshair
             if (angle > bestAngle) { bestAngle = angle; best = e; at = spot; }
@@ -106,18 +106,15 @@ public final class HitboxModule extends Module {
         return new double[]{near, far};
     }
 
-    /** A spot on the real body that is in reach and not behind a wall, or null. */
-    private static class_243 reachable(class_1657 me, class_238 box, class_243 eye, double[] r) {
+    /** The nearest spot on the real body if it is in reach, or null. Blocks in between do not matter. */
+    private static class_243 reachable(class_238 box, class_243 eye, double[] r) {
         class_243 near = new class_243(class_3532.method_15350(eye.field_1352, box.field_1323, box.field_1320), class_3532.method_15350(eye.field_1351, box.field_1322, box.field_1325), class_3532.method_15350(eye.field_1350, box.field_1321, box.field_1324));
         double d = near.method_1022(eye);
-        if (d > r[1] || d < r[0]) return null;
-        class_243 mid = box.method_1005();
-        for (class_243 p : new class_243[]{near, mid, new class_243(mid.field_1352, box.field_1325 - 0.15, mid.field_1350)}) {
-            if (p.method_1025(eye) < 1.0E-4) return p;
-            class_3965 b = me.method_73183().method_17742(new class_3959(eye, p, class_3959.class_3960.field_17558, class_3959.class_242.field_1348, me));
-            if (b.method_17783() == class_239.class_240.field_1333) return p;
-        }
-        return null;
+        return d > r[1] || d < r[0] ? null : near;
+    }
+
+    private static boolean digs(class_1799 s) {
+        return s.method_31573(class_3489.field_42614) || s.method_31573(class_3489.field_42615);
     }
 
     /** Blocks, crystals, minecarts, buckets, flint and steel: what you use on blocks. */
@@ -141,7 +138,7 @@ public final class HitboxModule extends Module {
             if (!this.wanted(e, mc.field_1724) || e.method_5767()) continue;
             class_243 pos = e.method_30950(tick);
             if (pos.method_1025(eye) > 16 * 16) continue;
-            boolean in = reachable(mc.field_1724, e.method_5829(), eye, r) != null;
+            boolean in = reachable(e.method_5829(), eye, r) != null;
             class_238 b = e.method_5829().method_997(pos.method_1020(new class_243(e.method_23317(), e.method_23318(), e.method_23321()))).method_1014(grow);
             RenderUtils.addBoxOutline(lines, b.field_1323, b.field_1322, b.field_1321, b.field_1320, b.field_1325, b.field_1324, in ? new Color(110, 235, 130, 230) : new Color(255, 255, 255, 120), 1.5f);
         }
