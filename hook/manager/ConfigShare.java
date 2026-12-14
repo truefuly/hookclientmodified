@@ -90,8 +90,31 @@ public final class ConfigShare {
         return send(req);
     }
 
+    /** The same without blocking, for an answer that may take a while. Cancelling it ends the request. */
+    public static java.util.concurrent.CompletableFuture<JsonObject> postLater(String path, JsonObject body, int seconds) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(BASE + path)).timeout(Duration.ofSeconds(seconds))
+            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+        java.util.concurrent.CompletableFuture<HttpResponse<String>> call = client().sendAsync(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        java.util.concurrent.CompletableFuture<JsonObject> out = new java.util.concurrent.CompletableFuture<>();
+        call.whenComplete((res, e) -> {
+            try {
+                if (e != null) out.completeExceptionally(e);
+                else out.complete(read(res));
+            } catch (Throwable t) {
+                out.completeExceptionally(t);
+            }
+        });
+        out.whenComplete((r, e) -> {
+            if (out.isCancelled()) call.cancel(true);
+        });
+        return out;
+    }
+
     private static JsonObject send(HttpRequest req) throws Exception {
-        HttpResponse<String> res = client().send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return read(client().send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+    }
+
+    private static JsonObject read(HttpResponse<String> res) {
         JsonObject json;
         try {
             json = JsonParser.parseString(res.body()).getAsJsonObject();

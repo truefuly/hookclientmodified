@@ -75,7 +75,7 @@ public final class CartTest {
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
         if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
         if ("lightspot".equals(ONLY)) { lightSpot(mc, p); return; }
-        if ("phone".equals(ONLY)) { phone(mc, p); return; }
+        if ("phone".equals(ONLY)) { hook.manager.HookUsers.start(); phone(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
         if ("badge".equals(ONLY)) { badge(mc, p); return; }

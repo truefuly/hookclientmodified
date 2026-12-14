@@ -281,6 +281,15 @@ extends ClientModule {
         return null;
     }
 
+    /** Gets the characters of players around you ready before they are first drawn. */
+    public static void expect(java.util.Set<String> ids) {
+        Character3dModule var0 = instance;
+        if (var0 == null || !var0.showOthers.get()) return;
+        for (CharacterDefinition var1 : Character3dHelper.all()) {
+            if (ids.contains(var1.id()) && Character3dHelper.shareable(var1.id())) CharacterModelCache.prepare(var1, CharacterDetailLevel.MEDIUM);
+        }
+    }
+
     static void baking(String var0) {
         Character3dModule var1 = active;
         if (var1 != null) {

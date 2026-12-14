@@ -150,7 +150,7 @@ public final class CharacterModelCache {
 
     private static void trim() {
         Iterator<CacheEntry> var0 = ENTRIES.values().iterator();
-        while (ENTRIES.size() > 4 && var0.hasNext()) {
+        while (ENTRIES.size() > 8 && var0.hasNext()) {
             CacheEntry var1 = var0.next();
             CharacterModelCache.release(var1);
             var0.remove();
