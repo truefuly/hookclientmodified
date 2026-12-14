@@ -135,8 +135,87 @@ public final class HookUiController {
     private static boolean isCustomColor(Object o) {
         return List.of(customColors()).contains(o);
     }
-    private static final Object SKY_PREVIEWS = new Object();
+    private static final Object SKY_VIEW = new Object();
     private static final Object LOBBY_GRID = new Object();
+
+    /** One card with a picture that is switched by a click. */
+    private record Card(String title, String info, String picture, java.util.function.BooleanSupplier on, Runnable click) {
+    }
+
+    /** A grid of such cards on a settings page. */
+    private record Cards(String key, List<Card> list, int columns) {
+    }
+
+    private float cardHeight(float width, int columns) {
+        float tile = (width - this.d(12.0f) * (columns - 1)) / columns;
+        return (tile - this.d(12.0f)) * 9.0f / 16.0f + this.d(36.0f);
+    }
+
+    private void drawCards(UiRenderer ui, Cards cards, float x, float y, float width, boolean interactive) {
+        float gap = this.d(12.0f), tileW = (width - gap * (cards.columns - 1)) / cards.columns, tileH = this.cardHeight(width, cards.columns);
+        for (int i = 0; i < cards.list.size(); i++) {
+            Card card = cards.list.get(i);
+            float tx = x + (i % cards.columns) * (tileW + gap), ty = y + (i / cards.columns) * (tileH + gap);
+            String key = "card:" + cards.key + card.title;
+            boolean hot = interactive && this.hot(tx, ty, tileW, tileH);
+            float hover = this.an(key + ":h", hot ? 1.0f : 0.0f, 13.0f), sel = this.an(key + ":s", card.on.getAsBoolean() ? 1.0f : 0.0f, 11.0f);
+            if (interactive) this.hit(tx, ty, tileW, tileH, click -> {
+                card.click.run();
+                UiAudio.play(UiAudio.Cue.THEME);
+            });
+            ty -= this.d(2.0f) * hover;
+            if (sel > 0.01f) ui.shadow(tx, ty, tileW, tileH, this.d(14.0f), this.d(16.0f), UiPalette.accent(0.14f * sel));
+            ui.round(tx, ty, tileW, tileH, this.d(14.0f), UiRenderer.white(0.035f + 0.03f * hover + 0.03f * sel));
+            float px = tx + this.d(6.0f), py = ty + this.d(6.0f), pw = tileW - this.d(12.0f), ph = pw * 9.0f / 16.0f;
+            boolean cross = card.picture.startsWith("cross:");
+            UiTextureData picture = cross ? null : card.picture.startsWith("sky:") ? skyPicture(Integer.parseInt(card.picture.substring(4))) : UiImageCache.picture(card.picture);
+            if (cross) this.crossPicture(ui, Integer.parseInt(card.picture.substring(6)), px, py, pw, ph);
+            else
+            // switched off: a little darker
+            if (picture != null) ui.texture(picture, px, py, pw, ph, UiRenderer.argb(1.0f, (int) (150 + 105 * Math.max(sel, hover * 0.7f)), (int) (150 + 105 * Math.max(sel, hover * 0.7f)), (int) (154 + 101 * Math.max(sel, hover * 0.7f))));
+            else ui.rect(px, py, pw, ph, UiRenderer.white(0.05f));
+            ui.outline(px, py, pw, ph, this.d(3.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.1f));
+            ui.text(ui.ellipsize(card.title, tileW - this.d(20.0f), this.d(11.0f), 1), tx + this.d(10.0f), py + ph + this.d(9.0f), this.d(11.0f), 1, UiEasing.mix(UiRenderer.white(0.6f), TEXT, Math.max(sel, hover)));
+            if (sel > 0.01f) {
+                float r = this.d(8.0f) * (0.7f + 0.3f * sel), cx = px + pw - this.d(13.0f), cy = py + this.d(13.0f);
+                ui.circle(cx, cy, r, UiPalette.accent(sel));
+                ui.icon(UiIcon.CHECK, cx - r * 0.65f, cy - r * 0.65f, r * 1.3f, UiRenderer.argb(sel, 22, 23, 27));
+            }
+            ui.outline(tx, ty, tileW, tileH, this.d(14.0f), Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.06f + 0.08f * hover), UiPalette.accent(0.65f), sel));
+        }
+    }
+
+    private static Cards killCards(hook.killfx.KillAnimationModule m, boolean big) {
+        ArrayList<Card> out = new ArrayList<>();
+        for (hook.killfx.KillAnimationModule.Effect e : m.effects()) if (e.big() == big) out.add(new Card(String.valueOf(e.on().getName()), "", "kill/" + e.picture() + ".jpg", e.on()::getValue, e.on()::toggle));
+        return new Cards(big ? "kb" : "ks", out, 3);
+    }
+
+    private static Cards hatCards(hook.killfx.VisualsModule v) {
+        ArrayList<Card> out = new ArrayList<>();
+        for (hook.killfx.VisualsModule.Hat h : hook.killfx.VisualsModule.Hat.values())
+            if (h.part != null) out.add(new Card(prettyEnum(h.name()), "", "hats/" + h.part + ".jpg", () -> v.worn() == h, () -> v.hat.setMode(v.worn() == h ? hook.killfx.VisualsModule.Hat.NONE : h)));
+        return new Cards("hat", out, 4);
+    }
+
+    private static Cards crossCards(hook.killfx.VisualsModule v) {
+        ArrayList<Card> out = new ArrayList<>();
+        for (hook.killfx.Crosshair.Style s : hook.killfx.Crosshair.Style.values())
+            out.add(new Card(prettyEnum(s.name()), "", "cross:" + s.ordinal(), () -> v.crossStyle.getValue() == s, () -> v.crossStyle.setMode(s)));
+        return new Cards("cross", out, 5);
+    }
+
+    /** The crosshair of this card with the size and colour you picked, on a piece of landscape. */
+    private void crossPicture(UiRenderer ui, int style, float x, float y, float w, float h) {
+        hook.killfx.VisualsModule v = hook.killfx.VisualsModule.get();
+        ui.rect(x, y, w, h * 0.56f, 0xFF7FA9D8);
+        ui.rect(x, y + h * 0.56f, w, h * 0.44f, 0xFF5E8F4A);
+        float px = Math.max(1.0f, (float) Math.round(this.d(1.35f))), cx = Math.round(x + w / 2.0f), cy = Math.round(y + h / 2.0f);
+        ui.pushClip(x, y, w, h);
+        for (hook.killfx.Crosshair.Run r : v.runs(hook.killfx.Crosshair.Style.values()[style]))
+            ui.rect(cx + r.x0() * px, cy + r.y() * px, (r.x1() - r.x0()) * px, px, r.alpha() << 24 | (r.outline() ? 0x08080A : v.crossRgb()));
+        ui.popClip();
+    }
 
     public HookUiController(UiDataSource var1) {
         this.host = var1;
@@ -446,6 +525,10 @@ public final class HookUiController {
         this.listening = null;
         this.sliding = null;
         this.friends.open();
+    }
+
+    public void testPageScroll(float part) {
+        this.pageScroll[1] = this.pageMax * part;
     }
 
     public void testPageScroll() {
@@ -892,10 +975,12 @@ public final class HookUiController {
                     this.drawRow(var1, var2, var35, var37, var41, var26, var34, var7);
                 } else if (var33 == THEME_GRID) {
                     this.drawThemes(var1, var37, var41, var26, var7);
+                } else if (var33 instanceof Cards c) {
+                    this.drawCards(var1, c, var37, var41, var26, var7);
                 } else if (var33 == LOBBY_GRID) {
                     this.drawLobbyThemes(var1, var37, var41, var26, var7);
-                } else if (var33 == SKY_PREVIEWS && var2 instanceof CustomSkysModule) {
-                    this.drawSkyPreviews(var1, (CustomSkysModule)var2, var37, var41, var26);
+                } else if (var33 == SKY_VIEW) {
+                    this.drawSkyView(var1, var37, var41, var26, var7);
                 } else {
                     this.section(var1, (String)var33, var37, var41, var26);
                 }
@@ -923,12 +1008,32 @@ public final class HookUiController {
             for (Setting st : hook.phone.PhoneModule.phoneSettings()) if (SettingVisibility.visible(st)) var2.add(st);
             return var2;
         }
+        if (var1 instanceof hook.killfx.KillAnimationModule kill) {
+            var2.add("Big Kill Animations");
+            var2.add(killCards(kill, true));
+            var2.add("Simple Kill Animations");
+            var2.add(killCards(kill, false));
+            var2.add("Settings");
+            for (Setting st : var1.getSettings()) if (!hook.killfx.KillAnimationModule.isEffect(st) && SettingVisibility.visible(st)) var2.add(st);
+            return var2;
+        }
+        if (var1 instanceof CustomSkysModule m) {
+            for (Object o : m.page()) var2.add("cards".equals(o) ? skyCards(m) : "view".equals(o) ? SKY_VIEW : o);
+            return var2;
+        }
+        if (var1 instanceof hook.killfx.VisualsModule v) {
+            for (Object o : v.page()) {
+                if (o == v.hat) var2.add(hatCards(v));
+                else if (o != v.crossStyle) var2.add(o);
+                else if (v.crosshair.getValue()) var2.add(crossCards(v));
+            }
+            return var2;
+        }
         if (!this.isClient(var1)) {
             for (Setting var8 : var1.getSettings()) {
                 if (!SettingVisibility.visible(var8)) continue;
                 var2.add(var8);
             }
-            if (var1 instanceof CustomSkysModule) var2.add(SKY_PREVIEWS);
             return var2;
         }
         Setting[] var3 = new Setting[]{hook.module.modules.client.Hook.uiSounds, hook.module.modules.client.Hook.uiVolume};
@@ -965,7 +1070,11 @@ public final class HookUiController {
             int var3 = (UiPalette.shown().length + 3) / 4;
             return (float)var3 * this.d(108.0f) + (float)(var3 - 1) * this.d(12.0f);
         }
-        if (var1 == SKY_PREVIEWS) return this.d(190.0f);
+        if (var1 instanceof Cards c) {
+            int rows = (c.list.size() + c.columns - 1) / c.columns;
+            return rows * this.cardHeight(var2, c.columns) + (rows - 1) * this.d(12.0f);
+        }
+        if (var1 == SKY_VIEW) return var2 * VIEW_H / VIEW_W;
         if (var1 == LOBBY_GRID) {
             int rows = (LobbyTheme.DISPLAY.length + 2) / 3;
             return rows * this.lobbyTileHeight(var2) + (rows - 1) * this.d(12.0f);
@@ -973,23 +1082,59 @@ public final class HookUiController {
         return this.d(26.0f);
     }
 
-    private void drawSkyPreviews(UiRenderer renderer, CustomSkysModule module, float x, float y, float width) {
-        String[] names = {"Borealis", "Nebula", "HookVisuals", "Frost", "Crimson"};
-        String[] images = {"sky_borealis", "sky_nebula", "sky_hook", "sky_frost", "sky_crimson"};
-        float gap = this.d(10.0f);
-        float tile = (width - gap * 2.0f) / 3.0f;
-        float imageSize = this.d(48.0f);
-        renderer.text("SKY PREVIEWS", x + this.d(2.0f), y + this.d(6.0f), this.d(10.5f), 1, UiRenderer.white(0.42f));
-        for (int i = 0; i < names.length; i++) {
-            int col = i % 3;
-            int row = i / 3;
-            float tx = x + col * (tile + gap);
-            float ty = y + this.d(24.0f) + row * this.d(80.0f);
-            boolean selected = names[i].equals(module.selectedThemeName());
-            renderer.round(tx, ty, tile, this.d(74.0f), this.d(8.0f), UiRenderer.white(selected ? 0.12f : 0.045f));
-            renderer.image(images[i], tx + (tile - imageSize) / 2.0f, ty + this.d(4.0f), imageSize, UiRenderer.white(1.0f));
-            renderer.textCentered(names[i], tx + tile / 2.0f, ty + this.d(66.0f), this.d(9.0f), 1, UiRenderer.white(selected ? 0.95f : 0.6f));
+    private static Cards skyCards(CustomSkysModule m) {
+        ArrayList<Card> out = new ArrayList<>();
+        for (hook.sky.SkyLook.Preset p : hook.sky.SkyLook.Preset.values()) out.add(new Card(p.title, "", "sky:" + p.ordinal(), () -> m.picked(p.title), () -> m.pick(p.title)));
+        out.add(new Card(CustomSkysModule.OWN, "", "sky:-1", () -> m.picked(CustomSkysModule.OWN), () -> m.pick(CustomSkysModule.OWN)));
+        return new Cards("sky", out, 3);
+    }
+
+    /** Small picture of a sky, painted once by the sky itself (again when the own one changes). */
+    private static UiTextureData skyPicture(int which) {
+        CustomSkysModule m = hook.module.ext.ModuleRegistry.get(CustomSkysModule.class);
+        hook.sky.SkyLook look = which < 0 ? m.mine() : hook.sky.SkyLook.Preset.values()[which].look;
+        net.minecraft.class_2960 id = hook.sky.SkyPainter.picture("card" + which, hook.sky.SkyPaint.numbers(look), 480, 270, look.around + 14.0f, Math.max(16.0f, Math.min(50.0f, look.height * 0.72f + 6.0f)), 58.0f, false);
+        return id == null ? null : SKY_PICTURES.computeIfAbsent("card" + which, k -> skyTexture(k, 480, 270, id));
+    }
+
+    private static final java.util.Map<String, UiTextureData> SKY_PICTURES = new java.util.HashMap<>();
+
+    private static UiTextureData skyTexture(String key, int w, int h, net.minecraft.class_2960 id) {
+        UiTextureData t = new UiTextureData(key, w, h, null);
+        t.handle = id;
+        return t;
+    }
+
+    private static final int VIEW_W = 1120, VIEW_H = 400;
+    private static final float VIEW_FOV = 62.0f, VIEW_PITCH = 22.0f;
+    private float skyYaw = Float.NaN;
+
+    /** The own sky, live. A click puts the sun where you point. */
+    private void drawSkyView(UiRenderer ui, float x, float y, float width, boolean interactive) {
+        CustomSkysModule m = hook.module.ext.ModuleRegistry.get(CustomSkysModule.class);
+        hook.sky.SkyLook look = m.mine();
+        float h = width * VIEW_H / VIEW_W;
+        float off = Float.isNaN(this.skyYaw) ? 999.0f : Math.abs(((look.around - this.skyYaw) % 360.0f + 540.0f) % 360.0f - 180.0f);
+        if (off > 42.0f) this.skyYaw = look.around + 12.0f;
+        net.minecraft.class_2960 id = hook.sky.SkyPainter.picture("live", hook.sky.SkyPaint.numbers(look), VIEW_W, VIEW_H, this.skyYaw, VIEW_PITCH, VIEW_FOV, true);
+        if (id == null) {
+            ui.rect(x, y, width, h, UiRenderer.white(0.05f));
+            return;
         }
+        ui.texture(SKY_PICTURES.computeIfAbsent("live", k -> skyTexture(k, VIEW_W, VIEW_H, id)), x, y, width, h, UiRenderer.white(1.0f));
+        boolean hot = interactive && this.hot(x, y, width, h);
+        float hover = this.an("skyview:h", hot ? 1.0f : 0.0f, 12.0f);
+        ui.outline(x, y, width, h, this.d(4.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.12f + 0.16f * hover));
+        String hint = look.kind == 0 ? "Live picture of your sky" : "Click to move the " + (look.kind == 1 ? "sun" : look.kind == 2 ? "moon" : "planet");
+        float tw = ui.textWidth(hint, this.d(9.5f), 1) + this.d(16.0f);
+        ui.round(x + this.d(8.0f), y + h - this.d(26.0f), tw, this.d(18.0f), this.d(9.0f), UiRenderer.argb(0.45f, 10, 11, 15));
+        ui.text(hint, x + this.d(16.0f), y + h - this.d(22.0f), this.d(9.5f), 1, UiRenderer.white(0.85f));
+        if (interactive) this.hit(x, y, width, h, click -> {
+            double nx = (this.mx - x) / width * 2.0 - 1.0, ny = 1.0 - (this.my - y) / h * 2.0, t = Math.tan(Math.toRadians(VIEW_FOV / 2.0));
+            org.joml.Vector3f d = new org.joml.Vector3f((float) (nx * t * VIEW_W / VIEW_H), (float) (ny * t), -1.0f).normalize().rotateX((float) Math.toRadians(VIEW_PITCH)).rotateY((float) Math.toRadians(-this.skyYaw));
+            m.place((float) Math.toDegrees(Math.atan2(d.x, -d.z)), (float) Math.toDegrees(Math.asin(d.y)));
+            UiAudio.play(UiAudio.Cue.TICK);
+        });
     }
 
     private float lobbyTileHeight(float width) {

@@ -34,6 +34,11 @@ public abstract class VanillaHudMixin {
         original.call(ctx, tick);
     }
 
+    @WrapMethod(method = "method_1736(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V", remap = false)
+    private void hook$crosshair(class_332 ctx, class_9779 tick, Operation<Void> original) {
+        if (!hook.killfx.VisualsModule.crosshair(ctx)) original.call(ctx, tick);
+    }
+
     @WrapMethod(method = "method_70837(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V", remap = false)
     private void hook$bossBar(class_332 ctx, class_9779 tick, Operation<Void> original) {
         hook$part(VanillaHud.Part.BOSSBAR, ctx, () -> original.call(ctx, tick));

@@ -5,6 +5,8 @@ import net.minecraft.class_1268;
 import net.minecraft.class_1269;
 import net.minecraft.class_1297;
 import net.minecraft.class_1657;
+import net.minecraft.class_2338;
+import net.minecraft.class_2350;
 import net.minecraft.class_2604;
 import net.minecraft.class_2716;
 import net.minecraft.class_3965;
@@ -52,6 +54,13 @@ public final class CrystalOptimizerMixins {
         @Inject(method = "method_2918(Lnet/minecraft/class_1657;Lnet/minecraft/class_1297;)V", at = @At("RETURN"), remap = false)
         private void hook$crystalWasHit(class_1657 player, class_1297 target, CallbackInfo ci) {
             if (!CrystalOptimizerModule.isGhost(target)) CrystalOptimizerModule.hit(target);
+        }
+
+        @Inject(method = {"method_2910(Lnet/minecraft/class_2338;Lnet/minecraft/class_2350;)Z", "method_2902(Lnet/minecraft/class_2338;Lnet/minecraft/class_2350;)Z"}, at = @At("HEAD"), cancellable = true, remap = false)
+        private void hook$noDigging(class_2338 at, class_2350 side, CallbackInfoReturnable<Boolean> cir) {
+            if (!CrystalOptimizerModule.keepsFromDigging(at)) return;
+            ((class_636) (Object) this).method_2925();
+            cir.setReturnValue(false);
         }
 
         // the server does not know the stand-in, so nothing about it is ever sent

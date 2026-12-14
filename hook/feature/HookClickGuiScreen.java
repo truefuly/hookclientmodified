@@ -65,6 +65,11 @@ implements HookUiController.UiDataSource {
         this.ui.openFriends();
     }
 
+    /** Scrolls the page to a part of its length (0..1). */
+    public void testPageScroll(float part) {
+        this.ui.testPageScroll(part);
+    }
+
     public void testPageScroll() {
         this.ui.testPageScroll();
     }

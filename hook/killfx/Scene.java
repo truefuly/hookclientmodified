@@ -106,6 +106,11 @@ abstract class Scene {
     /** {scene time, speed} in rising order: quick where things only get ready, calm where it hits. */
     abstract float[][] tempo();
 
+    /** Real seconds from start to end. */
+    float longest() {
+        return LONGEST;
+    }
+
     private float quick(float t) {
         float[][] k = tempo();
         for (int i = 1; i < k.length; i++) if (t < k[i][0]) return lerp(k[i - 1][1], k[i][1], (t - k[i - 1][0]) / (k[i][0] - k[i - 1][0]));
@@ -118,7 +123,7 @@ abstract class Scene {
         float sum = 0f;
         for (this.t = 0f; this.t < this.length; this.t += step) sum += step / (speed() * quick(this.t));
         this.t = now;
-        return sum / LONGEST;
+        return sum / longest();
     }
 
     final void render(Fx f, double camX, double camY, double camZ) {

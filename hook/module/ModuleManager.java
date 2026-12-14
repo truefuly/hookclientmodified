@@ -126,6 +126,7 @@ public final class ModuleManager {
         this.in(Category.MISC, new FlyModule());
         this.in(Category.MISC, new AutoToolModule());
         this.in(Category.MISC, new SwingSpeedModule());
+        this.in(Category.VISUALS, new hook.killfx.VisualsModule());
         this.in(Category.VISUALS, new hook.killfx.KillAnimationModule());
         this.in(Category.MISC, new AutoEatModule());
         this.in(Category.MISC, new hook.feature.AutoRespawnModule());

@@ -631,12 +631,43 @@ public final class Fx {
 
     // ------------------------------------------------------------------ skinned boxes
 
+    /** One picture on the skin, kept instead of drawn. */
+    record Face(class_2960 tex, int tint, float[] c, float u0, float v0, float u1, float v1) {
+    }
+
+    private List<Face> tape;
+
+    /** Everything this body would draw in this pose, around its feet. */
+    List<Face> faces(Body who, float[] pose) {
+        List<Face> out = new ArrayList<>();
+        push();
+        m.identity();
+        tape = out;
+        try {
+            who.draw(this, pose);
+        } finally {
+            tape = null;
+            pop();
+        }
+        return out;
+    }
+
     private class_287 skin(class_2960 tex) {
         return skins.computeIfAbsent(tex, k -> new class_287(skinBytes.computeIfAbsent(k, x -> new class_9799(1 << 16)), VertexFormat.class_5596.field_27382, class_290.field_1575));
     }
 
     /** One textured face: corners top-left, top-right, bottom-right, bottom-left as seen from outside. */
     void face(class_2960 tex, int tint, float[] c, float u0, float v0, float u1, float v1) {
+        if (tape != null) {
+            float[] q = new float[12];
+            for (int i = 0; i < 12; i += 3) {
+                q[i] = tx(c[i], c[i + 1], c[i + 2]);
+                q[i + 1] = ty(c[i], c[i + 1], c[i + 2]);
+                q[i + 2] = tz(c[i], c[i + 1], c[i + 2]);
+            }
+            tape.add(new Face(tex, tint, q, u0, v0, u1, v1));
+            return;
+        }
         for (int i = 0; i < 12; i += 3) {
             p[i] = tx(c[i], c[i + 1], c[i + 2]);
             p[i + 1] = ty(c[i], c[i + 1], c[i + 2]);
@@ -764,6 +795,18 @@ public final class Fx {
             int k = i * 3;
             sv(b, tx(c[k], c[k + 1], c[k + 2]), ty(c[k], c[k + 1], c[k + 2]), tz(c[k], c[k + 1], c[k + 2]), cu(cell, i == 0 || i == 3 ? 0f : 1f), cv(cell, i < 2 ? 0f : 1f), i < 2 ? c0 : c1, hard);
         }
+        quads++;
+    }
+
+    /** See-through quad in the current matrix with its own colour at every corner. */
+    void four(boolean glow, float x0, float y0, float z0, int c0, float x1, float y1, float z1, int c1, float x2, float y2, float z2, int c2, float x3, float y3, float z3, int c3) {
+        if (((c0 | c1 | c2 | c3) >>> 24) == 0) return;
+        class_287 b = glow ? add : alpha;
+        float u = cu(WHITE, 0.5f), v = cv(WHITE, 0.5f);
+        sv(b, tx(x0, y0, z0), ty(x0, y0, z0), tz(x0, y0, z0), u, v, c0, true);
+        sv(b, tx(x1, y1, z1), ty(x1, y1, z1), tz(x1, y1, z1), u, v, c1, true);
+        sv(b, tx(x2, y2, z2), ty(x2, y2, z2), tz(x2, y2, z2), u, v, c2, true);
+        sv(b, tx(x3, y3, z3), ty(x3, y3, z3), tz(x3, y3, z3), u, v, c3, true);
         quads++;
     }
 

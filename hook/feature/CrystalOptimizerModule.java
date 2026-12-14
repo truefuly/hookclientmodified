@@ -148,6 +148,17 @@ public final class CrystalOptimizerModule extends Module {
 
     // ------------------------------------------------------------------ breaking
 
+    /**
+     * With the place button held, a break click that meets the block and not the crystal must not start to dig:
+     * while the game digs it places nothing. Digging still works without the place button or with a tool in hand.
+     */
+    public static boolean keepsFromDigging(class_2338 at) {
+        CrystalOptimizerModule m = on();
+        if (m == null || !m.mc.field_1690.field_1904.method_1434() || !m.isBase(at)) return false;
+        class_746 p = m.mc.field_1724;
+        return holds(p, class_1268.field_5808) || holds(p, class_1268.field_5810) && p.method_6047().method_7924(m.mc.field_1687.method_8320(at)) <= 1f;
+    }
+
     public static boolean isGhost(class_1297 e) {
         return e instanceof class_1511 && e.method_5628() <= -1730000;
     }

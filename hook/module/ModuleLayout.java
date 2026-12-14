@@ -49,7 +49,7 @@ public final class ModuleLayout {
 
         tab(Category.VISUALS, "Camera", "Freelook", "Fullbright");
         tab(Category.VISUALS, "World", "Custom Skys", "custom-skys", "Block Overlay", "block-overlay");
-        tab(Category.VISUALS, "Player", "3D Character", "character-3d", "Halloween", "Kill Animation");
+        tab(Category.VISUALS, "Player", "Visuals", "3D Character", "character-3d", "Halloween", "Kill Animation");
         tab(Category.VISUALS, "Hands", "Item Outline", "Swing Speed", "Custom Tools", "Custom Totem");
         tab(Category.VISUALS, "Music", "HUD Lyrics");
 

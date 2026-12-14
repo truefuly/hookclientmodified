@@ -44,12 +44,26 @@ public final class KillAnimationModule extends Module {
     private static final long MEMORY = 15000L;
     private static final int MAX_SCENES = 3;
 
-    private final BooleanSetting ufo = new BooleanSetting(EncryptedString.of("UFO Invasion"), true);
-    private final BooleanSetting car = new BooleanSetting(EncryptedString.of("Car Ran You Over"), true);
-    private final BooleanSetting kungFu = new BooleanSetting(EncryptedString.of("Kung Fu Showdown"), true);
-    private final BooleanSetting rocket = new BooleanSetting(EncryptedString.of("Rocket To The Moon"), true);
-    private final BooleanSetting pinata = new BooleanSetting(EncryptedString.of("Pinata Party"), true);
-    private final BooleanSetting[] effects = {ufo, car, kungFu, rocket, pinata};
+    /** One effect: its switch, its picture in the menu and what starts it. */
+    public record Effect(BooleanSetting on, String picture, boolean big, java.util.function.Function<Scene.Place, Scene> make) {
+    }
+
+    private static Effect effect(String name, String picture, boolean big, java.util.function.Function<Scene.Place, Scene> make) {
+        return new Effect(new BooleanSetting(EncryptedString.of(name), false), picture, big, make);
+    }
+
+    /** The big ones are little stories of about six seconds, the simple ones are over in two or three. */
+    private final Effect[] effects = {
+        effect("UFO Abduction", "ufo", true, UfoScene::new),
+        effect("Kung Fu Finisher", "kungfu", true, KungFuScene::new),
+        effect("Moon Rocket", "rocket", true, RocketScene::new),
+        effect("Pinata Smash", "pinata", true, PinataScene::new),
+        effect("Brick Break", "bricks", false, Quick.Bricks::new),
+        effect("Glass Shatter", "glass", false, Quick.Glass::new),
+        effect("Gravestone", "grave", false, Quick.Grave::new),
+        effect("Stardust", "stardust", false, Quick.Stardust::new),
+        effect("Black Hole", "hole", false, Quick.Hole::new),
+        effect("Lightning Strike", "thunder", false, Quick.Thunder::new)};
     private final ModeSetting<Order> order = new ModeSetting<Order>(EncryptedString.of("Order"), Order.Random, Order.class);
     private final ModeSetting<Kills> kills = new ModeSetting<Kills>(EncryptedString.of("Whose Kills"), Kills.Mine, Kills.class);
     private final BooleanSetting mobs = new BooleanSetting(EncryptedString.of("Mobs Too"), false);
@@ -81,8 +95,9 @@ public final class KillAnimationModule extends Module {
     private final ConcurrentLinkedQueue<Object> packets = new ConcurrentLinkedQueue<>();
 
     public KillAnimationModule() {
-        super(EncryptedString.of("Kill Animation"), EncryptedString.of("Plays a crazy animated scene with the player you just killed"), -1, Category.VISUALS);
-        this.addSettings(this.ufo, this.car, this.kungFu, this.rocket, this.pinata, this.order, this.kills, this.mobs, this.volume, this.detail, this.shake, this.hideBody, this.preview);
+        super(EncryptedString.of("Kill Animation"), EncryptedString.of("Plays a cool animation where a player you killed was standing"), -1, Category.VISUALS);
+        for (Effect e : this.effects) this.addSettings(e.on);
+        this.addSettings(this.order, this.kills, this.mobs, this.volume, this.detail, this.shake, this.hideBody, this.preview);
         this.moreSettings(this.detail, this.shake, this.hideBody);
         instance = this;
     }
@@ -220,12 +235,12 @@ public final class KillAnimationModule extends Module {
     /** Which of the switched on effects comes next, -1 when all are off. */
     private int next() {
         int on = 0;
-        for (BooleanSetting b : this.effects) if (b.getValue()) on++;
+        for (Effect e : this.effects) if (e.on.getValue()) on++;
         if (on == 0) return -1;
         int pick = this.last;
         do {
             pick = this.order.getValue() == Order.InTurn ? (pick + 1) % this.effects.length : this.rnd.nextInt(this.effects.length);
-        } while (!this.effects[pick].getValue() || on > 1 && pick == this.last);
+        } while (!this.effects[pick].on.getValue() || on > 1 && pick == this.last);
         return this.last = pick;
     }
 
@@ -252,13 +267,7 @@ public final class KillAnimationModule extends Module {
 
     Scene play(int effect, double x, double y, double z, float yaw, Body victim, Body killer) {
         Scene.Place p = new Scene.Place(x, y, z, yaw, victim, killer);
-        Scene s = switch (effect) {
-            case 0 -> new UfoScene(p);
-            case 1 -> new CarScene(p);
-            case 2 -> new KungFuScene(p);
-            case 3 -> new RocketScene(p);
-            default -> new PinataScene(p);
-        };
+        Scene s = this.effects[effect].make.apply(p);
         s.detail = this.detail.getValue() == Detail.Low ? 0.4f : this.detail.getValue() == Detail.Medium ? 0.7f : 1f;
         s.volume = (float) (this.volume.getValue() / 100.0);
         if (this.scenes.size() >= MAX_SCENES) this.scenes.remove(0).over = true;
@@ -304,6 +313,16 @@ public final class KillAnimationModule extends Module {
 
     static KillAnimationModule get() {
         return instance;
+    }
+
+    /** All effects, in the order of the menu. */
+    public Effect[] effects() {
+        return this.effects;
+    }
+
+    public static boolean isEffect(Object setting) {
+        if (instance != null) for (Effect e : instance.effects) if (e.on == setting) return true;
+        return false;
     }
 
     List<Scene> scenes() {

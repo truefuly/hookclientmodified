@@ -46,14 +46,19 @@ final class UiImageCache {
 
     /** Full-colour preview image of a lobby theme (assets/hook/textures/gui/menu/<folder>/preview.png). */
     static UiTextureData lobbyPreview(String folder) {
-        return PREVIEWS.computeIfAbsent(folder, key -> {
-            try (InputStream in = UiImageCache.class.getResourceAsStream("/assets/hook/textures/gui/menu/" + key + "/preview.png")) {
+        return picture("menu/" + folder + "/preview.png");
+    }
+
+    /** A small picture below textures/gui, kept for good. */
+    static UiTextureData picture(String path) {
+        return PREVIEWS.computeIfAbsent(path, key -> {
+            try (InputStream in = UiImageCache.class.getResourceAsStream("/assets/hook/textures/gui/" + key)) {
                 if (in == null) return null;
                 BufferedImage image = ImageIO.read(in);
                 int w = image.getWidth(), h = image.getHeight();
                 int[] pixels = new int[w * h];
                 image.getRGB(0, 0, w, h, pixels, 0, w);
-                return new UiTextureData("lobby_" + key, w, h, pixels);
+                return new UiTextureData("pic_" + key.replace('/', '_').replace('.', '_'), w, h, pixels);
             } catch (Throwable t) {
                 return null;
             }
@@ -95,11 +100,6 @@ final class UiImageCache {
                 case "logo" -> "/assets/hook/textures/gui/hook_mark.png";
                 case "hk_mark" -> "/assets/hook/textures/gui/hk_mark.png";
                 case "hk_badge" -> "/assets/hook/textures/gui/hk_badge.png";
-                case "sky_borealis" -> "/assets/hook/textures/sky/previews/borealis.png";
-                case "sky_nebula" -> "/assets/hook/textures/sky/previews/nebula.png";
-                case "sky_hook" -> "/assets/hook/textures/sky/previews/hook.png";
-                case "sky_frost" -> "/assets/hook/textures/sky/previews/frost.png";
-                case "sky_crimson" -> "/assets/hook/textures/sky/previews/crimson.png";
                 default -> null;
             };
             if (var1 == null) {

@@ -31,46 +31,6 @@
    }
   ]
  },
- "killfx.car_come": {
-  "sounds": [
-   {
-    "name": "hook:killfx/car_come",
-    "attenuation_distance": 48
-   }
-  ]
- },
- "killfx.car_crash": {
-  "sounds": [
-   {
-    "name": "hook:killfx/car_crash",
-    "attenuation_distance": 48
-   }
-  ]
- },
- "killfx.car_horn": {
-  "sounds": [
-   {
-    "name": "hook:killfx/car_horn",
-    "attenuation_distance": 48
-   }
-  ]
- },
- "killfx.car_rev": {
-  "sounds": [
-   {
-    "name": "hook:killfx/car_rev",
-    "attenuation_distance": 48
-   }
-  ]
- },
- "killfx.car_skid": {
-  "sounds": [
-   {
-    "name": "hook:killfx/car_skid",
-    "attenuation_distance": 48
-   }
-  ]
- },
  "killfx.charge": {
   "sounds": [
    {
@@ -211,14 +171,6 @@
   "sounds": [
    {
     "name": "hook:killfx/scream",
-    "attenuation_distance": 48
-   }
-  ]
- },
- "killfx.splat": {
-  "sounds": [
-   {
-    "name": "hook:killfx/splat",
     "attenuation_distance": 48
    }
   ]

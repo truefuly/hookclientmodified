@@ -45,8 +45,14 @@ public abstract class HalloweenWorldRendererMixin {
         HalloweenSky.capture(var5, var6);
     }
 
+    @Inject(method={"pushEntityRenders"}, at={@At(value="HEAD")})
+    private void hook$heads(class_4587 var1, class_11658 var2, class_11659 var3, CallbackInfo var4) {
+        hook.killfx.VisualsModule.collect(true);
+    }
+
     @Inject(method={"pushEntityRenders"}, at={@At(value="TAIL")})
     private void hook$witch(class_4587 var1, class_11658 var2, class_11659 var3, CallbackInfo var4) {
+        hook.killfx.VisualsModule.collect(false);
         if (WitchScene.running()) {
             WitchScene.render(class_310.method_1551().field_1773.method_19418().method_71156());
         }

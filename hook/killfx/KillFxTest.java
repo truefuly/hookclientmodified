@@ -22,12 +22,21 @@ public final class KillFxTest {
 
     private static final Show[] SHOWS = {
         new Show(0, -4.5, 1, -8, -28, -10, 0.7f, 1.3f, 1.9f, 2.6f, 3.4f, 4.1f, 4.5f, 5.0f, 5.3f, 5.5f, 5.65f, 5.85f),
-        new Show(1, 0, 0.6, -4, 0, 4, 0.6f, 1.1f, 1.35f, 1.45f, 1.9f, 2.5f, 3.1f, 3.6f, 4.0f, 4.3f, 4.8f, 5.6f),
-        new Show(2, -3.6, 0.4, -3.6, -45, -6, 0.3f, 0.8f, 1.22f, 1.5f, 1.9f, 2.5f, 2.64f, 2.9f, 3.38f, 3.75f, 3.97f, 4.13f, 4.5f, 5.1f, 5.4f, 5.75f, 6.1f),
-        new Show(3, -5, 0.8, -8, -28, -19, 0.4f, 0.75f, 1.1f, 1.4f, 2.3f, 2.8f, 3.3f, 3.9f, 4.5f, 5.2f),
-        new Show(3, -2, 0.6, -12, -4, -30, 3.8f, 4.6f, 5.4f, 5.65f, 6.2f, 6.8f, 7.5f, 7.75f),
-        new Show(4, -3.6, 0.5, -4.4, -42, -2, 0.3f, 0.55f, 0.8f, 1.2f, 1.55f, 2.0f, 2.52f, 3.0f, 3.2f, 3.9f, 4.12f, 4.4f, 4.9f, 5.6f, 6.4f),
+        new Show(1, -3.6, 0.4, -3.6, -45, -6, 0.3f, 0.8f, 1.22f, 1.5f, 1.9f, 2.5f, 2.64f, 2.9f, 3.38f, 3.75f, 3.97f, 4.13f, 4.5f, 5.1f, 5.4f, 5.75f, 6.1f),
+        new Show(2, -5, 0.8, -8, -28, -19, 0.4f, 0.75f, 1.1f, 1.4f, 2.3f, 2.8f, 3.3f, 3.9f, 4.5f, 5.2f),
+        new Show(2, -2, 0.6, -12, -4, -30, 3.8f, 4.6f, 5.4f, 5.65f, 6.2f, 6.8f, 7.5f, 7.75f),
+        new Show(3, -3.6, 0.5, -4.4, -42, -2, 0.3f, 0.55f, 0.8f, 1.2f, 1.55f, 2.0f, 2.52f, 3.0f, 3.2f, 3.9f, 4.12f, 4.4f, 4.9f, 5.6f, 6.4f),
+        new Show(4, -1.9, 0.1, -3.1, -31, 10, 0.1f, 0.3f, 0.6f, 0.75f, 0.9f, 1.1f, 1.5f, 2.2f, 3.0f),
+        new Show(5, -1.9, 0.1, -3.1, -31, 6, 0.08f, 0.25f, 0.44f, 0.53f, 0.62f, 0.8f, 1.1f, 1.7f, 2.3f),
+        new Show(6, -1.2, 0.1, -3.4, -19, 10, 0.1f, 0.35f, 0.55f, 0.8f, 1.1f, 1.5f, 2.2f, 3.1f, 5.5f),
+        new Show(7, -1.9, 0.1, -3.4, -29, 0, 0.1f, 0.35f, 0.6f, 0.85f, 1.15f, 1.5f, 1.78f, 1.95f, 2.3f),
+        new Show(8, -1.9, 0.1, -3.4, -29, 8, 0.1f, 0.35f, 0.6f, 0.9f, 1.2f, 1.5f, 1.7f, 1.8f, 1.95f),
+        new Show(9, -1.9, 0.1, -3.6, -28, 2, 0.1f, 0.13f, 0.2f, 0.33f, 0.55f, 0.78f, 1.0f, 1.35f, 1.8f),
     };
+
+    private static String tag() {
+        return Integer.toString(show, 36);
+    }
 
     private static void shot(class_310 mc, String name) {
         net.minecraft.class_318.method_22690(mc.field_1697, name + ".png", mc.method_1522(), 1, m -> {
@@ -48,7 +57,7 @@ public final class KillFxTest {
         if (clock < 90 || VIDEO > 0 && clock > 92 && clock < 600) return;
         mc.field_1690.field_1842 = true;
         if (clock == 90) {
-            fake = new class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.fromString("00000000-0000-0000-0000-0000000000" + System.getProperty("hook.killfx.who", "07")), "Victim"));
+            fake = new class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.fromString("00000000-0000-0000-0000-0000000000" + System.getProperty("hook.killfx.who", "07")), System.getProperty("hook.killfx.name", "Victim")));
             fake.method_5808(0.5, 151, 0.5, 180f, 0f);
             fake.method_5673(class_1304.field_6174, new class_1799(class_1802.field_22028));
             fake.method_5673(class_1304.field_6172, new class_1799(class_1802.field_8396));
@@ -68,7 +77,7 @@ public final class KillFxTest {
         }
         if (scene == null) {
             show++;
-            while (show < SHOWS.length && only != null && !only.contains("" + show)) show++;
+            while (show < SHOWS.length && only != null && !only.contains(tag())) show++;
             shot = 0;
             wait = 0;
             if (show >= SHOWS.length) {
@@ -94,7 +103,7 @@ public final class KillFxTest {
                 shot++;
             }
         } else if (shot < s.at.length && scene.t >= s.at[shot]) {
-            shot(mc, "kill" + show + "_" + String.format(Locale.ROOT, "%02d_%.2f", shot, scene.t));
+            shot(mc, "kill" + tag() + "_" + String.format(Locale.ROOT, "%02d_%.2f", shot, scene.t));
             shot++;
         }
         if (clock % 10 == 0) for (String c : new String[]{String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f", 0.5 + s.x, 151 + s.y, 0.5 + s.z)}) CartTest.cmd(c);
@@ -106,43 +115,35 @@ public final class KillFxTest {
         }
     }
 
-    private static final String[] NAMES = {"UFO Invasion", "Car Ran You Over", "Kung Fu Showdown", "Rocket To The Moon", "Pinata Party"};
     private static int pause = 200;
-    private static boolean far;
     private static long began;
 
-    /** A visible show: every scene at normal speed, one after another, again and again until the window is closed. */
+    /** A visible show: every effect at normal speed, again and again. You can walk and look around freely all the time. */
     private static void demo(class_310 mc, class_746 p, KillAnimationModule m) {
-        p.method_31549().field_7479 = true;
+        if (clock == 92) {
+            CartTest.cmd("title @s times 5 35 10");
+            CartTest.cmd("gamemode survival");
+            p.method_31549().field_7479 = false;
+            CartTest.cmd("tp @s 0.5 151 -4.5 0 0");
+        }
+        mc.field_1690.field_1842 = false;
         if (scene != null) {
-            mc.field_1690.field_1842 = true;
-            if (scene.t > 4f && show == 3 && !far) {
-                far = true;
-                seat(SHOWS[4]);
-            }
             if (m.scenes().contains(scene)) return;
             scene = null;
             System.out.println("CARTTEST KILLFX took " + (System.currentTimeMillis() - began) / 1000f + " s");
-            pause = 70;
+            pause = 60;
         }
-        mc.field_1690.field_1842 = pause > 60;
-        if (pause == 60) {
-            show = (show + 1) % NAMES.length;
-            far = false;
-            seat(SHOWS[show == 4 ? 5 : show]);
-            CartTest.cmd("title @s times 5 35 10");
-            CartTest.cmd("title @s subtitle {\"text\":\"" + (show + 1) + " of 5\",\"color\":\"gray\"}");
-            CartTest.cmd("title @s title {\"text\":\"" + NAMES[show] + "\"}");
+        if (pause == 50) {
+            show = (show + 1) % m.effects().length;
+            CartTest.cmd("title @s actionbar {\"text\":\"" + m.effects()[show].on().getName() + "  (" + (show + 1) + " of " + m.effects().length + ")\"}");
         }
         if (--pause > 0) return;
         KillAnimationModule.testSpeed = 1f;
         began = System.currentTimeMillis();
-        scene = m.play(show, 0.5, 151, 0.5, 0f, Body.of(fake), Body.of(p));
-        System.out.println("CARTTEST KILLFX demo " + NAMES[show]);
-    }
-
-    private static void seat(Show s) {
-        CartTest.cmd(String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f %.1f %.1f", 0.5 + s.x, 151 + s.y, 0.5 + s.z, s.yaw, s.pitch));
+        // next to wherever you are standing right now
+        double a = Math.toRadians(p.method_36454()), x = p.method_23317() - Math.sin(a) * 5, z = p.method_23321() + Math.cos(a) * 5;
+        scene = m.play(show, x, 151, z, (float) -a, Body.of(fake), Body.of(p));
+        System.out.println("CARTTEST KILLFX demo " + m.effects()[show].on().getName());
     }
 
     /** Pictures a second of film (0 = only the chosen moments). */
@@ -163,13 +164,13 @@ public final class KillFxTest {
         if (clock < 110) return;
         if (at == 0) {
             m.scenes().clear();
-            if (round == 7) {
+            if (round == 12) {
                 System.out.println("CARTTEST DONE killfx");
                 mc.method_1592();
                 return;
             }
-            if (round >= 1 && round <= 5) m.play(round - 1, 0.5, 151, 0.5, 0f, Body.of(fake), Body.of(p));
-            if (round == 6) for (int i = 0; i < 3; i++) m.play(i * 2, 0.5 + (i - 1) * 4, 151, 1.5, 0f, Body.of(fake), Body.of(p));
+            if (round >= 1 && round <= 10) m.play(round - 1, 0.5, 151, 0.5, 0f, Body.of(fake), Body.of(p));
+            if (round == 11) for (int i = 0; i < 3; i++) m.play(i + 1, 0.5 + (i - 1) * 4, 151, 1.5, 0f, Body.of(fake), Body.of(p));
             KillAnimationModule.cost = 0;
             KillAnimationModule.frames = 0;
             KillAnimationModule.quads = 0;
@@ -182,7 +183,7 @@ public final class KillFxTest {
             fpsN++;
             low = Math.min(low, mc.method_47599());
         }
-        if (at == 129) System.out.println(String.format(Locale.ROOT, "CARTTEST KILLFX perf %s: fps %.0f, lowest %d, cpu %.2f ms a frame, most quads %d", round == 0 ? "nothing" : round == 6 ? "three at once" : "effect " + (round - 1), fpsSum / fpsN, low,
+        if (at == 129) System.out.println(String.format(Locale.ROOT, "CARTTEST KILLFX perf %s: fps %.0f, lowest %d, cpu %.2f ms a frame, most quads %d", round == 0 ? "nothing" : round == 11 ? "three at once" : "effect " + (round - 1), fpsSum / fpsN, low,
             KillAnimationModule.cost / 1.0e6 / Math.max(1, KillAnimationModule.frames), KillAnimationModule.quads));
     }
 
@@ -193,6 +194,7 @@ public final class KillFxTest {
         wait++;
         KillAnimationModule.testSpeed = 1f;
         if (wait == 1) {
+            m.effects()[4].on().setValue(true);
             m.scenes().clear();
             CartTest.cmd("tp @s 0.5 151 -3.5 0 0");
             mc.field_1687.method_53875(fake);

@@ -65,6 +65,7 @@ public final class CartTest {
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
         if (AntiScreenshareLeakTest.ON) { AntiScreenshareLeakTest.tick(mc, p); return; }
         if ("killfx".equals(ONLY)) { hook.killfx.KillFxTest.tick(mc, p); return; }
+        if ("visuals".equals(ONLY)) { hook.killfx.VisualsTest.tick(mc, p); return; }
         if ("pvp".equals(ONLY)) { PvpTest.tick(mc, p); return; }
         if ("hitbox".equals(ONLY)) { HitboxTest.tick(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
@@ -840,13 +841,49 @@ public final class CartTest {
                 if (mm instanceof SchematicBuilderModule && mm.isEnabled()) mm.setEnabled(false);
             System.out.println("CARTTEST SKY start enabled=" + (m != null && m.isEnabled()));
         }
-        if (clock == 110) cmd("time set noon");
-        if (clock == 140) shot(mc, "sky_noon");
-        if (clock == 150) cmd("time set 12500");
-        if (clock == 180) shot(mc, "sky_sunset");
-        if (clock == 190) cmd("time set midnight");
-        if (clock == 220) shot(mc, "sky_night");
-        if (clock == 240) { System.out.println("CARTTEST DONE ok=1/1"); mc.method_1592(); phase = 99; }
+        CustomSkysModule sky = hook.module.ext.ModuleRegistry.get(CustomSkysModule.class);
+        hook.sky.SkyLook.Preset[] all = hook.sky.SkyLook.Preset.values();
+        int c = clock - 110, n = c / 40;
+        if (c < 0) return;
+        mc.field_1690.field_1842 = c < all.length * 40;
+        if (n < all.length) {
+            hook.sky.SkyLook l = all[n].look;
+            if (c % 40 == 0) {
+                sky.pick(all[n].title);
+                // always the wrong time of day, the sky must not care
+                cmd(l.light > 0.8f ? "time set midnight" : "time set noon");
+                cmd("tp @s 0 160 0 " + ((l.around + 180.0f + 14.0f) % 360.0f) + " -" + Math.max(8, Math.min(40, (int) (l.height * 0.7f))));
+            }
+            if (c % 40 == 32) shot(mc, "sky_" + n + "a");
+            if (c % 40 == 33) cmd("tp @s 0 160 0 " + ((l.around + 180.0f + 170.0f) % 360.0f) + " -24");
+            if (c % 40 == 39) shot(mc, "sky_" + n + "b");
+            return;
+        }
+        c -= all.length * 40;
+        if (c == 2) System.out.println("CARTTEST SKY fps " + mc.method_47599());
+        if (c == 2) sky.pick(CustomSkysModule.OWN);
+        if (c == 4) mc.method_1507(new HookClickGuiScreen());
+        if (mc.field_1755 instanceof HookClickGuiScreen g) {
+            if (c == 14) g.testPage(sky);
+            if (c == 40) shot(mc, "sky_page0");
+            if (c == 41) g.testPageScroll(0.3f);
+            if (c == 55) shot(mc, "sky_page1");
+            if (c == 56) g.testPageScroll(0.6f);
+            if (c == 70) shot(mc, "sky_page2");
+            if (c == 71) g.testPageScroll(1f);
+            if (c == 85) shot(mc, "sky_page3");
+        }
+        if (c == 88) { mc.method_1507(null); mc.field_1690.method_42524().method_41748(260); mc.field_1690.method_42433().method_41748(false); }
+        for (int k = 0; k < 8; k++) {
+            int at = c - 90 - k * 40;
+            if (at == 0) { if (k == 7) { if (sky.isEnabled()) sky.toggle(false); } else { if (!sky.isEnabled()) sky.toggle(true); sky.pick(k < all.length ? all[k].title : CustomSkysModule.OWN); } }
+            if (at == 39) System.out.println("CARTTEST SKY speed " + (k == 7 ? "off" : k < all.length ? all[k].title : "own") + " " + mc.method_47599());
+        }
+        if (c == 411) { sky.toggle(true); sky.pick(all[4].title); mc.field_1690.field_1842 = true; cmd("execute in minecraft:the_end run tp @s 3000 120 3000 115 -25"); }
+        if (c == 470) shot(mc, "sky_end");
+        if (c == 471) cmd("execute in minecraft:the_nether run tp @s 0 80 0 90 0");
+        if (c == 520) { shot(mc, "sky_nether"); cmd("execute in minecraft:overworld run tp @s 0 160 0"); }
+        if (c == 560) { System.out.println("CARTTEST DONE ok=1/1"); mc.method_1592(); phase = 99; }
     }
 
     /** -Dhook.carttest.only=esp:Player ESP / Mob ESP on a mob zoo, then every click GUI tab with its sections. */

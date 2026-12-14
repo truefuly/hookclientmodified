@@ -1,320 +1,297 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.fabricmc.api.EnvType
- *  net.fabricmc.api.Environment
- *  net.minecraft.class_12076
- *  net.minecraft.class_1937
- *  net.minecraft.class_1959
- *  net.minecraft.class_2338
- *  net.minecraft.class_2374
- *  net.minecraft.class_310
- *  net.minecraft.class_3532
- *  net.minecraft.class_4184
- *  net.minecraft.class_4587
- *  net.minecraft.class_638
- *  net.minecraft.class_7833
- *  net.minecraft.class_9848
- *  org.joml.Quaternionfc
- *  org.joml.Vector3fc
- *  org.joml.Vector4f
- */
 package hook.feature;
 
-import hook.feature.AuroraMeshRenderer;
-import hook.feature.SkyDomeRenderer;
-import hook.feature.StarfieldRenderer;
-import hook.mixin.CustomSkysClientWorldAccessor;
 import hook.module.ext.ClientModule;
 import hook.module.ext.ModuleCategory;
 import hook.module.ext.ModuleRegistry;
+import hook.module.ext.setting.ActionSetting;
 import hook.module.ext.setting.BooleanSetting;
 import hook.module.ext.setting.ColorSetting;
 import hook.module.ext.setting.ModeSetting;
 import hook.module.ext.setting.NumberSetting;
+import hook.module.ext.setting.Setting;
+import hook.sky.SkyLook;
+import hook.sky.SkyPaint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.class_12076;
 import net.minecraft.class_1937;
-import net.minecraft.class_1959;
-import net.minecraft.class_2338;
-import net.minecraft.class_2374;
+import net.minecraft.class_2874;
 import net.minecraft.class_310;
-import net.minecraft.class_3532;
 import net.minecraft.class_4184;
-import net.minecraft.class_4587;
 import net.minecraft.class_638;
-import net.minecraft.class_7833;
-import net.minecraft.class_9848;
-import org.joml.Quaternionfc;
 import org.joml.Vector3fc;
 import org.joml.Vector4f;
 
-@Environment(value=EnvType.CLIENT)
-public final class CustomSkysModule
-extends ClientModule {
-    private static final String CUSTOM = "Custom";
-    private static final String AURORA_ALWAYS = "Always";
-    private static final String AURORA_COLD = "Cold Biomes";
-    private static final String AURORA_OFF = "Off";
-    private static final float MOON_SCALE = 1.4f;
-    private static final SkyPalette[] THEMES;
-    /** How strong stars, milky way and aurora still are in full daylight (the sky is themed day and night). */
-    private static final float DAY_STARS = 0.18f;
-    private final ModeSetting theme;
-    private final ColorSetting nightColor;
-    private final ColorSetting sunsetColor;
-    private final ColorSetting auroraColor;
-    private final BooleanSetting stars;
-    private final ModeSetting aurora;
-    private final BooleanSetting otherDimensions;
-    private final SkyDomeRenderer sky;
-    private final StarfieldRenderer star;
-    private final AuroraMeshRenderer auroraMesh;
-    private final class_4587 world;
-    private float night;
-    private float rainBrightness;
-    private float auroraHere;
-    private long lastFrame;
-    private boolean moonScaled;
+/** Replaces the whole sky, day and night, with a picked one or with one made in the editor. */
+@Environment(value = EnvType.CLIENT)
+public final class CustomSkysModule extends ClientModule {
+    public static final String OWN = "My Sky";
+    private static final String[] BODIES = {"None", "Sun", "Moon", "Planet"};
+
+    private final ModeSetting sky;
+    private final BooleanSetting light, clouds, end;
+    private final ActionSetting edit, random;
+    // the editor
+    private final ColorSetting top, middle, horizon, bodyColor, glowColor, galaxyA, galaxyB, auroraA, auroraB, cloudColor;
+    private final NumberSetting middleAt, size, around, height, glow, stars, starSize, meteors, turn, galaxy, aurora, cloudAmount, worldLight;
+    private final ModeSetting body;
+    private final BooleanSetting followTime;
+
+    private final SkyPaint paint = new SkyPaint();
 
     public CustomSkysModule() {
-        super("custom-skys", "Custom Skys", "A custom sky with stars and an aurora.", ModuleCategory.VISUALS);
-        String var10002 = "theme";
-        String var10005 = "Theme";
-        String var10006 = "Borealis";
-        String[] var10007 = new String[]{"Borealis", "Nebula", "HookVisuals", "Frost", "Crimson", CUSTOM};
-        this.theme = this.addSetting(var10002, new ModeSetting(var10005, var10006, var10007));
-        this.nightColor = this.addSetting("night-color", new ColorSetting("Sky Color", -16047568));
-        this.sunsetColor = this.addSetting("sunset-color", new ColorSetting("Sunset Color", -3703914));
-        this.auroraColor = this.addSetting("aurora-color", new ColorSetting("Aurora Color", -13697126));
-        this.stars = this.addSetting("stars", new BooleanSetting("Stars", true));
-        var10002 = "aurora";
-        var10005 = "Aurora";
-        var10006 = AURORA_ALWAYS;
-        var10007 = new String[]{AURORA_ALWAYS, AURORA_COLD, AURORA_OFF};
-        this.aurora = this.addSetting(var10002, new ModeSetting(var10005, var10006, var10007));
-        this.otherDimensions = this.addSetting("other-dimensions", new BooleanSetting("Nether & End", true));
-        this.sky = new SkyDomeRenderer();
-        this.star = new StarfieldRenderer();
-        this.auroraMesh = new AuroraMeshRenderer();
-        this.world = new class_4587();
-        this.rainBrightness = 1.0f;
-        this.nightColor.visibleWhen(() -> this.theme.is(CUSTOM));
-        this.sunsetColor.visibleWhen(() -> this.theme.is(CUSTOM));
-        this.auroraColor.visibleWhen(() -> this.theme.is(CUSTOM));
+        super("custom-skys", "Custom Skys", "Your own sky, by day and by night.", ModuleCategory.VISUALS);
+        List<String> names = new ArrayList<>();
+        for (SkyLook.Preset p : SkyLook.Preset.values()) names.add(p.title);
+        names.add(OWN);
+        this.sky = this.addSetting("sky", new ModeSetting("Sky", names.get(0), names.toArray(new String[0])));
+        this.light = this.addSetting("sky-light", new BooleanSetting("Light From The Sky", true));
+        this.clouds = this.addSetting("block-clouds", new BooleanSetting("Block Clouds", false));
+        this.end = this.addSetting("sky-end", new BooleanSetting("Also In The End", true));
+        this.edit = this.addSetting("edit", new ActionSetting("Edit This Sky", this::editCurrent));
+        this.random = this.addSetting("random", new ActionSetting("Surprise Me", this::surprise));
+
+        SkyLook d = new SkyLook();
+        this.top = this.addSetting("e-top", new ColorSetting("Top Color", 0xFF241B5E));
+        this.middle = this.addSetting("e-middle", new ColorSetting("Middle Color", 0xFF8A4FB0));
+        this.horizon = this.addSetting("e-horizon", new ColorSetting("Horizon Color", 0xFFFF9EB5));
+        this.middleAt = number("e-middle-at", "Middle Height", 10, 90, 38, 1);
+        this.body = this.addSetting("e-body", new ModeSetting("In The Sky", "Sun", BODIES));
+        this.bodyColor = this.addSetting("e-body-color", new ColorSetting("Sun / Moon Color", 0xFFFFE9D6));
+        this.size = number("e-size", "Sun / Moon Size", 1, 25, 6, 0.5f);
+        this.around = number("e-around", "Direction", 0, 360, 100, 1);
+        this.height = number("e-height", "Height", -5, 90, 16, 1);
+        this.followTime = this.addSetting("e-time", new BooleanSetting("Moves With Time", false));
+        this.glowColor = this.addSetting("e-glow-color", new ColorSetting("Glow Color", 0xFFFF9A6B));
+        this.glow = number("e-glow", "Glow", 0, 200, 90, 5);
+        this.stars = number("e-stars", "Stars", 0, 200, 60, 5);
+        this.starSize = number("e-star-size", "Star Size", 50, 250, 100, 5);
+        this.meteors = number("e-meteors", "Shooting Stars", 0, 100, 40, 5);
+        this.turn = number("e-turn", "Turning Speed", 0, 100, 10, 5);
+        this.galaxy = number("e-galaxy", "Galaxy", 0, 150, 40, 5);
+        this.galaxyA = this.addSetting("e-galaxy-a", new ColorSetting("Galaxy Color", 0xFF000000 | d.galaxyA));
+        this.galaxyB = this.addSetting("e-galaxy-b", new ColorSetting("Second Galaxy Color", 0xFF000000 | d.galaxyB));
+        this.aurora = number("e-aurora", "Northern Lights", 0, 150, 0, 5);
+        this.auroraA = this.addSetting("e-aurora-a", new ColorSetting("Lights Color", 0xFF000000 | d.auroraA));
+        this.auroraB = this.addSetting("e-aurora-b", new ColorSetting("Second Lights Color", 0xFF000000 | d.auroraB));
+        this.cloudAmount = number("e-clouds", "Painted Clouds", 0, 100, 35, 5);
+        this.cloudColor = this.addSetting("e-cloud-color", new ColorSetting("Cloud Color", 0xFFFFD3DC));
+        this.worldLight = number("e-light", "World Brightness", 20, 100, 80, 5);
+
+        for (Setting s : editor()) s.visibleWhen(this::own);
+        this.bodyColor.visibleWhen(() -> own() && !this.body.is("None"));
+        this.size.visibleWhen(() -> own() && !this.body.is("None"));
+        this.height.visibleWhen(() -> own() && !this.followTime.get());
+        this.around.visibleWhen(() -> own() && !this.followTime.get());
+        this.galaxyA.visibleWhen(() -> own() && this.galaxy.get() > 0);
+        this.galaxyB.visibleWhen(() -> own() && this.galaxy.get() > 0);
+        this.auroraA.visibleWhen(() -> own() && this.aurora.get() > 0);
+        this.auroraB.visibleWhen(() -> own() && this.aurora.get() > 0);
+        this.cloudColor.visibleWhen(() -> own() && this.cloudAmount.get() > 0);
+        this.worldLight.visibleWhen(() -> own() && this.light.get());
+        this.edit.visibleWhen(() -> !own());
+        this.random.visibleWhen(this::own);
     }
 
-    /** Night strength for stars / aurora: full at night, still visible (faint) by day. */
-    private float shown() {
-        return Math.max(this.night, DAY_STARS);
+    private NumberSetting number(String id, String name, float min, float max, float value, float step) {
+        return this.addSetting(id, new NumberSetting(name, value, min, max).step(step));
+    }
+
+    private Setting[] editor() {
+        return new Setting[]{top, middle, horizon, middleAt, body, bodyColor, size, around, height, followTime, glowColor, glow, stars, starSize, meteors, turn, galaxy, galaxyA, galaxyB, aurora, auroraA, auroraB, cloudAmount, cloudColor, worldLight};
+    }
+
+    /** The settings page part by part: headlines, settings, and the marks "cards" and "view" for the pictures. */
+    public List<Object> page() {
+        List<Object> out = new ArrayList<>(List.of("Skies", "cards"));
+        section(out, null, this.edit, this.light, this.clouds, this.end);
+        if (own()) {
+            out.add("Sky Editor");
+            out.add("view");
+            section(out, null, this.random);
+            section(out, "Colors", this.top, this.middle, this.horizon, this.middleAt);
+            section(out, "Sun, Moon or Planet", this.body, this.bodyColor, this.size, this.around, this.height, this.followTime, this.glow, this.glowColor);
+            section(out, "Stars", this.stars, this.starSize, this.meteors, this.turn);
+            section(out, "Galaxy", this.galaxy, this.galaxyA, this.galaxyB);
+            section(out, "Northern Lights", this.aurora, this.auroraA, this.auroraB);
+            section(out, "Clouds", this.cloudAmount, this.cloudColor);
+            if (this.worldLight.isVisible()) section(out, "World", this.worldLight);
+        }
+        java.util.Set<Object> known = new java.util.HashSet<>(out);
+        for (Setting s : this.extSettings()) known.add(s.hook());
+        out.add("Key");
+        for (hook.module.setting.Setting s : this.getSettings()) if (!known.contains(s) && hook.module.setting.SettingVisibility.visible(s)) out.add(s);
+        return out;
+    }
+
+    private static void section(List<Object> out, String title, Setting... what) {
+        if (title != null) out.add(title);
+        for (Setting s : what) if (s.isVisible()) out.add(s.hook());
     }
 
     public static CustomSkysModule get() {
-        CustomSkysModule var0 = ModuleRegistry.get(CustomSkysModule.class);
-        return var0 != null && var0.isEnabled() ? var0 : null;
+        CustomSkysModule m = ModuleRegistry.get(CustomSkysModule.class);
+        return m != null && m.isEnabled() ? m : null;
     }
 
-    public String selectedThemeName() {
-        return this.theme.get();
+    private boolean own() {
+        return this.sky.is(OWN);
+    }
+
+    public boolean picked(String name) {
+        return this.sky.is(name);
+    }
+
+    public void pick(String name) {
+        this.sky.set(name);
     }
 
     @Override
     public void onDisable() {
-        this.sky.close();
-        this.star.close();
-        this.auroraMesh.close();
+        this.paint.reset();
     }
 
-    public void extract(class_638 var1, float var2, class_12076 var3) {
-        this.night = class_3532.method_15363((float)(var3.field_63094 * 2.0f), (float)0.0f, (float)1.0f);
-        float var4 = 1.0f - var3.field_63093;
-        float var5 = var1.method_8478(var2);
-        // the custom sky stays in rain too
-        this.night = Math.max(this.night, CustomSkysModule.clearNight(var3.field_63091) * var4);
-        // vanilla only draws stars when their brightness is above 0: keep them on by day as well
-        var3.field_63094 = Math.max(var3.field_63094, this.stars.get() ? this.shown() * 0.5f : this.night * 0.5f);
-        var3.field_63093 = 1.0f;
-        var4 = 0.0f;
-        var5 = 0.0f;
-        this.rainBrightness = 1.0f - var4;
-        SkyPalette var6 = this.currentTheme();
-        int var7 = ((CustomSkysClientWorldAccessor)var1).hook$atmosphereSkyFlash();
-        this.sky.update(var3.field_63091, var3.field_64465, var4, var5, var7 > 0 ? Math.min(1.0f, ((float)var7 - var2) / 2.0f) : 0.0f, var6.nightZenith(), var6.nightHorizon(), var6.twilight(), var6.dayZenith(), var6.dayHorizon());
+    // ------------------------------------------------------------------ looks
+
+    /** The sky that is picked right now. */
+    public SkyLook look() {
+        for (SkyLook.Preset p : SkyLook.Preset.values()) if (this.sky.is(p.title)) return p.look;
+        return mine();
     }
 
-    private static float clearNight(float var0) {
-        float var1 = class_3532.method_15363((float)(0.75f - 2.0f * class_3532.method_15362((double)var0)), (float)0.0f, (float)1.0f);
-        return var1 * var1;
+    /** The sky from the editor. */
+    public SkyLook mine() {
+        SkyLook l = new SkyLook();
+        l.top = this.top.rgb();
+        l.middle = this.middle.rgb();
+        l.horizon = this.horizon.rgb();
+        l.middleAt = this.middleAt.get() / 100f;
+        for (int i = 0; i < BODIES.length; i++) if (this.body.is(BODIES[i])) l.kind = i;
+        l.body = this.bodyColor.rgb();
+        l.size = this.size.get();
+        l.around = this.around.get();
+        l.height = this.height.get();
+        l.glow = this.glowColor.rgb();
+        l.glowAmount = this.glow.get() / 100f;
+        l.stars = this.stars.get() / 100f;
+        l.starSize = this.starSize.get() / 100f;
+        l.meteors = this.meteors.get() / 100f;
+        l.turn = this.turn.get() / 50f;
+        l.galaxy = this.galaxy.get() / 100f;
+        l.galaxyA = this.galaxyA.rgb();
+        l.galaxyB = this.galaxyB.rgb();
+        l.aurora = this.aurora.get() / 100f;
+        l.auroraA = this.auroraA.rgb();
+        l.auroraB = this.auroraB.rgb();
+        l.clouds = this.cloudAmount.get() / 100f;
+        l.cloud = this.cloudColor.rgb();
+        l.light = this.worldLight.get() / 100f;
+        return l;
     }
 
-    public boolean skyDisc() {
-        if (this.sky.ready()) {
-            this.sky.renderDome(this.world);
-            return true;
-        }
-        return false;
+    private void take(SkyLook l) {
+        this.top.setArgb(0xFF000000 | l.top);
+        this.middle.setArgb(0xFF000000 | l.middle);
+        this.horizon.setArgb(0xFF000000 | l.horizon);
+        this.middleAt.set(l.middleAt * 100f);
+        this.body.set(BODIES[l.kind]);
+        this.bodyColor.setArgb(0xFF000000 | l.body);
+        this.size.set(l.size);
+        this.around.set(l.around);
+        this.height.set(l.height);
+        this.glowColor.setArgb(0xFF000000 | l.glow);
+        this.glow.set(l.glowAmount * 100f);
+        this.stars.set(l.stars * 100f);
+        this.starSize.set(l.starSize * 100f);
+        this.meteors.set(l.meteors * 100f);
+        this.turn.set(l.turn * 50f);
+        this.galaxy.set(l.galaxy * 100f);
+        this.galaxyA.setArgb(0xFF000000 | l.galaxyA);
+        this.galaxyB.setArgb(0xFF000000 | l.galaxyB);
+        this.aurora.set(l.aurora * 100f);
+        this.auroraA.setArgb(0xFF000000 | l.auroraA);
+        this.auroraB.setArgb(0xFF000000 | l.auroraB);
+        this.cloudAmount.set(l.clouds * 100f);
+        this.cloudColor.setArgb(0xFF000000 | l.cloud);
+        this.worldLight.set(l.light * 100f);
+        this.followTime.set(false);
     }
 
-    public boolean replacesSunrise() {
-        return this.sky.ready();
+    /** Takes the picked sky over into the editor. */
+    private void editCurrent() {
+        if (own()) return;
+        take(look());
+        this.sky.set(OWN);
     }
 
-    public boolean stars(class_4587 var1) {
-        if (!this.stars.get()) {
-            return false;
-        }
-        float var2 = this.shown() * this.rainBrightness;
-        this.star.renderBand(var1, var2, this.currentTheme().milkyWay());
-        this.star.renderStars(var1, var2, 1.3f);
-        return true;
+    private final Random dice = new Random();
+
+    /** Rolls a new sky whose colours fit together. */
+    private void surprise() {
+        take(SkyPaint.random(this.dice));
     }
 
-    public void beforeMoon(class_4587 var1) {
-        this.moonScaled = true;
-        if (this.moonScaled) {
-            var1.method_22903();
-            var1.method_22905(1.4f, 1.0f, 1.4f);
-        }
+    /** Puts the sun where you clicked in the picture. */
+    public void place(float around, float height) {
+        this.followTime.set(false);
+        this.around.set((around % 360f + 360f) % 360f);
+        this.height.set(height);
     }
 
-    public void afterMoon(class_4587 var1) {
-        if (this.moonScaled) {
-            var1.method_22909();
-        }
-        this.moonScaled = false;
+    // ------------------------------------------------------------------ the game
+
+    /** The game collects what its sky looks like this frame. */
+    public void extract(class_638 world, float tick, class_12076 state) {
+        this.paint.update(look(), own() && this.followTime.get() ? state.field_63091 : Float.NaN);
     }
 
-    public void afterCelestials() {
-        long var1 = System.nanoTime();
-        float var3 = this.lastFrame == 0L ? 0.0f : Math.min((float)(var1 - this.lastFrame) / 1.0E9f, 0.1f);
-        this.lastFrame = var1;
-        if (this.sky.ready()) {
-            this.sky.renderHalos(this.world, this.rainBrightness, this.night);
-            if (this.stars.get()) {
-                this.sky.renderMeteors(this.world, this.night, this.rainBrightness);
-            }
-            this.auroraHere += (this.auroraTarget() - this.auroraHere) * Math.min(1.0f, var3 * 0.5f);
-            if (this.auroraHere > 0.01f) {
-                SkyPalette var4 = this.currentTheme();
-                float var5 = (float)(var1 % 3600000000000L) / 1.0E9f;
-                float var6 = this.auroraHere * this.shown() * (0.35f + 0.65f * this.rainBrightness);
-                this.auroraMesh.render(this.world, var6, var5, var4.auroraLow(), var4.auroraHigh());
-            }
-        }
-    }
-
-    private float auroraTarget() {
-        if (this.aurora.is(AURORA_OFF)) {
-            return 0.0f;
-        }
-        if (this.aurora.is(AURORA_ALWAYS)) {
-            return 1.0f;
-        }
-        class_310 var1 = class_310.method_1551();
-        if (var1.field_1687 == null) {
-            return 0.0f;
-        }
-        class_2338 var2 = class_2338.method_49638((class_2374)var1.field_1773.method_19418().method_71156());
-        return ((class_1959)var1.field_1687.method_23753(var2).comp_349()).method_33599(var2, var1.field_1687.method_8615()) ? 1.0f : 0.0f;
-    }
-
-    public void fog(class_4184 var1, class_638 var2, Vector4f var3) {
-        if (var2.method_27983() == class_1937.field_25179) {
-            if (!this.sky.ready()) {
-                return;
-            }
-            Vector3fc var4 = var1.method_19335();
-            int var5 = this.sky.horizonToward(var4.x(), var4.z());
-            var3.x = (float)(var5 >> 16 & 0xFF) / 255.0f;
-            var3.y = (float)(var5 >> 8 & 0xFF) / 255.0f;
-            var3.z = (float)(var5 & 0xFF) / 255.0f;
-        } else if (var2.method_27983() == class_1937.field_25180 && this.otherDimensions.get()) {
-            float var6 = 0.2126f * var3.x + 0.7152f * var3.y + 0.0722f * var3.z;
-            var3.x = class_3532.method_15363((float)((var6 + (var3.x - var6) * 1.45f) * 1.12f), (float)0.0f, (float)1.0f);
-            var3.y = class_3532.method_15363((float)((var6 + (var3.y - var6) * 1.45f) * 1.12f), (float)0.0f, (float)1.0f);
-            var3.z = class_3532.method_15363((float)((var6 + (var3.z - var6) * 1.45f) * 1.12f), (float)0.0f, (float)1.0f);
-        }
-    }
-
-    public int clouds(int var1) {
-        class_310 var2 = class_310.method_1551();
-        if (this.sky.ready() && var2.field_1687 != null && var2.field_1687.method_27983() == class_1937.field_25179) {
-            float var3 = this.sky.golden();
-            float var4 = this.sky.nightness();
-            int var5 = class_9848.method_61319((float)var3, (int)class_9848.method_61319((float)var4, (int)0xFFFFFF, (int)this.currentTheme().nightHorizon()), (int)this.sky.twilightGlow());
-            float var6 = Math.max(var3 * 0.75f, var4 * 0.55f);
-            return CustomSkysModule.keepBrightness(var1, var5, var6);
-        }
-        return var1;
+    /** Paints the sky; false = it does not work here, the normal one stays. */
+    public boolean paint() {
+        return this.paint.world();
     }
 
     public boolean endSky() {
-        if (!this.otherDimensions.get()) {
-            return false;
-        }
-        long var1 = System.nanoTime();
-        this.sky.renderEndDome(this.world);
-        class_4587 var3 = new class_4587();
-        var3.method_22907((Quaternionfc)class_7833.field_40716.rotationDegrees((float)(var1 % 1200000000000L) / 1.0E9f * 0.3f));
-        this.star.renderNebulae(var3, 1.0f);
-        this.star.renderStars(var3, 1.0f, 1.2f);
-        return true;
+        if (!this.end.get()) return false;
+        this.paint.update(look(), Float.NaN);
+        return this.paint.world();
     }
 
-    private SkyPalette currentTheme() {
-        for (SkyPalette var4 : THEMES) {
-            if (!this.theme.is(var4.name())) continue;
-            return var4;
-        }
-        int var5 = this.nightColor.rgb();
-        int au = this.auroraColor.rgb();
-        // day colours from the chosen sky colour: a brighter version of it at the top, a pale one at the horizon
-        int day = class_9848.method_61319(0.55f, var5, 0x4F7FC0);
-        int dayTop = class_9848.method_61319(0.35f, day, 0xFFFFFF);
-        return new SkyPalette(CUSTOM, SkyDomeRenderer.scale(var5, 0.3f), var5, this.sunsetColor.rgb(), au, class_9848.method_61319(0.5f, au, 0xFFFFFF), 0xE8E8FF,
-                dayTop, class_9848.method_61319(0.6f, dayTop, 0xFFFFFF));
+    private boolean here(class_638 world) {
+        return world != null && (world.method_8597().comp_5220() == class_2874.class_12326.field_64386 || world.method_27983() == class_1937.field_25181 && this.end.get());
     }
 
-    private static int keepBrightness(int var0, int var1, float var2) {
-        if (var2 <= 0.0f) {
-            return var0;
-        }
-        float var3 = (float)(var0 >> 16 & 0xFF) / 255.0f;
-        float var4 = (float)(var0 >> 8 & 0xFF) / 255.0f;
-        float var5 = (float)(var0 & 0xFF) / 255.0f;
-        float var6 = (float)(var1 >> 16 & 0xFF) / 255.0f;
-        float var7 = (float)(var1 >> 8 & 0xFF) / 255.0f;
-        float var8 = (float)(var1 & 0xFF) / 255.0f;
-        float var9 = CustomSkysModule.luminance(var3, var4, var5) / Math.max(CustomSkysModule.luminance(var6, var7, var8), 0.001f);
-        var3 = class_3532.method_16439((float)var2, (float)var3, (float)Math.min(1.0f, var6 * var9));
-        var4 = class_3532.method_16439((float)var2, (float)var4, (float)Math.min(1.0f, var7 * var9));
-        var5 = class_3532.method_16439((float)var2, (float)var5, (float)Math.min(1.0f, var8 * var9));
-        return var0 & 0xFF000000 | CustomSkysModule.channel(var3) << 16 | CustomSkysModule.channel(var4) << 8 | CustomSkysModule.channel(var5);
+    public void fog(class_4184 camera, class_638 world, Vector4f out) {
+        if (!this.paint.works() || !here(world)) return;
+        Vector3fc look = camera.method_19335();
+        int c = this.paint.horizon(look.x(), look.z());
+        out.x = (c >> 16 & 255) / 255f;
+        out.y = (c >> 8 & 255) / 255f;
+        out.z = (c & 255) / 255f;
     }
 
-    private static float luminance(float var0, float var1, float var2) {
-        return 0.2126f * var0 + 0.7152f * var1 + 0.0722f * var2;
+    /** Colour of the block clouds, 0 = not shown. */
+    public int clouds(int color) {
+        class_638 w = class_310.method_1551().field_1687;
+        if (!this.paint.works() || !here(w)) return color;
+        return this.clouds.get() ? color & 0xFF000000 | this.paint.cloudTint() : 0;
     }
 
-    private static int channel(float var0) {
-        return class_3532.method_15340((int)Math.round(var0 * 255.0f), (int)0, (int)255);
+    public boolean hidesClouds() {
+        return this.paint.works() && !this.clouds.get() && here(class_310.method_1551().field_1687);
     }
 
-    static {
-        // last two colours: the day sky (top, horizon) so every theme looks like itself by day too
-        SkyPalette[] var10000 = new SkyPalette[]{
-                new SkyPalette("Borealis", 198414, 729648, 13073302, 3080090, 9063935, 13163263, 0x2F86B8, 0xA8E6DA),
-                new SkyPalette("Nebula", 459791, 2233916, 14053304, 16732120, 5991679, 15124735, 0x5A5ACF, 0xE6B4E8),
-                new SkyPalette("HookVisuals", 657157, 2890512, 15239498, 16757306, 16730670, 16769200, 0x3C88D2, 0xF6D9B0),
-                new SkyPalette("Frost", 264724, 1454154, 11057384, 8382719, 15135999, 0xDDEEFF, 0x78B4EE, 0xEAF6FF),
-                new SkyPalette("Crimson", 721926, 3018260, 15227490, 0xFF3355, 16751164, 16765640, 0x6A6CC0, 0xF5B8A8)};
-        THEMES = var10000;
+    /** Strength of the light that comes from the sky. */
+    public static float skyLight(float normal) {
+        CustomSkysModule m = get();
+        return m == null || !m.light.get() || !m.paint.works() || !m.here(class_310.method_1551().field_1687) ? normal : m.paint.light();
     }
 
-    @Environment(value=EnvType.CLIENT)
-    private record SkyPalette(String name, int nightZenith, int nightHorizon, int twilight, int auroraLow, int auroraHigh, int milkyWay, int dayZenith, int dayHorizon) {
+    /** Colour of that light. */
+    public static org.joml.Vector3fc skyLight(org.joml.Vector3fc normal) {
+        CustomSkysModule m = get();
+        return m == null || !m.light.get() || !m.paint.works() || !m.here(class_310.method_1551().field_1687) ? normal : m.paint.lightColor();
     }
 }
-

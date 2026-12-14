@@ -46,6 +46,7 @@ extends class_3887<class_10055, class_591> {
 
     public void renderCharacter(class_4587 matrices, class_11659 commands, int light, class_10055 state, float animationProgress, float headYaw) {
         WornCharacterModel worn = Character3dModule.worn((class_10017)state);
+        if (worn == null) hook.killfx.VisualsModule.head(state, (class_591)this.method_17165(), matrices);
         if (worn == null || state.field_53333 && state.field_53461) {
             return;
         }

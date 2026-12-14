@@ -27,7 +27,7 @@ final class PvpTest {
     private static int goneAt, placedAt;
 
     /** crystal runs: ping, module on. */
-    private static final int[][] CRYSTAL = {{0, 0}, {0, 1}, {60, 0}, {60, 1}, {150, 0}, {150, 1}, {60, 2}, {60, 3}};
+    private static final int[][] CRYSTAL = {{0, 0}, {0, 1}, {60, 0}, {60, 1}, {150, 0}, {150, 1}, {60, 2}, {60, 3}, {0, -4}, {0, 4}, {60, -4}, {60, 4}, {150, 4}, {60, -5}, {0, 5}, {60, 5}, {150, 5}};
     private static final String[] ANCHOR = {"speed 10 totem", "speed 8 totem", "speed 5 totem", "speed 1 totem", "speed 8 no-totem", "speed 8 anchor-mode", "speed 8 inventory-glowstone", "speed 10 totem ping", "speed 8 no-glowstone", "speed 8 standing"};
 
     private static void wire(class_310 mc) {
@@ -108,11 +108,11 @@ final class PvpTest {
         return n;
     }
 
-    /** 1 = module on, 2 = the server never lets the crystal in, 3 = weakness (hits do nothing). */
+    /** 4 = spams the left button 14 times a second like a hand does, 5 = 40 times a second; below 0 the same with the module off; 1 = module on, 2 = the server never lets the crystal in, 3 = weakness (hits do nothing). */
     private static void crystal(class_310 mc, class_746 p, int[] r) {
         if (since == 1) {
             ping = 0;
-            module(CrystalOptimizerModule.class, r[1] != 0);
+            module(CrystalOptimizerModule.class, r[1] > 0);
             module(AnchorMacroModule.class, false);
             CartTest.cmd("kill @e[type=end_crystal]");
             CartTest.cmd("effect clear @s weakness");
@@ -136,11 +136,21 @@ final class PvpTest {
         if (since < 130) {
             // holds the right button, taps the left one 10 times a second
             mc.field_1690.field_1904.method_23481(true);
-            if (since % 2 == 0) click(0);
+            int how = Math.abs(r[1]);
+            if (how < 4) {
+                if (since % 2 == 0) click(0);
+            } else {
+                // a real button is also down for a while, that is when the game would start to dig
+                boolean down = how == 5 || since % 10 != 2 && since % 10 != 5 && since % 10 != 8;
+                mc.field_1690.field_1886.method_23481(down);
+                if (down) click(0);
+                if (how == 5) click(0);
+            }
             if (since == 125 && r[1] >= 2) System.out.println("CARTTEST PVP during, crystals shown " + count(mc.field_1687.method_18112()));
             return;
         }
         mc.field_1690.field_1904.method_23481(false);
+        mc.field_1690.field_1886.method_23481(false);
         if (since == 190) {
             int client = count(mc.field_1687.method_18112());
             server(mc, w -> {

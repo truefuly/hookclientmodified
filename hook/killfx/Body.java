@@ -32,6 +32,7 @@ final class Body {
     final class_2960[] armor = new class_2960[4];
     final int[] dye = {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF};
     int gear;
+    String name = "";
     /** Cross eyes. */
     boolean dizzy;
     boolean bat;
@@ -39,6 +40,7 @@ final class Body {
 
     static Body of(class_1309 who) {
         Body b = new Body();
+        b.name = who.method_5477().getString();
         if (who instanceof class_742 p) {
             class_8685 s = p.method_52814();
             b.skin = s.comp_1626().comp_3627();
@@ -80,6 +82,7 @@ final class Body {
     Body copy() {
         Body b = new Body();
         b.skin = skin;
+        b.name = name;
         b.slim = slim;
         b.legacy = legacy;
         b.texH = texH;
@@ -355,6 +358,95 @@ final class Body {
         texH = 32f;
         part(armor[slot], dye[slot], u, v, w, h, d, x, y, z, grow, from, to, mirror);
         texH = old;
+    }
+
+    /** Width, height, depth and place of every box in px, and where its picture starts: skin, second layer, armour. */
+    private record Part(int w, int h, int d, float x, float y, float z, int u, int v, int ou, int ov, int au, int av, boolean flip, int... slots) {
+    }
+
+    private Part[] parts() {
+        int a = slim ? 3 : 4;
+        boolean l = legacy;
+        return new Part[]{
+            new Part(8, 8, 8, -4f, 24f, -4f, 0, 0, 32, 0, 0, 0, false, 0),
+            new Part(8, 12, 4, -4f, 12f, -2f, 16, 16, 16, 32, 16, 16, false, 1, 2),
+            new Part(a, 12, 4, -4f - a, 12f, -2f, 40, 16, 40, 32, 40, 16, false, 1),
+            new Part(a, 12, 4, 4f, 12f, -2f, l ? 40 : 32, l ? 16 : 48, 48, 48, 40, 16, true, 1),
+            new Part(4, 12, 4, -4f, 0f, -2f, 0, 16, 0, 32, 0, 16, false, 2, 3),
+            new Part(4, 12, 4, 0f, 0f, -2f, l ? 0 : 16, l ? 16 : 48, 0, 48, 0, 16, true, 2, 3)};
+    }
+
+    /** A brick of the standing body: middle and half size in blocks, and how to draw it around 0,0,0. */
+    final class Brick {
+        float x, y, z, hx, hy, hz;
+        private Part p;
+        private float[] lo, hi;
+
+        void draw(Fx f) {
+            Body.this.f = f;
+            f.push();
+            f.m.scale(PX);
+            slice(skin, 0xFFFFFF, p.u, p.v, texH, 0f, p.flip && legacy, true);
+            if (!legacy) slice(skin, 0xFFFFFF, p.ou, p.ov, 64f, 0.25f, false, false);
+            for (int s : p.slots) if (armor[s] != null) slice(armor[s], dye[s], p.au, p.av, 32f, s == 2 ? 0.4f : 0.9f, p.flip, false);
+            // the round stud, in the colour of the brick
+            float r = 1.15f, h = 0.75f, top = hy / PX, u = tone(0), v = tone(1);
+            for (int i = 0; i < 10; i++) {
+                float a = i * Scene.TAU / 10f, b = (i + 1) * Scene.TAU / 10f, ax = Scene.cos(a) * r, az = Scene.sin(a) * r, bx = Scene.cos(b) * r, bz = Scene.sin(b) * r;
+                f.face(skin, 0xFFFFFF, new float[]{bx, top + h, bz, ax, top + h, az, ax, top, az, bx, top, bz}, u, v, u, v);
+                f.face(skin, 0xFFFFFF, new float[]{0f, top + h, 0f, ax, top + h, az, bx, top + h, bz, 0f, top + h, 0f}, u, v, u, v);
+            }
+            f.pop();
+        }
+
+        private float tone(int axis) {
+            float mx = (lo[0] + hi[0]) / 2f, my = p.h - (lo[1] + hi[1]) / 2f;
+            return axis == 0 ? (p.u + p.d + (float) Math.floor(mx) + 0.5f) / 64f : (p.v + p.d + (float) Math.floor(my) + 0.5f) / texH;
+        }
+
+        private void slice(class_2960 tex, int tint, int u, int v, float th, float grow, boolean mirror, boolean solid) {
+            boolean l = lo[0] <= 0f, r = hi[0] >= p.w, b = lo[1] <= 0f, t = hi[1] >= p.h, k = lo[2] <= 0f, n = hi[2] >= p.d;
+            float mx = (lo[0] + hi[0]) / 2f, my = (lo[1] + hi[1]) / 2f, mz = (lo[2] + hi[2]) / 2f;
+            float x0 = lo[0] - mx - (l ? grow : 0f), x1 = hi[0] - mx + (r ? grow : 0f), y0 = lo[1] - my - (b ? grow : 0f), y1 = hi[1] - my + (t ? grow : 0f), z0 = lo[2] - mz - (k ? grow : 0f), z1 = hi[2] - mz + (n ? grow : 0f);
+            float w = p.w, h = p.h, d = p.d, va = (v + d + h - hi[1]) / th, vb = (v + d + h - lo[1]) / th, tw = 64f, cu = tone(0), cv = tone(1);
+            float a0 = mirror ? w - lo[0] : lo[0], a1 = mirror ? w - hi[0] : hi[0];
+            // front, back, right (-x), left (+x), top, bottom
+            if (n) f.face(tex, tint, new float[]{x0, y1, z1, x1, y1, z1, x1, y0, z1, x0, y0, z1}, (u + d + a0) / tw, va, (u + d + a1) / tw, vb);
+            else if (solid) f.face(tex, tint, new float[]{x0, y1, z1, x1, y1, z1, x1, y0, z1, x0, y0, z1}, cu, cv, cu, cv);
+            if (k) f.face(tex, tint, new float[]{x1, y1, z0, x0, y1, z0, x0, y0, z0, x1, y0, z0}, (u + 2 * d + w + w - a1) / tw, va, (u + 2 * d + w + w - a0) / tw, vb);
+            else if (solid) f.face(tex, tint, new float[]{x1, y1, z0, x0, y1, z0, x0, y0, z0, x1, y0, z0}, cu, cv, cu, cv);
+            float rs = mirror ? u + d + w : u, ls = mirror ? u : u + d + w;
+            if (l) f.face(tex, tint, new float[]{x0, y1, z0, x0, y1, z1, x0, y0, z1, x0, y0, z0}, (mirror ? rs + d - lo[2] : rs + lo[2]) / tw, va, (mirror ? rs + d - hi[2] : rs + hi[2]) / tw, vb);
+            else if (solid) f.face(tex, tint, new float[]{x0, y1, z0, x0, y1, z1, x0, y0, z1, x0, y0, z0}, cu, cv, cu, cv);
+            if (r) f.face(tex, tint, new float[]{x1, y1, z1, x1, y1, z0, x1, y0, z0, x1, y0, z1}, (mirror ? ls + hi[2] : ls + d - hi[2]) / tw, va, (mirror ? ls + lo[2] : ls + d - lo[2]) / tw, vb);
+            else if (solid) f.face(tex, tint, new float[]{x1, y1, z1, x1, y1, z0, x1, y0, z0, x1, y0, z1}, cu, cv, cu, cv);
+            if (t) f.face(tex, tint, new float[]{x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1}, (u + d + a0) / tw, (v + lo[2]) / th, (u + d + a1) / tw, (v + hi[2]) / th);
+            else if (solid) f.face(tex, tint, new float[]{x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1}, cu, cv, cu, cv);
+            if (b) f.face(tex, tint, new float[]{x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0}, (u + d + w + a0) / tw, (v + hi[2]) / th, (u + d + w + a1) / tw, (v + lo[2]) / th);
+            else if (solid) f.face(tex, tint, new float[]{x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0}, cu, cv, cu, cv);
+        }
+    }
+
+    /** The standing body cut into bricks of about 4 x 3 x 4 px, from the feet up. */
+    java.util.List<Brick> bricks() {
+        java.util.List<Brick> out = new java.util.ArrayList<>();
+        for (Part p : parts()) {
+            int nx = p.w > 4 ? 2 : 1, ny = p.h == 8 ? 3 : 4, nz = p.d > 4 ? 2 : 1;
+            for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) for (int k = 0; k < nz; k++) {
+                Brick b = new Brick();
+                b.p = p;
+                b.lo = new float[]{i * p.w / (float) nx, j * p.h / (float) ny, k * p.d / (float) nz};
+                b.hi = new float[]{(i + 1) * p.w / (float) nx, (j + 1) * p.h / (float) ny, (k + 1) * p.d / (float) nz};
+                b.x = (p.x + (b.lo[0] + b.hi[0]) / 2f) * PX;
+                b.y = (p.y + (b.lo[1] + b.hi[1]) / 2f) * PX;
+                b.z = (p.z + (b.lo[2] + b.hi[2]) / 2f) * PX;
+                b.hx = (b.hi[0] - b.lo[0]) / 2f * PX;
+                b.hy = (b.hi[1] - b.lo[1]) / 2f * PX;
+                b.hz = (b.hi[2] - b.lo[2]) / 2f * PX;
+                out.add(b);
+            }
+        }
+        return out;
     }
 
     /** A box of the skin layout; from..to cuts a slice out of its height (in px from the top). */
