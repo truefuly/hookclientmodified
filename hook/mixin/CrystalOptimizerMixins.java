@@ -84,6 +84,7 @@ public final class CrystalOptimizerMixins {
     public abstract static class Frame {
         @Inject(method = "method_3192(Lnet/minecraft/class_9779;Z)V", at = @At("HEAD"), remap = false)
         private void hook$buttons(CallbackInfo ci) {
+            hook.feature.AutoTotemModule.frame();
             CrystalOptimizerModule.frame();
         }
     }

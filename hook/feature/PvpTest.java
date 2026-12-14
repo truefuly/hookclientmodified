@@ -142,6 +142,7 @@ final class PvpTest {
             CartTest.cmd("setblock 0 151 3 obsidian");
             CartTest.cmd("setblock 0 153 3 air");
             CartTest.cmd("tp @s 0.5 151 0.5 0 0");
+            CartTest.cmd("item replace entity @s inventory.0 with end_crystal 64");
             if (r[1] == 3) CartTest.cmd("effect give @s weakness infinite 5 true");
             p.method_31548().method_61496(0);
         }
@@ -180,7 +181,7 @@ final class PvpTest {
             server(mc, w -> {
                 int used = 64 - mc.method_1576().method_3760().method_14571().get(0).method_31548().method_5438(0).method_7947();
                 int srv = count(w.method_27909());
-                System.out.println("CARTTEST PVP crystal ping " + r[0] + " mode " + r[1] + ": placed " + used + (Math.abs(r[1]) == 8 ? " in 2.5 s" : " in 5 s") + ", left server " + srv + " client " + client + (srv == client ? " ok" : " DIFFERENT") + ", no crystal to see " + empty * 100 / Math.max(1, looks) + " %, turn jumps " + jumps);
+                System.out.println("CARTTEST PVP crystal ping " + r[0] + " mode " + r[1] + ": placed " + used + (Math.abs(r[1]) == 8 ? " in 2.5 s" : " in 5 s") + ", left server " + srv + " client " + client + (srv == client ? " ok" : " DIFFERENT") + ", no crystal to see " + empty * 100 / Math.max(1, looks) + " %, turn jumps " + jumps + ", answer " + CrystalOptimizerModule.testPace());
                 looks = empty = jumps = 0;
                 lastAge = -1;
                 w.method_8652(new class_2338(0, 152, 3), class_2246.field_10124.method_9564(), 3);

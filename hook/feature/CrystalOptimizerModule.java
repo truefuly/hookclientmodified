@@ -67,12 +67,14 @@ public final class CrystalOptimizerModule extends Module {
     private final Map<class_2338, Spot> pending = new HashMap<>();
     private final Map<Integer, Gone> gone = new HashMap<>();
 
-    /** Shortest time between two crystals, in ms. The server lets one in per tick (50 ms), so this never holds one up. */
-    private static final long REPEAT = 28;
-    /** The same for obsidian: slower, so a held button does not draw a line of it when the view moves. */
-    private static final long REPEAT_OBSIDIAN = 70;
+    /** Shortest time between two crystals on different blocks, in ms. */
+    private static final long REPEAT = 35;
+    /** The same on one block. The server could take one every 50 ms; on purpose 20 % fewer than that (user wish). */
+    private static final long REPEAT_SAME = 62;
+    /** Obsidian goes down like any block in the normal game: one per click, and one every 4 ticks with the button held. */
+    private static final long REPEAT_OBSIDIAN = 200, CLICK_OBSIDIAN = 50;
     /** A held button does not put obsidian onto the obsidian it has just put down before this time. */
-    private static final long STACK = 220;
+    private static final long STACK = 200;
     /** The same with crystals at hand: the next thing is a crystal, not a second obsidian in its way. */
     private static final long STACK_CRYSTALS = 900;
     /** A stand-in is seen at least this long before a click that came too early hits it. */
@@ -82,7 +84,7 @@ public final class CrystalOptimizerModule extends Module {
 
     private Hand hand = Hand.NONE;
     private long lastPlace, lastTry, placeWish, hitWish, laidAt;
-    private class_2338 laid;
+    private class_2338 laid, lastBase;
     private boolean accepted;
 
     /**
@@ -174,6 +176,11 @@ public final class CrystalOptimizerModule extends Module {
         instance = this;
     }
 
+    /** For the hidden test. */
+    static String testPace() {
+        return Math.round(instance.answer) + " ms, pause " + instance.sameBlock();
+    }
+
     private static long now() {
         return System.nanoTime() / 1000000L;
     }
@@ -199,7 +206,7 @@ public final class CrystalOptimizerModule extends Module {
         echoes.clear();
         hand = Hand.NONE;
         lastPlace = lastTry = placeWish = hitWish = laidAt = 0;
-        laid = null;
+        laid = lastBase = null;
     }
 
     // ------------------------------------------------------------------ every frame
@@ -304,13 +311,13 @@ public final class CrystalOptimizerModule extends Module {
         long now = now();
         while (use.method_1436()) placeWish = now;
         if (!use.method_1434() && now - placeWish > (hand == Hand.CRYSTAL ? 150 + answer : 150)) return;
-        if (onCrystal || now - lastPlace < (hand == Hand.CRYSTAL ? REPEAT : REPEAT_OBSIDIAN) - 6) return; // half a frame early is closer than half a frame late
+        if (onCrystal || now - lastPlace < (hand == Hand.CRYSTAL ? REPEAT : placeWish > lastPlace ? CLICK_OBSIDIAN : REPEAT_OBSIDIAN) - 6) return; // half a frame early is closer than half a frame late
         look();
         if (!mine(mc.field_1765)) return;
         class_3965 hit = (class_3965) mc.field_1765;
         class_2338 block = hit.method_17777();
         if (hand == Hand.CRYSTAL) {
-            if (pending.containsKey(block)) return;
+            if (pending.containsKey(block) || block.equals(lastBase) && now - lastPlace < sameBlock() - 4) return;
             class_2338 above = block.method_10084();
             if (!mc.field_1687.method_8320(above).method_26215()) return;
             // somebody stands there: goes down the moment the place is free, the server is only asked now and then
@@ -328,12 +335,20 @@ public final class CrystalOptimizerModule extends Module {
         }
         lastPlace = now;
         placeWish = 0;
+        lastBase = hand == Hand.CRYSTAL ? block.method_10062() : null;
         if (hand == Hand.OBSIDIAN) {
             class_2338 beside = block.method_10093(hit.method_17780());
             laid = isBase(beside) ? beside.method_10062() : block.method_10062();
             laidAt = now;
             look();
         }
+    }
+
+    /** With a higher ping the answer of the server sets the pace, so the pause grows with it: 20 % fewer crystals at every ping. */
+    private long sameBlock() {
+        // up to about 60 ms the server takes one every tick, from about 80 ms on it takes the answer and one more look
+        double most = Math.min(1.0, Math.max(0.0, (answer - 60) / 20));
+        return (long) (REPEAT_SAME + (Math.min(300, (answer + 20) * 1.25) - REPEAT_SAME) * most);
     }
 
     /** Standing with crystals on the bar: the obsidian is for them. Bridging and climbing (sneaking, jumping) stay quick. */
@@ -453,7 +468,9 @@ public final class CrystalOptimizerModule extends Module {
         if (s == null) return;
         // already hit: gone again in a moment, the picture stays
         if (s.ghost == null && s.hit == 0) m.turn(real, real.method_24515().method_10074());
-        m.answer += (Math.min(1000, now() - s.at) - m.answer) * 0.3;
+        double took = Math.min(1000, now() - s.at);
+        // a faster answer counts more: one slow one must not hold up the next crystals
+        m.answer += (took - m.answer) * (took < m.answer ? 0.5 : 0.2);
         if (s.ghost != null) {
             real.field_7034 = s.ghost.field_7034;
             s.ghost.method_31472();

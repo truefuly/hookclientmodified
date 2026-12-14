@@ -94,6 +94,8 @@
     "CrystalOptimizerMixins$Frame",
     "CrystalOptimizerMixins$Keys",
     "KeyClicksAccessor",
+    "MouseSpotAccessor",
+    "ScreenSpotAccessor",
     "VanillaHudMixin",
     "VerseFallHudScaleMixin",
     "VerseFallDragScaleMixin",
