@@ -109,12 +109,14 @@ public final class Crosshair {
         class_310 mc = class_310.method_1551();
         float tick = mc.method_61966().method_60637(true), open = v.crossDynamic.getValue() ? spreadBefore + (spread - spreadBefore) * tick : 0f, red = v.crossTarget.getValue() ? hitBefore + (hit - hitBefore) * tick : 0f;
         int w = mc.method_22683().method_4489(), h = mc.method_22683().method_4506(), k = Math.max(1, Math.round(h / 1080f));
+        // as big as the normal crosshair, so nobody has to search for it
+        float big = Math.max(1f, h / 1080f) * 1.5f;
         float scale = 1f / mc.method_22683().method_4495();
         int rgb = Fx.mix(v.crossColor.getArgb(), v.crossTargetColor.getArgb(), red) & 0xFFFFFF;
         var pose = ctx.method_51448();
         pose.pushMatrix();
         pose.scale(scale, scale);
-        int cx = w / 2, cy = h / 2, size = v.crossSize.getIntValue() * k, gap = v.crossGap.getIntValue() * k + Math.round(open * 7f * k), thick = v.crossThick.getIntValue() * k;
+        int cx = w / 2, cy = h / 2, size = Math.round(v.crossSize.getIntValue() * big), gap = Math.round((v.crossGap.getIntValue() + open * 5f) * big), thick = Math.max(1, Math.round(v.crossThick.getIntValue() * big));
         for (Run r : runs((Style) v.crossStyle.getValue(), size, gap, thick, v.crossOutline.getValue()))
             ctx.method_25294(cx + r.x0, cy + r.y, cx + r.x1, cy + r.y + 1, r.alpha << 24 | (r.outline ? 0x08080A : rgb));
         float ready = v.crossCooldown.getValue() ? mc.field_1724.method_7261(tick) : 1f;

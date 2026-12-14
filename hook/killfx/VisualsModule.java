@@ -40,7 +40,9 @@ public final class VisualsModule extends Module {
     public enum Hat {
         NONE(null, 0), TOP_HAT("tophat", 0x8A2BE2), CROWN("crown", 0xC4162C), COWBOY("cowboy", 0xB03A2E), PARTY_HAT("party", 0xFF4FA0), WIZARD("wizard", 0x3B3FB8),
         PROPELLER_CAP("propeller", 0xE5342B), CHEF("chef", 0x2E7BE0), VIKING("viking", 0x8C2F1B), SOMBRERO("sombrero", 0xE8442E), RUBBER_DUCK("duck", 0xE5342B),
-        HALO("halo", 0xFFE27A), CAT_EARS("cat", 0x2B2B33), GLOW_CONE("cone", 0x8F7BFF);
+        HALO("halo", 0xFFE27A), CAT_EARS("cat", 0x2B2B33), GLOW_CONE("cone", 0x8F7BFF),
+        FEDORA("fedora", 0x4A4038), BASEBALL_CAP("cap", 0x1F3A68), BEANIE("beanie", 0xB5343C), PIRATE("pirate", 0x1E1B1C),
+        SANTA("santa", 0xC4141F), STRAW_HAT("straw", 0xC22A2A);
 
         public final String part;
         final int color;
@@ -64,7 +66,8 @@ public final class VisualsModule extends Module {
     private final BooleanSetting ownColor = new BooleanSetting(EncryptedString.of("Own Hat Color"), false);
     private final RgbSetting hatColor = new RgbSetting(EncryptedString.of("Hat Color"), 0xFF8F7BFF);
 
-    public final BooleanSetting crosshair = new BooleanSetting(EncryptedString.of("Custom Crosshair"), false);
+    /** On from the start: it used to wait behind a second switch, so people turned the module on and saw nothing. */
+    public final BooleanSetting crosshair = new BooleanSetting(EncryptedString.of("Own Crosshair"), true);
     public final ModeSetting<Crosshair.Style> crossStyle = new ModeSetting<>(EncryptedString.of("Crosshair Style"), Crosshair.Style.CROSS, Crosshair.Style.class);
     final RgbSetting crossColor = new RgbSetting(EncryptedString.of("Crosshair Color"), 0xFFFFFFFF);
     final NumberSetting crossSize = new NumberSetting(EncryptedString.of("Crosshair Size"), 1.0, 20.0, 6.0, 1.0);
@@ -194,13 +197,27 @@ public final class VisualsModule extends Module {
 
     // ------------------------------------------------------------------ crosshair
 
-    /** Draws the own crosshair; false = the normal one shall be drawn. */
-    public static boolean crosshair(net.minecraft.class_332 ctx) {
-        if (!on() || !instance.crosshair.getValue()) return false;
+    /** True while the own crosshair takes the place of the normal one. */
+    public static boolean ownCrosshair() {
+        return on() && instance.crosshair.getValue() && class_310.method_1551().field_1724 != null;
+    }
+
+    /**
+     * Draws the own crosshair after the whole HUD: no other mod that moves, hides or covers the normal one can take it
+     * away, and it is there in every camera view. Only F1 hides it, together with everything else.
+     */
+    public static void crosshair(net.minecraft.class_332 ctx) {
         class_310 mc = class_310.method_1551();
-        if (mc.field_1724 == null || mc.field_1690.method_31044() != class_5498.field_26664 || mc.field_1724.method_7325()) return false;
+        if (!ownCrosshair() || mc.field_1690.field_1842 || mc.method_18506() != null) return;
+        ctx.method_71048();
         Crosshair.draw(ctx, instance);
-        return true;
+    }
+
+    /** Somebody picks something on the settings page: then it has to be seen, so the module goes on. */
+    public static void picked(Setting s) {
+        VisualsModule v = instance;
+        if (v == null || v.isEnabled() || !v.getSettings().contains(s)) return;
+        v.toggle();
     }
 
     /** For the menu: what a style looks like with the current size, and its colour. */
@@ -217,7 +234,8 @@ public final class VisualsModule extends Module {
     /** True while the players of the world are being drawn (not the one in the inventory). */
     private static boolean collecting;
 
-    private record Head(Matrix4f at, int id, boolean helmet) {
+    /** fit: 0 = a normal head, otherwise how wide the head of a 3D character is compared to one. */
+    private record Head(Matrix4f at, int id, boolean helmet, float fit) {
     }
 
     private final List<Head> heads = new ArrayList<>();
@@ -229,17 +247,29 @@ public final class VisualsModule extends Module {
         if (start && instance != null) instance.heads.clear();
     }
 
+    /** True when a hat is drawn for this player. */
+    public static boolean wears(class_10055 state) {
+        VisualsModule v = instance;
+        if (!collecting || v == null || !v.isEnabled() || v.worn() == Hat.NONE || state.field_53333 || v.mc.field_1687 == null || v.heads.size() >= 60) return false;
+        if (!(v.mc.field_1687.method_8469(state.field_53528) instanceof class_1657 who)) return false;
+        return who == v.mc.field_1724 || v.wearer.getValue() == Wearer.Everyone || v.wearer.getValue() == Wearer.Friends && hook.manager.Friends.is(who);
+    }
+
+    /** The same for somebody who wears a 3D character: the middle of the top of its head, y up, one block is one unit. */
+    public static void head(class_10055 state, Matrix4f top, float fit) {
+        instance.heads.add(new Head(top, state.field_53528, false, fit));
+    }
+
     /** A player gets drawn: remembers where the head is. */
     public static void head(class_10055 state, class_591 model, class_4587 matrices) {
         VisualsModule v = instance;
-        if (!collecting || v == null || !v.isEnabled() || v.worn() == Hat.NONE || state.field_53333 || v.mc.field_1687 == null || v.heads.size() >= 60) return;
-        if (!(v.mc.field_1687.method_8469(state.field_53528) instanceof class_1657 who)) return;
-        if (who != v.mc.field_1724 && (v.wearer.getValue() == Wearer.Me || v.wearer.getValue() == Wearer.Friends && !hook.manager.Friends.is(who))) return;
+        if (!wears(state)) return;
+        class_1657 who = (class_1657) v.mc.field_1687.method_8469(state.field_53528);
         matrices.method_22903();
         model.method_62110(state);
         model.method_63512().method_22703(matrices);
         model.field_3398.method_22703(matrices);
-        v.heads.add(new Head(new Matrix4f(matrices.method_23760().method_23761()), state.field_53528, !who.method_6118(class_1304.field_6169).method_7960()));
+        v.heads.add(new Head(new Matrix4f(matrices.method_23760().method_23761()), state.field_53528, !who.method_6118(class_1304.field_6169).method_7960(), 0f));
         matrices.method_22909();
     }
 
@@ -270,8 +300,9 @@ public final class VisualsModule extends Module {
             fx.light(-hx / far * 1.5f, -hy / far * 1.5f + 0.9f, -hz / far * 1.5f, 0xFFF6E8, 1.15f * (0.35f + 0.65f * this.bright), 4.5f);
             fx.push();
             Matrix4f m = fx.m;
-            m.set(head.at).translate(0f, -0.5f, 0f).scale(1f, -1f, -1f);
-            float size = head.helmet ? 1.18f : 1.06f;
+            m.set(head.at);
+            if (head.fit == 0f) m.translate(0f, -0.5f, 0f).scale(1f, -1f, -1f);
+            float size = head.fit > 0f ? head.fit * 1.04f : head.helmet ? 1.18f : 1.06f;
             m.translate(0f, (head.helmet ? 0.065f : h == Hat.RUBBER_DUCK ? 0.012f : 0.026f) + lift[0] * (h == Hat.CAT_EARS ? 0.2f : 1f), 0f).scale(size);
             int color = this.ownColor.getValue() ? this.hatColor.getArgb() & 0xFFFFFF : h == Hat.GLOW_CONE ? -1 : h.color;
             hatStyle.tint(color).glow(h == Hat.HALO ? 2.2f : 1f);

@@ -107,6 +107,64 @@ final class CharacterMeshRenderer {
         var2.method_22909();
     }
 
+    /** Top of the head of a model: part number, middle (x, top, z) and how wide the head is there, all in model units. */
+    private record Top(int part, float x, float y, float z, float wide) {
+    }
+
+    private static final java.util.Map<BakedCharacterData, Top> TOPS = new java.util.WeakHashMap<>();
+
+    private static Top top(BakedCharacterData model) {
+        int part = -1, body = -1;
+        for (int i = 0; i < model.parts.length; i++) {
+            BakedCharacterPart p = model.parts[i];
+            if (p.extra || p.base == null) continue;
+            if (p.bone == CharacterBone.HEAD) part = i;
+            if (p.bone == CharacterBone.BODY) body = i;
+        }
+        if (part < 0) part = body;
+        if (part < 0) return new Top(-1, 0f, 0f, 0f, 1f);
+        float[] pos = model.parts[part].base.pos;
+        int n = pos.length / 3;
+        float high = -1e9f, low = 1e9f;
+        for (int i = 0; i < n; i++) {
+            high = Math.max(high, pos[i * 3 + 1]);
+            low = Math.min(low, pos[i * 3 + 1]);
+        }
+        // the skull without ears, horns and hair tips: middle and width of what most of the upper half takes up
+        float[] xs = new float[n], zs = new float[n];
+        int c = 0;
+        for (int i = 0; i < n; i++) if (pos[i * 3 + 1] > low + (high - low) * 0.45f) {
+            xs[c] = pos[i * 3];
+            zs[c++] = pos[i * 3 + 2];
+        }
+        java.util.Arrays.sort(xs, 0, c);
+        java.util.Arrays.sort(zs, 0, c);
+        int a = c / 20, b = Math.max(a, c - 1 - c / 20);
+        float x = (xs[a] + xs[b]) / 2f, z = (zs[a] + zs[b]) / 2f, wide = Math.max(1f, Math.max(xs[b] - xs[a], zs[b] - zs[a]));
+        float top = -1e9f;
+        for (int i = 0; i < n; i++) {
+            float dx = pos[i * 3] - x, dz = pos[i * 3 + 2] - z;
+            if (dx * dx + dz * dz < wide * wide * 0.05f) top = Math.max(top, pos[i * 3 + 1]);
+        }
+        return new Top(part, x, top < -1e8f ? high : top, z, wide);
+    }
+
+    /** Tells the hats where the head of this 3D character is. */
+    static void hat(WornCharacterModel worn, class_591 model, class_4587 matrices, class_10055 state) {
+        BakedCharacterData data = worn.model;
+        Top top = TOPS.computeIfAbsent(data, CharacterMeshRenderer::top);
+        if (top.part < 0) return;
+        matrices.method_22903();
+        model.method_63512().method_22703(matrices);
+        CharacterMeshRenderer.lift(matrices, state, data);
+        CharacterMeshRenderer.chain(matrices, model, data, top.part, null, true, null, CharacterMeshRenderer.pitches(state, data, model));
+        float fit = Math.max(0.5f, Math.min(2.4f, top.wide * data.scale / 8.0f));
+        // sits a little lower than the highest point, real heads are round
+        Matrix4f at = new Matrix4f(matrices.method_23760().method_23761()).translate(top.x, top.y, top.z).scale(16.0f / data.scale).translate(0f, -0.05f * fit, 0f);
+        matrices.method_22909();
+        hook.killfx.VisualsModule.head(state, at, fit);
+    }
+
     static boolean firstPersonHand(class_591 var0, class_4587 var1, class_11659 var2, int var3, class_630 var4) {
         WornCharacterModel var5 = Character3dModule.firstPerson();
         if (var5 == null) {

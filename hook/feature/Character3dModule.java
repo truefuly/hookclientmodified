@@ -182,6 +182,24 @@ extends ClientModule {
         }
     }
 
+    /** Hidden tests: puts a character on, null takes it off. */
+    public static void testWear(String name) {
+        Character3dModule m = hook.module.ext.ModuleRegistry.get(Character3dModule.class);
+        if (name == null) {
+            m.toggle(false);
+            return;
+        }
+        for (String n : Character3dHelper.names()) if (n.toLowerCase(java.util.Locale.ROOT).contains(name)) m.character.set(n);
+        m.toggle(true);
+        CharacterModelCache.prepare(Character3dHelper.byName(m.character.get()), CharacterDetailLevel.byLabel(m.detail.get()));
+        System.out.println("CARTTEST VISUALS wears " + m.character.get() + " on " + m.isEnabled() + " " + (active == m) + " file " + hook.manager.CharacterStore.ready(Character3dHelper.byName(m.character.get()).id()));
+    }
+
+    /** Hidden tests: true once the chosen character is drawn. */
+    public static boolean testWorn(class_10055 state) {
+        return worn(state) != null;
+    }
+
     static void preview(CharacterDefinition def) {
         preview = def;
     }

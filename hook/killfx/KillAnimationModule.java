@@ -93,11 +93,16 @@ public final class KillAnimationModule extends Module {
         /** Since when they are gone, and where you stood then. */
         long out;
         double x, z;
+        /** When they last lost health, also by falling or burning after your hit. */
+        long sore;
+        /** You were the one who was moved away: what happens to them later is not your kill. */
+        boolean moot;
 
         Hurt(class_1309 who, int by, long when) {
             this.who = who;
             this.by = by;
             this.when = when;
+            this.sore = when;
         }
     }
 
@@ -186,6 +191,11 @@ public final class KillAnimationModule extends Module {
         while ((p = this.packets.poll()) != null) {
             if (p instanceof class_8143 d) {
                 if (d.comp_1267() == me.method_5628()) this.hurtMe = now;
+                else if (d.comp_1269() < 0) {
+                    // a fall, lava and the like: still the fight of the last one who hit them
+                    Hurt h = this.hurt.get(d.comp_1267());
+                    if (h != null) h.sore = now;
+                }
                 else if (d.comp_1269() != d.comp_1267() && w.method_8469(d.comp_1269()) instanceof class_1309) {
                     // the one who was hit may already be gone again
                     class_1309 who = w.method_8469(d.comp_1267()) instanceof class_1309 l ? l : this.seen.containsKey(d.comp_1267()) ? this.seen.get(d.comp_1267()).who : null;
@@ -260,12 +270,15 @@ public final class KillAnimationModule extends Module {
         this.seen.values().removeIf(s -> now - s.last > 4000L);
     }
 
+    /** Whoever falls, burns or drowns this soon after your last hit is your kill, even when they are just taken away. */
+    private static final long FIGHT = 3500L;
+
     /** When somebody hurt you last, and whether you are the one who is out. */
     private long hurtMe;
 
     /**
      * Arenas take the loser away (or make them a spectator) in the same moment, nobody is ever seen dying. When that
-     * happens right after your hit, it was your kill.
+     * happens soon after your hit, it was your kill.
      */
     private boolean takenAway(int id, Hurt h, class_638 w, long now) {
         var me = this.mc.field_1724;
@@ -281,16 +294,21 @@ public final class KillAnimationModule extends Module {
             h.x = me.method_23317();
             h.z = me.method_23321();
         }
-        if (h.out - h.when > 1000L || who.method_5858(me) > 48 * 48) return false;
         double dx = me.method_23317() - h.x, dz = me.method_23321() - h.z;
-        // a moment later: if you were the one who was moved away, it was not a kill
-        return now - h.out >= 150L && dx * dx + dz * dz < 12 * 12;
+        if (dx * dx + dz * dz > 12 * 12 && now - h.out < 1500L) h.moot = true;
+        if (h.moot || h.out - h.when > FIGHT && h.out - h.sore > 1000L || who.method_5858(me) > 48 * 48) return false;
+        // a moment later, in case it was you who was moved
+        return now - h.out >= 150L;
     }
 
     private static final java.util.regex.Pattern DEATH = java.util.regex.Pattern.compile(
         "slain|killed|kill|shot|blown|blew|died|dead|death|eliminated|defeated|finished|destroyed|murdered|beaten|fell|obliterated|smashed|impaled|speared|pummeled|getötet|☠|⚔|✖|✘", java.util.regex.Pattern.CASE_INSENSITIVE);
     /** Right before the second name: the first one is the one who died. */
     private static final java.util.regex.Pattern BY = java.util.regex.Pattern.compile("(^|\\W)(by|von|durch|par|por|escape|escaping|fighting)(\\W.{0,20})?$");
+    /** How the game and servers write about a death without a killer. */
+    private static final java.util.regex.Pattern ALONE = java.util.regex.Pattern.compile(
+        "[\\s\\])☠]*(has |hat |ist )?(died|fell|hit the ground|experienced kinetic|burned|went up in flames|walked into|tried to swim|discovered the floor|drowned|suffocated|was squashed|was pricked|starved|froze|withered|blew up|was blown up|was killed$|was slain$|was killed[.!]|left the confines|didn't want to live|gestorben|starb|fiel|☠).*");
+    private static final java.util.regex.Pattern OTHERS = java.util.regex.Pattern.compile("\\W(by|von|durch|escape|escaping|fighting)\\W+\\w");
     private static final String[] ME = {"you", "du", "dich", "dir"};
 
     /** Servers where nobody really dies (arenas) only write it in the chat or as a title: both names and a death word. */
@@ -298,8 +316,10 @@ public final class KillAnimationModule extends Module {
         if (text.length() > 200 || this.seen.isEmpty()) return;
         var me = this.mc.field_1724;
         String low = text.toLowerCase(Locale.ROOT), my = me.method_5477().getString().toLowerCase(Locale.ROOT);
-        if (!DEATH.matcher(text).find() || low.contains(my + ":") || low.contains("<")) return;
+        if (low.contains(my + ":") || low.contains("<")) return;
         boolean named = find(low, my) >= 0;
+        if (!named && alone(low, now)) return;
+        if (!DEATH.matcher(text).find()) return;
         if (!named) {
             my = null;
             for (String w : ME) if (find(low, w) >= 0) {
@@ -323,6 +343,29 @@ public final class KillAnimationModule extends Module {
             died(s.who, true, me, now);
             return;
         }
+    }
+
+    /** "Them fell from a high place": nobody else did it, and you hit them last. */
+    private boolean alone(String low, long now) {
+        for (Hurt h : this.hurt.values()) {
+            if (h.by != this.mc.field_1724.method_5628() || now - h.when > 8000L || !(h.who instanceof class_1657)) continue;
+            String name = h.who.method_5477().getString().toLowerCase(Locale.ROOT);
+            int i = find(low, name);
+            if (name.length() < 3 || i < 0 || i > 24 || low.contains(name + ":")) continue;
+            String rest = low.substring(i + name.length());
+            if (OTHERS.matcher(rest).find()) {
+                // somebody else got the kill
+                if (DEATH.matcher(rest).find() && rest.matches("[\\s\\])]*(was|got|wurde) .*")) {
+                    this.hurt.remove(h.who.method_5628());
+                    return true;
+                }
+                continue;
+            }
+            if (!ALONE.matcher(rest).matches()) continue;
+            died(h.who, now);
+            return true;
+        }
+        return false;
     }
 
     private static boolean has(String text, String name) {

@@ -12,6 +12,8 @@ import net.minecraft.class_746;
 
 /** Hidden test: takes pictures of everything the Visuals module can show, and of its settings page. */
 public final class VisualsTest {
+    private static final int[] CLOSE = {1, 2, 3, 5, 8, 9, 14, 15, 16, 17, 18, 19};
+    private static final String[] WHO = System.getProperty("hook.vis.who", "tung,spongebob,batman,skibidi,neighbor,banana").split(",");
     private static int clock;
     private static class_745 fake;
 
@@ -58,7 +60,38 @@ public final class VisualsTest {
             return;
         }
         c -= (hats.length - 1) * 8 + 8;
+        // close up, to judge the surfaces
+        if (c >= 0 && c < CLOSE.length * 8) {
+            if (c % 8 == 0) {
+                set("Hat", CLOSE[c / 8]);
+                mc.field_1690.method_41808().method_41748(30);
+                p.method_36456(20f);
+                p.method_36457(16f);
+            }
+            if (c % 8 == 7) shot(mc, "vis_near" + String.format("%02d", CLOSE[c / 8]));
+            return;
+        }
+        c -= CLOSE.length * 8;
+        // hats on 3D characters
+        if (c >= 0 && c < WHO.length * 240) {
+            int w = c / 240, t = c % 240 - 140;
+            if (t == -140) {
+                mc.field_1690.method_41808().method_41748(55);
+                set("Own Crosshair", true);
+                mc.field_1690.field_1842 = false;
+                hook.feature.Character3dModule.testWear(WHO[w]);
+            }
+            if (t == 60 || t == 72 || t == 84) {
+                set("Hat", t == 60 ? 1 : t == 72 ? 2 : 17);
+                p.method_36456(t == 72 ? -150f : 25f);
+                p.method_36457(t == 84 ? 30f : 10f);
+            }
+            if (t == 71 || t == 83 || t == 95) shot(mc, "vis_char" + w + "_" + t);
+            return;
+        }
+        c -= WHO.length * 240;
         if (c == 0) {
+            hook.feature.Character3dModule.testWear(null);
             set("Hat", 1);
             mc.field_1690.method_31043(class_5498.field_26665);
             mc.field_1690.method_41808().method_41748(70);
@@ -76,8 +109,12 @@ public final class VisualsTest {
             fake.method_5847(180f);
             fake.method_5636(180f);
             mc.field_1687.method_53875(fake);
+            set("Own Crosshair", false);
+        }
+        if (c == 42) shot(mc, "vis_normal_crosshair");
+        if (c == 43) {
             set("Target Ring", true);
-            set("Custom Crosshair", true);
+            set("Own Crosshair", true);
         }
         for (int k = 0; k < 5; k++) {
             int at = c - 44 - k * 16;

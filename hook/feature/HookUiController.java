@@ -194,14 +194,21 @@ public final class HookUiController {
     private static Cards hatCards(hook.killfx.VisualsModule v) {
         ArrayList<Card> out = new ArrayList<>();
         for (hook.killfx.VisualsModule.Hat h : hook.killfx.VisualsModule.Hat.values())
-            if (h.part != null) out.add(new Card(prettyEnum(h.name()), "", "hats/" + h.part + ".jpg", () -> v.worn() == h, () -> v.hat.setMode(v.worn() == h ? hook.killfx.VisualsModule.Hat.NONE : h)));
+            if (h.part != null) out.add(new Card(prettyEnum(h.name()), "", "hats/" + h.part + ".jpg", () -> v.worn() == h, () -> {
+                v.hat.setMode(v.worn() == h && v.isEnabled() ? hook.killfx.VisualsModule.Hat.NONE : h);
+                hook.killfx.VisualsModule.picked(v.hat);
+            }));
         return new Cards("hat", out, 4);
     }
 
     private static Cards crossCards(hook.killfx.VisualsModule v) {
         ArrayList<Card> out = new ArrayList<>();
         for (hook.killfx.Crosshair.Style s : hook.killfx.Crosshair.Style.values())
-            out.add(new Card(prettyEnum(s.name()), "", "cross:" + s.ordinal(), () -> v.crossStyle.getValue() == s, () -> v.crossStyle.setMode(s)));
+            out.add(new Card(prettyEnum(s.name()), "", "cross:" + s.ordinal(), () -> v.crossStyle.getValue() == s, () -> {
+                v.crossStyle.setMode(s);
+                v.crosshair.setValue(true);
+                hook.killfx.VisualsModule.picked(v.crossStyle);
+            }));
         return new Cards("cross", out, 5);
     }
 
@@ -1025,7 +1032,7 @@ public final class HookUiController {
             for (Object o : v.page()) {
                 if (o == v.hat) var2.add(hatCards(v));
                 else if (o != v.crossStyle) var2.add(o);
-                else if (v.crosshair.getValue()) var2.add(crossCards(v));
+                else var2.add(crossCards(v));
             }
             return var2;
         }
@@ -1429,6 +1436,7 @@ public final class HookUiController {
             if (var8) {
                 this.hit(var4, var5, var6, var7, var1x -> {
                     var19.toggle();
+                    if (var19.getValue()) hook.killfx.VisualsModule.picked(var19);
                     UiAudio.play(var19.getValue() ? UiAudio.Cue.ON : UiAudio.Cue.OFF);
                 });
             }

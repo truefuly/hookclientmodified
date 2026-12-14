@@ -63,6 +63,7 @@ final class StudioShader {
             ivec2 s = UV2 & 65535;
             mat = vec4(float(s.x & 255), float(s.x >> 8), float(s.y & 255), float(s.y >> 8)) / 255.0;
             uv = UV0;
+            own = Position;
             tint = Color;
             if (Dent.w > 0.0) {
                 vec3 o = push(p), t = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), b = cross(n, t);
@@ -90,7 +91,7 @@ final class StudioShader {
         """};
 
     private static String vary(String way) {
-        return way + " vec3 pos;\n" + way + " vec3 nor;\n" + way + " vec4 tint;\n" + way + " vec2 uv;\n" + way + " vec4 mat;\n";
+        return way + " vec3 pos;\n" + way + " vec3 nor;\n" + way + " vec4 tint;\n" + way + " vec2 uv;\n" + way + " vec4 mat;\n" + way + " vec3 own;\n";
     }
 
     private static String vertex(int way, boolean cast) {
@@ -132,6 +133,46 @@ final class StudioShader {
             return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
         }
         """;
+    /** What hats are made of: felt, leather, straw, fur, knitted wool, beaten metal, cloth, bone and silk. The small shapes come from the place on the model, no pictures needed. */
+    private static final String WEAVE = """
+        float dice(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.zyx + 31.32);
+            return fract((p.x + p.y) * p.z);
+        }
+        float soft(vec3 p) {
+            vec3 i = floor(p), f = p - i;
+            f = f * f * (3.0 - 2.0 * f);
+            vec4 a = vec4(dice(i), dice(i + vec3(1.0, 0.0, 0.0)), dice(i + vec3(0.0, 1.0, 0.0)), dice(i + vec3(1.0, 1.0, 0.0)));
+            i.z += 1.0;
+            vec4 b = vec4(dice(i), dice(i + vec3(1.0, 0.0, 0.0)), dice(i + vec3(0.0, 1.0, 0.0)), dice(i + vec3(1.0, 1.0, 0.0)));
+            a = mix(a, b, f.z);
+            vec2 c = mix(a.xz, a.yw, f.x);
+            return mix(c.x, c.y, f.y);
+        }
+        // how high the surface stands there, about 0 to 1; thin = how far details this small can still be seen
+        float weave(int kind, vec3 p, float thin) {
+            float turn = atan(p.z, p.x), run = length(p.xz) - p.y;
+            if (kind == 1) return soft(p * 90.0) * 0.6 + soft(p * 210.0) * 0.4 * thin;
+            if (kind == 2) {
+                float a = abs(soft(p * 62.0) * 2.0 - 1.0), b = abs(soft(p * 118.0 + 7.0) * 2.0 - 1.0);
+                return min(1.0, a * 2.4) * 0.6 + min(1.0, b * 2.4) * 0.4 * thin;
+            }
+            if (kind == 3) {
+                float row = run * 62.0, lane = floor(row), in1 = fract(row) - 0.5, lean = mod(lane, 2.0) * 2.0 - 1.0;
+                return (1.0 - in1 * in1 * 3.4) * 0.65 + (0.5 + 0.5 * sin(turn * 150.0 + in1 * 5.5 * lean + lane * 2.1)) * 0.35 * thin;
+            }
+            if (kind == 4) return soft(p * vec3(60.0, 34.0, 60.0)) * 0.55 + soft(p * vec3(170.0, 70.0, 170.0)) * 0.45 * thin;
+            if (kind == 5) {
+                float rib = turn * 13.0, side = abs(fract(rib) - 0.5) * 2.0;
+                return (1.0 - side * side) * 0.6 + (0.5 + 0.5 * sin(p.y * 430.0 + side * 3.6)) * 0.4 * thin;
+            }
+            if (kind == 6) return soft(p * 22.0) * 0.8 + soft(p * 75.0) * 0.2;
+            if (kind == 7) return (0.5 + 0.5 * sin(turn * 190.0) * sin(run * 640.0)) * 0.6 * thin + soft(p * 46.0) * 0.4;
+            if (kind == 8) return soft(p * vec3(70.0, 14.0, 70.0));
+            return soft(vec3(turn * 60.0, p.y * 5.0, length(p.xz) * 30.0));
+        }
+        """;
     private static final String SURFACE = """
         void main() {
             vec3 v = -normalize(pos), n = normalize(nor), flatN = normalize(cross(dFdx(pos), dFdy(pos)));
@@ -154,6 +195,27 @@ final class StudioShader {
                     o = normalize(o - n * dot(n, o));
                     n = normalize(t * b.x - o * b.y + n * max(0.15, b.z));
                 }
+            }
+            int kind = Look.y > 1.5 ? int(uv.y * 16.0 + 0.5) : 0;
+            float sheen = 0.0;
+            if (kind > 0) {
+                vec3 ox = dFdx(own), oy = dFdy(own), px = dFdx(pos), py = dFdy(pos);
+                float wide = max(length(ox), length(oy)), near = 1.0 - smoothstep(0.006, 0.016, wide), thin = 1.0 - smoothstep(0.0018, 0.0045, wide);
+                if (near > 0.0) {
+                    float h = weave(kind, own, thin), hx = weave(kind, own + ox, thin) - h, hy = weave(kind, own + oy, thin) - h;
+                    // felt, leather, straw, fur, knit, metal, cloth, bone, silk
+                    float deep = (kind == 1 ? 0.0011 : kind == 2 ? 0.0021 : kind == 3 ? 0.0032 : kind == 4 ? 0.0062 : kind == 5 ? 0.0068 : kind == 6 ? 0.0016 : kind == 7 ? 0.0011 : kind == 8 ? 0.0012 : 0.0006) * near;
+                    float dark = kind == 1 ? 0.16 : kind == 2 ? 0.3 : kind == 3 ? 0.42 : kind == 4 ? 0.3 : kind == 5 ? 0.5 : kind == 6 ? 0.14 : kind == 7 ? 0.2 : kind == 8 ? 0.2 : 0.08;
+                    hx = clamp(hx * deep, -length(px), length(px));
+                    hy = clamp(hy * deep, -length(py), length(py));
+                    vec3 a = cross(py, n), b = cross(n, px);
+                    float det = dot(px, a);
+                    n = normalize(abs(det) * n - sign(det) * (hx * a + hy * b));
+                    base *= 1.0 - dark * near * (1.0 - h);
+                    if (kind == 6) rough = clamp(rough + (h - 0.5) * 0.22 * near, 0.08, 1.0);
+                    if (kind == 2) rough = clamp(rough + (0.6 - h) * 0.25 * near, 0.2, 1.0);
+                }
+                sheen = kind == 4 ? 0.55 : kind == 5 ? 0.35 : kind == 1 ? 0.3 : kind == 7 ? 0.15 : 0.0;
             }
             base = pow(base, vec3(2.2)) * (Look.y > 1.5 && uv.x < 0.5 ? vec3(1.0) : Tint.rgb);
             // bumps too small for a pixel make it rougher instead of sparkling
@@ -180,6 +242,8 @@ final class StudioShader {
             // what stands close hides the sky in the mirror too
             float hide = clamp(pow(nv + shade, exp2(-16.0 * rough - 1.0)) - 1.0 + shade, 0.0, 1.0);
             vec3 col = dif * around(n, 1.0) * shade + around(r, rough) * (f0 * ab.x + ab.y) * hide;
+            // fine hairs catch the light at the edge
+            if (sheen > 0.0) col += mix(dif, vec3(dot(dif, vec3(0.33))), 0.3) * around(n, 1.0) * pow(1.0 - nv, 3.0) * sheen * 2.2 * shade;
             float sunny = max(0.0, dot(n, SUN)) * smoothstep(0.12, 0.55, shade) * Env.x * Env.y;
             vec3 sun = vec3(1.5, 1.4, 1.24), h = normalize(SUN + v);
             col += sun * sunny * (dif + f0 * min(40.0, spot(max(0.0, dot(n, h)), rough)));
@@ -206,7 +270,7 @@ final class StudioShader {
             fragColor = vec4(mix(col, vec3(1.0), Tint.w), alpha);
         }
         """;
-    private static final String FRAGMENT = "#version 330\n" + HEAD + vary("in") + LIGHT + SURFACE;
+    private static final String FRAGMENT = "#version 330\n" + HEAD + vary("in") + LIGHT + WEAVE + SURFACE;
     private static final String SHADOW = "#version 330\nin float high;\nout vec4 fragColor;\nvoid main() {\n    fragColor = vec4(1.0, clamp(high, 0.0, 1.0), 0.0, 1.0);\n}\n";
 
     static final class_12289 SOURCES = (id, type) -> {
