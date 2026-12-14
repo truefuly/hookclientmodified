@@ -27,9 +27,9 @@ final class PvpTest {
     private static int goneAt, placedAt;
 
     /** crystal runs: ping, module on. */
-    private static final int[][] CRYSTAL = {{0, 0}, {0, 1}, {60, 0}, {60, 1}, {150, 0}, {150, 1}, {60, 2}, {60, 3}, {0, -4}, {0, 4}, {60, -4}, {60, 4}, {150, 4}, {60, -5}, {0, 5}, {60, 5}, {150, 5}, {0, -6}, {0, 6}, {30, 6}, {60, 6}, {150, 6}, {60, 7}};
+    private static final int[][] CRYSTAL = {{0, 0}, {0, 1}, {60, 0}, {60, 1}, {150, 0}, {150, 1}, {60, 2}, {60, 3}, {0, -4}, {0, 4}, {60, -4}, {60, 4}, {150, 4}, {60, -5}, {0, 5}, {60, 5}, {150, 5}, {0, -6}, {0, 6}, {30, 6}, {60, 6}, {150, 6}, {60, 7}, {0, 8}, {30, 8}, {60, 8}, {150, 8}};
     /** ping, module on: obsidian, then crystals, place held the whole time. */
-    private static final int[][] COMBO = {{0, 0}, {0, 1}, {0, 1}, {30, 1}, {60, 0}, {60, 1}, {60, 1}, {150, 0}, {150, 1}};
+    private static final int[][] COMBO = {{0, 0}, {0, 1}, {0, 1}, {30, 1}, {60, 0}, {60, 1}, {60, 1}, {150, 0}, {150, 1}, {0, 1, 500}, {60, 1, 500}};
     private static final String[] ANCHOR = {"speed 10 totem", "speed 8 totem", "speed 5 totem", "speed 1 totem", "speed 8 no-totem", "speed 8 anchor-mode", "speed 8 inventory-glowstone", "speed 10 totem ping", "speed 8 no-glowstone", "speed 8 standing"};
 
     private static void wire(class_310 mc) {
@@ -73,7 +73,24 @@ final class PvpTest {
         class_304.method_1420(class_3675.class_307.field_1672.method_1447(button));
     }
 
+    private static int looks, empty, jumps, lastAge = -1;
+
+    /** Every few ms: is a crystal to be seen on the block, and does it turn evenly? */
+    private static void watchLook(class_310 mc) {
+        if (mc.field_1687 == null || run < 0 || run >= CRYSTAL.length || CRYSTAL[run][1] < 1 || since < 45 || since > 78) return;
+        looks++;
+        class_1511 c = null;
+        for (class_1297 e : mc.field_1687.method_18112()) if (e instanceof class_1511 x && !x.method_31481()) c = x;
+        if (c == null) {
+            empty++;
+            return;
+        }
+        if (lastAge >= 0 && Math.abs(c.field_7034 - lastAge) > 3) jumps++;
+        lastAge = c.field_7034;
+    }
+
     static void tick(class_310 mc, class_746 p) {
+        if (clock == 1) HAND.scheduleAtFixedRate(() -> mc.execute(() -> watchLook(mc)), 0, 5, TimeUnit.MILLISECONDS);
         clock++;
         mc.method_61964().method_61939(); // not away: full frame rate
         if (clock == 60) System.out.println("CARTTEST PVP fps " + mc.method_47599());
@@ -113,7 +130,7 @@ final class PvpTest {
         return n;
     }
 
-    /** 4 = spams the left button 14 times a second like a hand does, 5 = 40 times a second, 6 = 16 and 7 = 11 times a second at any moment between the ticks; below 0 the same with the module off; 1 = module on, 2 = the server never lets the crystal in, 3 = weakness (hits do nothing). */
+    /** 4 = spams the left button 14 times a second like a hand does, 5 = 40 times a second, 6 = 16 and 7 = 11, 8 = 25 times a second at any moment between the ticks; below 0 the same with the module off; 1 = module on, 2 = the server never lets the crystal in, 3 = weakness (hits do nothing). */
     private static void crystal(class_310 mc, class_746 p, int[] r) {
         if (since == 1) {
             ping = 0;
@@ -138,11 +155,11 @@ final class PvpTest {
         if (since < 30) return;
         p.method_36456(0f);
         p.method_36457(13.5f);
-        if (since < 130) {
+        if (since < (Math.abs(r[1]) == 8 ? 80 : 130)) {
             // holds the right button, taps the left one 10 times a second
             mc.field_1690.field_1904.method_23481(true);
             int how = Math.abs(r[1]);
-            if (since == 30) spam(mc, how == 6 ? 62 : how == 7 ? 90 : 0);
+            if (since == 30) spam(mc, how == 6 ? 62 : how == 7 ? 90 : how == 8 ? 40 : 0);
             if (how < 4) {
                 if (since % 2 == 0) click(0);
             } else if (how < 6) {
@@ -163,7 +180,9 @@ final class PvpTest {
             server(mc, w -> {
                 int used = 64 - mc.method_1576().method_3760().method_14571().get(0).method_31548().method_5438(0).method_7947();
                 int srv = count(w.method_27909());
-                System.out.println("CARTTEST PVP crystal ping " + r[0] + " mode " + r[1] + ": placed " + used + " in 5 s, left server " + srv + " client " + client + (srv == client ? " ok" : " DIFFERENT"));
+                System.out.println("CARTTEST PVP crystal ping " + r[0] + " mode " + r[1] + ": placed " + used + (Math.abs(r[1]) == 8 ? " in 2.5 s" : " in 5 s") + ", left server " + srv + " client " + client + (srv == client ? " ok" : " DIFFERENT") + ", no crystal to see " + empty * 100 / Math.max(1, looks) + " %, turn jumps " + jumps);
+                looks = empty = jumps = 0;
+                lastAge = -1;
                 w.method_8652(new class_2338(0, 152, 3), class_2246.field_10124.method_9564(), 3);
             });
         }
@@ -219,12 +238,12 @@ final class PvpTest {
                 if (tObsidian == 0 && mc.field_1687.method_8320(ob).method_27852(class_2246.field_10540)) {
                     tObsidian = ms + 1;
                     p.method_36457(13.5f);
-                    // the finger goes to the crystal key 60 ms later
+                    // the finger goes to the crystal key 60 ms later, or after r[2] ms
                     HAND.schedule(() -> mc.execute(() -> {
                         tKey = (System.nanoTime() - t0) / 1000000L;
                         class_304.method_1420(class_3675.class_307.field_1668.method_1447(49));
                         spam(mc, 70);
-                    }), 60, TimeUnit.MILLISECONDS);
+                    }), r.length > 2 ? r[2] : 60, TimeUnit.MILLISECONDS);
                 }
                 int stack = p.method_31548().method_5438(0).method_7947();
                 if (stack < lastStack) placedAtMs.add(ms);

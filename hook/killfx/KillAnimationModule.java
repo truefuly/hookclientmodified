@@ -28,6 +28,8 @@ import net.minecraft.class_243;
 import net.minecraft.class_2663;
 import net.minecraft.class_310;
 import net.minecraft.class_3675;
+import net.minecraft.class_5903;
+import net.minecraft.class_5904;
 import net.minecraft.class_638;
 import net.minecraft.class_7439;
 import net.minecraft.class_8143;
@@ -83,8 +85,20 @@ public final class KillAnimationModule extends Module {
     private class_638 world;
     private boolean previewDown;
 
-    /** Who was hurt lately: entity id -> who did it and when. */
-    private record Hurt(int by, long when) {
+    /** Who was hurt lately: entity id -> who did it and when. Keeps the one who was hurt, the world may not. */
+    private static final class Hurt {
+        final class_1309 who;
+        final int by;
+        final long when;
+        /** Since when they are gone, and where you stood then. */
+        long out;
+        double x, z;
+
+        Hurt(class_1309 who, int by, long when) {
+            this.who = who;
+            this.by = by;
+            this.when = when;
+        }
     }
 
     private final Map<Integer, Hurt> hurt = new HashMap<>();
@@ -118,6 +132,8 @@ public final class KillAnimationModule extends Module {
         for (Scene s : scenes) s.over = true;
         scenes.clear();
         hurt.clear();
+        seen.clear();
+        hurtMe = 0L;
         done.clear();
         hidden.clear();
         packets.clear();
@@ -128,8 +144,8 @@ public final class KillAnimationModule extends Module {
     /** The local player attacks an entity. */
     public static void onAttack(class_1297 target) {
         KillAnimationModule m = instance;
-        if (m == null || !m.isEnabled() || m.mc.field_1724 == null || !(target instanceof class_1309)) return;
-        m.hurt.put(target.method_5628(), new Hurt(m.mc.field_1724.method_5628(), System.currentTimeMillis()));
+        if (m == null || !m.isEnabled() || m.mc.field_1724 == null || !(target instanceof class_1309 who)) return;
+        m.hurt.put(target.method_5628(), new Hurt(who, m.mc.field_1724.method_5628(), System.currentTimeMillis()));
     }
 
     /** True while the scene of this dead body plays. */
@@ -143,7 +159,13 @@ public final class KillAnimationModule extends Module {
     @EventListener
     public void onPacket(PacketReceiveEvent event) {
         // network thread: only collect
-        if (event.packet instanceof class_8143 || event.packet instanceof class_2663 e && e.method_11470() == 3 || event.packet instanceof class_7439 c && !c.comp_906()) this.packets.add(event.packet);
+        collect(event.packet);
+    }
+
+    private void collect(Object packet) {
+        if (packet instanceof net.minecraft.class_8038<?> b) for (Object p : b.method_48324()) collect(p);
+        else if (packet instanceof class_5904 || packet instanceof class_5903) this.packets.add(packet);
+        else if (packet instanceof class_8143 || packet instanceof class_2663 e && e.method_11470() == 3 || packet instanceof class_7439) this.packets.add(packet);
     }
 
     @EventListener
@@ -159,21 +181,33 @@ public final class KillAnimationModule extends Module {
             this.world = w;
         }
         long now = System.currentTimeMillis();
+        remember(w, now);
         Object p;
         while ((p = this.packets.poll()) != null) {
             if (p instanceof class_8143 d) {
-                if (d.comp_1269() != d.comp_1267() && w.method_8469(d.comp_1269()) instanceof class_1309) this.hurt.put(d.comp_1267(), new Hurt(d.comp_1269(), now));
+                if (d.comp_1267() == me.method_5628()) this.hurtMe = now;
+                else if (d.comp_1269() != d.comp_1267() && w.method_8469(d.comp_1269()) instanceof class_1309) {
+                    // the one who was hit may already be gone again
+                    class_1309 who = w.method_8469(d.comp_1267()) instanceof class_1309 l ? l : this.seen.containsKey(d.comp_1267()) ? this.seen.get(d.comp_1267()).who : null;
+                    if (who != null) this.hurt.put(d.comp_1267(), new Hurt(who, d.comp_1269(), now));
+                }
             } else if (p instanceof class_2663 e) {
                 if (e.method_11469(w) instanceof class_1309 who) died(who, now);
             } else if (p instanceof class_7439 c) chat(c.comp_763().getString(), now);
+            else if (p instanceof class_5904 c) chat(c.comp_2281().getString(), now);
+            else if (p instanceof class_5903 c) chat(c.comp_2280().getString(), now);
         }
+        List<class_1309> gone = new ArrayList<>(0);
         for (Iterator<Map.Entry<Integer, Hurt>> it = this.hurt.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<Integer, Hurt> e = it.next();
             if (now - e.getValue().when > MEMORY) it.remove();
-            else if (w.method_8469(e.getKey()) instanceof class_1309 who && who.method_29504() && !this.done.containsKey(e.getKey())) {
-                died(who, now);
-                break;
+            else if (!this.done.containsKey(e.getKey()) && (e.getValue().who.method_29504() || takenAway(e.getKey(), e.getValue(), w, now))) {
+                gone.add(e.getValue().who);
             }
+        }
+        for (class_1309 who : gone) {
+            died(who, now);
+            this.hurt.remove(who.method_5628());
         }
         this.done.values().removeIf(t -> t < now);
         this.hidden.values().removeIf(t -> t < now);
@@ -185,45 +219,124 @@ public final class KillAnimationModule extends Module {
     }
 
     private void died(class_1309 who, long now) {
+        Hurt h = this.hurt.get(who.method_5628());
+        var me = this.mc.field_1724;
+        boolean mine = h != null && h.by == me.method_5628() && now - h.when < MEMORY;
+        died(who, mine, h == null ? null : this.mc.field_1687.method_8469(h.by), now);
+    }
+
+    private void died(class_1309 who, boolean mine, class_1297 by, long now) {
         var me = this.mc.field_1724;
         if (who == me || this.done.containsKey(who.method_5628())) return;
         if (!(who instanceof class_1657) && !this.mobs.getValue()) return;
-        Hurt h = this.hurt.get(who.method_5628());
-        boolean mine = h != null && h.by == me.method_5628() && now - h.when < MEMORY;
         if (!mine && this.kills.getValue() == Kills.Mine) return;
-        class_1297 by = h == null ? null : this.mc.field_1687.method_8469(h.by);
         this.done.put(who.method_5628(), now + 4000L);
         this.hurt.remove(who.method_5628());
-        start(next(), who, by instanceof class_1309 k ? k : me, now);
+        Seen s = this.seen.remove(who.method_5628());
+        start(next(), who, s == null ? Body.of(who) : s.body, !mine && by instanceof class_1309 k ? k : me, now);
+    }
+
+    /** A player near you, remembered for a moment after the server took them away: their last place, skin and armour. */
+    private static final class Seen {
+        class_1657 who;
+        Body body;
+        long drawn, last;
+    }
+
+    private final Map<Integer, Seen> seen = new HashMap<>();
+
+    private void remember(class_638 w, long now) {
+        for (class_1657 p : w.method_18456()) {
+            if (p == this.mc.field_1724) continue;
+            Seen s = this.seen.computeIfAbsent(p.method_5628(), id -> new Seen());
+            s.last = now;
+            // the look only matters for people in a fight, and it hardly changes
+            if (s.who != p || s.body == null || now - s.drawn > 1000L && this.hurt.containsKey(p.method_5628())) {
+                s.who = p;
+                s.body = Body.of(p);
+                s.drawn = now;
+            }
+        }
+        this.seen.values().removeIf(s -> now - s.last > 4000L);
+    }
+
+    /** When somebody hurt you last, and whether you are the one who is out. */
+    private long hurtMe;
+
+    /**
+     * Arenas take the loser away (or make them a spectator) in the same moment, nobody is ever seen dying. When that
+     * happens right after your hit, it was your kill.
+     */
+    private boolean takenAway(int id, Hurt h, class_638 w, long now) {
+        var me = this.mc.field_1724;
+        if (h.by != me.method_5628() || !(h.who instanceof class_1657 who) || !me.method_5805() || me.method_7325()) return false;
+        class_1297 there = w.method_8469(id);
+        boolean out = there == null || there == who && who.method_7325();
+        if (!out) {
+            h.out = 0L;
+            return false;
+        }
+        if (h.out == 0L) {
+            h.out = now;
+            h.x = me.method_23317();
+            h.z = me.method_23321();
+        }
+        if (h.out - h.when > 1000L || who.method_5858(me) > 48 * 48) return false;
+        double dx = me.method_23317() - h.x, dz = me.method_23321() - h.z;
+        // a moment later: if you were the one who was moved away, it was not a kill
+        return now - h.out >= 150L && dx * dx + dz * dz < 12 * 12;
     }
 
     private static final java.util.regex.Pattern DEATH = java.util.regex.Pattern.compile(
-        "slain|killed|kill|shot|blown|blew|died|dead|death|eliminated|defeated|finished|destroyed|murdered|beaten|fell|obliterated|getötet|☠|⚔|✖|✘", java.util.regex.Pattern.CASE_INSENSITIVE);
+        "slain|killed|kill|shot|blown|blew|died|dead|death|eliminated|defeated|finished|destroyed|murdered|beaten|fell|obliterated|smashed|impaled|speared|pummeled|getötet|☠|⚔|✖|✘", java.util.regex.Pattern.CASE_INSENSITIVE);
+    /** Right before the second name: the first one is the one who died. */
+    private static final java.util.regex.Pattern BY = java.util.regex.Pattern.compile("(^|\\W)(by|von|durch|par|por|escape|escaping|fighting)(\\W.{0,20})?$");
+    private static final String[] ME = {"you", "du", "dich", "dir"};
 
-    /** Servers where nobody really dies (arenas) only write it in the chat: both names and a death word. */
+    /** Servers where nobody really dies (arenas) only write it in the chat or as a title: both names and a death word. */
     private void chat(String text, long now) {
-        if (text.length() > 200 || this.hurt.isEmpty()) return;
+        if (text.length() > 200 || this.seen.isEmpty()) return;
         var me = this.mc.field_1724;
         String low = text.toLowerCase(Locale.ROOT), my = me.method_5477().getString().toLowerCase(Locale.ROOT);
-        if (!DEATH.matcher(text).find() || !has(low, my) || low.contains(my + ":") || low.contains("<")) return;
-        for (Map.Entry<Integer, Hurt> e : this.hurt.entrySet()) {
-            if (e.getValue().by != me.method_5628() || now - e.getValue().when > MEMORY) continue;
-            if (!(this.mc.field_1687.method_8469(e.getKey()) instanceof class_1657 who) || who == me) continue;
-            String name = who.method_5477().getString().toLowerCase(Locale.ROOT);
+        if (!DEATH.matcher(text).find() || low.contains(my + ":") || low.contains("<")) return;
+        boolean named = find(low, my) >= 0;
+        if (!named) {
+            my = null;
+            for (String w : ME) if (find(low, w) >= 0) {
+                my = w;
+                break;
+            }
+            if (my == null) return;
+        }
+        for (Seen s : this.seen.values()) {
+            String name = s.who.method_5477().getString().toLowerCase(Locale.ROOT);
             if (name.length() < 3 || !has(low, name) || low.contains(name + ":")) continue;
-            died(who, now);
+            int theirs = find(low, name), mine = find(low, my);
+            boolean first = theirs < mine;
+            String between = first ? low.substring(theirs + name.length(), mine) : low.substring(Math.min(low.length(), mine + my.length()), Math.max(theirs, Math.min(low.length(), mine + my.length())));
+            boolean by = BY.matcher(between).find();
+            if (first != by) {
+                // "you were killed by them" and "them ☠ you": only the second can still be yours, when you hit last
+                Hurt h = this.hurt.get(s.who.method_5628());
+                if (!first || !named || h == null || h.by != me.method_5628() || now - h.when > 3000L || this.hurtMe > h.when || !me.method_5805() || between.matches(".*[a-zäöü]{3}.*")) continue;
+            }
+            died(s.who, true, me, now);
             return;
         }
     }
 
     private static boolean has(String text, String name) {
+        return find(text, name) >= 0;
+    }
+
+    private static int find(String text, String name) {
         int i = text.indexOf(name);
         while (i >= 0) {
             int end = i + name.length();
-            if ((i == 0 || !word(text.charAt(i - 1))) && (end == text.length() || !word(text.charAt(end)))) return true;
+            if ((i == 0 || !word(text.charAt(i - 1))) && (end == text.length() || !word(text.charAt(end)))) return i;
             i = text.indexOf(name, i + 1);
         }
-        return false;
+        return -1;
     }
 
     private static boolean word(char c) {
@@ -244,11 +357,11 @@ public final class KillAnimationModule extends Module {
         return this.last = pick;
     }
 
-    private void start(int effect, class_1309 victim, class_1309 killer, long now) {
+    private void start(int effect, class_1309 victim, Body body, class_1309 killer, long now) {
         if (effect < 0) return;
         double dx = victim.method_23317() - killer.method_23317(), dz = victim.method_23321() - killer.method_23321();
         float yaw = dx * dx + dz * dz < 0.04 ? (float) Math.toRadians(-killer.method_36454()) : (float) Math.atan2(dx, dz);
-        play(effect, victim.method_23317(), floor(victim.method_23317(), victim.method_23318(), victim.method_23321()), victim.method_23321(), yaw, Body.of(victim), Body.of(killer));
+        play(effect, victim.method_23317(), floor(victim.method_23317(), victim.method_23318(), victim.method_23321()), victim.method_23321(), yaw, body, Body.of(killer));
         if (this.hideBody.getValue()) this.hidden.put(victim.method_5628(), now + 5000L);
     }
 

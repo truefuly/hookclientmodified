@@ -1,4 +1,4 @@
-# HookVisuals 1.0.38 source
+# HookVisuals V2 source
 
 This reconstructed source archive contains the HookVisuals client sources and resources, plus the decompiled Swordcore source used for its movement and combat controller. It targets Minecraft 1.21.11, Fabric, and Java 21.
 

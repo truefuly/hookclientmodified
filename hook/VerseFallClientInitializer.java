@@ -8,6 +8,7 @@ import net.fabricmc.api.ClientModInitializer;
 public final class VerseFallClientInitializer implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        hook.utils.VersionLabel.showOnTitleScreen();
         new SpotifyModClient().onInitializeClient();
         new thetruetrident.cartcore.CartcoreClient().onInitializeClient();
         new thetruetrident.cartcore.crossCartin().onInitializeClient();

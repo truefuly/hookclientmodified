@@ -255,11 +255,54 @@ public final class KillFxTest {
             m.testMobs(false);
         }
         if (wait == 226) shot(mc, "kill_mob");
-        if (wait == 236) {
-            System.out.println("CARTTEST DONE killfx");
-            m.toggle(false);
-            mc.method_1592();
+        if (wait >= 236) arena(mc, p, m);
+    }
+
+    private static final String[] ARENA = {"taken away with the death message", "taken away without a word", "gone long after the hit", "message long after the hit", "in a bundle", "you were killed by them", "title: You killed them", "moved away, nobody killed", "both names, no death", "mace death message", "message with a tag before the name", "they died by somebody else"};
+    private static final int[] WANT = {1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0};
+    private static int round = -1, step;
+
+    private static net.minecraft.class_7439 says(String s) {
+        return new net.minecraft.class_7439(net.minecraft.class_2561.method_43470(s), false);
+    }
+
+    /** Duels: the loser is taken out of the world in the same moment. */
+    private static void arena(class_310 mc, class_746 p, KillAnimationModule m) {
+        if (round < 0 || ++step == 40) {
+            if (round >= 0) check("arena: " + ARENA[round], m, WANT[round]);
+            step = 0;
+            m.scenes().clear();
+            if (++round == ARENA.length) {
+                System.out.println("CARTTEST DONE killfx");
+                m.toggle(false);
+                mc.method_1592();
+                return;
+            }
+            fake = new class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Rival" + round));
+            fake.method_5838(-990000 - round);
+            fake.method_5808(0.5, 151, 0.5, 180f, 0f);
+            mc.field_1687.method_53875(fake);
+            return;
         }
+        String me = p.method_5477().getString(), he = "Rival" + round;
+        boolean noHit = round == 3 || round == 9 || round == 10 || round == 11;
+        if (step == 5 && !noHit) KillAnimationModule.onAttack(fake);
+        if (step != (round == 2 ? 30 : 7)) return;
+        java.util.function.Consumer<net.minecraft.class_2596<?>> in = x -> m.onPacket(new hook.event.events.PacketReceiveEvent(x));
+        switch (round) {
+            case 0, 3 -> in.accept(says(he + " was killed by " + me));
+            case 4 -> in.accept(new net.minecraft.class_8042(java.util.List.of(says(he + " was killed by " + me))));
+            case 5 -> in.accept(says(me + " was killed by " + he));
+            case 6 -> in.accept(new net.minecraft.class_5904(net.minecraft.class_2561.method_43470("You killed " + he)));
+            case 7 -> CartTest.cmd("tp @s 0.5 151 -33.5 0 0");
+            case 8 -> in.accept(says(he + " joined " + me));
+            case 9 -> in.accept(says(he + " was smashed by " + me + " with [Mace]"));
+            case 10 -> in.accept(says("\u2620 " + he + " was slain by [VIP] " + me));
+            case 11 -> in.accept(says(he + " was killed by Somebody"));
+            default -> {
+            }
+        }
+        if (round != 5 && round != 6 && round != 8 && round != 11) fake.method_31472();
     }
 
     private static void check(String what, KillAnimationModule m, int want) {
