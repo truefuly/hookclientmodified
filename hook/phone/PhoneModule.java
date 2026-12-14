@@ -10,10 +10,8 @@ import hook.module.Module;
 import hook.module.setting.BindSetting;
 import hook.module.setting.BooleanSetting;
 import hook.module.setting.NumberSetting;
-import hook.module.setting.Setting;
 import hook.utils.EncryptedString;
 import java.net.http.HttpClient;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -112,11 +110,6 @@ public final class PhoneModule extends Module {
         public boolean user(UUID id) {
             return hook.manager.HookUsers.uses(id);
         }
-    }
-
-    /** The phone's settings, shown in their own "Phone" section of the Quick Utilities settings too. */
-    public static List<Setting> phoneSettings() {
-        return instance == null ? List.of() : instance.getSettings();
     }
 
     public static boolean active() {

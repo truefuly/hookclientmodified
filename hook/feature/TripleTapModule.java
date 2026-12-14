@@ -77,7 +77,10 @@ public final class TripleTapModule extends Module {
     private Plan plan;
     private class_2338 base;
     private long hitAt, armedAt, startedAt, stageAt, triedAt, nextFull, crystalAt;
-    private int tick, blown, landed, startSlot, misses;
+    private int obsidian, tick, blown, landed, startSlot, misses;
+    private float flickMs = 36;
+    /** The crystal goes down before the hit. */
+    private boolean prepare;
     private boolean swapped, mine, walking, jumping;
     /** Until then you step back, because the crystal would hurt you more than them. */
     private long backUntil;
@@ -121,6 +124,9 @@ public final class TripleTapModule extends Module {
         LOG.clear();
         if (mc.field_1724 == null) return;
         startSlot = mc.field_1724.method_31548().method_67532();
+        // already in the hand for a while, as far as the game knows
+        chargeSlot = startSlot;
+        chargeFrom = mc.field_1724.method_7261(0f) > 0.91f ? now() - 2000 : now();
         if (slot(class_1802.field_8301) < 0 || slot(class_1802.field_8281) < 0) {
             end("needs end crystals and obsidian in your hotbar");
             return;
@@ -145,10 +151,11 @@ public final class TripleTapModule extends Module {
         flickTo = null;
         path.clear();
         open.clear();
-        blown = landed = misses = hits = runUp = unmoved = stuck = 0;
+        pops.set(0);
+        obsidian = blown = landed = misses = hits = runUp = unmoved = stuck = 0;
         early = lift = false;
         nextFull = startedAt = stageAt = triedAt = crystalAt = backUntil = hitAt = 0;
-        mine = swapped = false;
+        mine = swapped = prepare = false;
     }
 
     private void end(String why) {
@@ -317,19 +324,39 @@ public final class TripleTapModule extends Module {
 
     private class_243 later(double ticks, Push by) {
         class_243 at = path.isEmpty() ? known(target) : path.get(0);
-        // other players are sent every second tick, so the speed is taken over more than one
-        int n = Math.min(path.size() - 1, 2);
+        // places come every second or third tick: how old the last one is counts as much as how fast they went
+        int same = 1;
+        while (same < path.size() && path.get(same).method_1025(at) < 1e-8) same++;
+        class_243 v = class_243.field_1353;
+        int age = 0;
+        boolean ground = onGround(at);
+        if (same < path.size() && same <= 4) {
+            class_243 before = path.get(same);
+            int until = same + 1;
+            while (until < path.size() && path.get(until).method_1025(before) < 1e-8) until++;
+            int span = until >= path.size() || until - same > 3 ? 2 : until - same;
+            v = at.method_1020(before).method_1021(1.0 / span);
+            if (v.method_1033() > 3) v = class_243.field_1353;
+            else {
+                age = same - 1;
+                // the middle speed of those ticks, gravity went on since
+                if (!ground) v = v.method_1031(0, -0.04 * (span - 1) - 0.08, 0);
+            }
+        }
         double seenAfter = 0;
         if (by != null) {
-            if (by != push || pushSeen < 0) seenAfter = Math.max(1, by.tick + ping() + 1 - tick);
+            if (by != push || pushSeen < 0) seenAfter = Math.max(1, by.tick + ping() + 1 - tick + age);
             else if (tick - pushSeen < 2) seenAfter = 1;
         }
-        class_243 v = n < 1 ? class_243.field_1353 : at.method_1020(path.get(n)).method_1021(1.0 / n);
-        if (v.method_1033() > 3) v = class_243.field_1353;
-        boolean ground = onGround(at);
-        // measured speed is the middle of those ticks, gravity went on since
-        if (!ground) v = v.method_1031(0, -0.04 * n, 0);
-        int all = (int) Math.round(ticks + ping());
+        int all = (int) Math.round(ticks + ping()) + age;
+        return drift(at, v, ground, all, by, seenAfter);
+    }
+
+    /** Speed at the end of the last prediction. */
+    private class_243 endSpeed = class_243.field_1353;
+
+    /** Flies on like a player without keys; the push comes in after so many ticks. */
+    private class_243 drift(class_243 at, class_243 v, boolean ground, int all, Push by, double seenAfter) {
         for (int i = 0; i < Math.min(40, all); i++) {
             if (by != null && seenAfter > 0 && i == (int) Math.max(0, Math.round(seenAfter - 1))) {
                 v = by.lifts && ground ? new class_243(v.field_1352 / 2 + by.by.field_1352, Math.min(0.4, v.field_1351 / 2 + by.by.field_1351), v.field_1350 / 2 + by.by.field_1350) : v.method_1019(by.lifts ? by.by.method_18805(1, 0, 1) : by.by);
@@ -357,6 +384,7 @@ public final class TripleTapModule extends Module {
                 v = new class_243(v.field_1352, -0.08, v.field_1350);
             }
         }
+        endSpeed = v;
         return at;
     }
 
@@ -370,8 +398,25 @@ public final class TripleTapModule extends Module {
 
     /** Best block for a crystal that goes off in that many ticks. */
     private Plan best(double ticks, Push by, boolean more) {
+        class_243 then = later(ticks, by), speed = endSpeed, soon = later(Math.min(ticks, 1), by);
+        return best(then, speed, box(target, soon), box(target, later(Math.max(0, ticks - 2), by)), more);
+    }
+
+    /** Best block when they come down first and are hit up again: the crystal already stands there then. */
+    private Plan prepared() {
+        class_243 down = later(Math.max(3, (nextFull - now()) / 50.0 + 2), push);
+        if (!onGround(down)) return null;
+        class_243 away = down.method_1020(mc.field_1724.method_73189()).method_18805(1, 0, 1);
+        if (away.method_1027() < 0.01) return null;
+        double h = 0.7 * (1.0 - 0.1 * netherite(target));
+        away = away.method_1029().method_1021(h);
+        class_243 then = drift(down, new class_243(away.field_1352, Math.min(0.4, h), away.field_1350), false, 4, null, 0), speed = endSpeed;
+        return best(then, speed, box(target, later(1)), box(target, down).method_1014(0.1), landed + 1 < 3);
+    }
+
+    private Plan best(class_243 then, class_243 speed, class_238 now, class_238 end, boolean more) {
         class_746 p = mc.field_1724;
-        class_243 eye = eye(), then = later(ticks, by), soon = later(Math.min(ticks, 1), by);
+        class_243 eye = eye();
         class_2338 mid = class_2338.method_49638(then);
         double hp = health(p);
         boolean spare = totem(p);
@@ -388,7 +433,6 @@ public final class TripleTapModule extends Module {
             raw.add(new Raw(at, there, boom.method_1022(then) + (there ? 0 : 0.15)));
         }
         raw.sort((a, b) -> Double.compare(a.far, b.far));
-        class_238 now = box(target, soon), end = box(target, later(Math.max(0, ticks - 2), by));
         Plan best = null;
         int looked = 0, nofit = 0, noside = 0, far = 0, weak = 0;
         for (Raw r : raw) {
@@ -418,12 +462,19 @@ public final class TripleTapModule extends Module {
             double s = damage(p, p.method_73189(), r.at, r.there ? null : r.at);
             boolean deadly = s * 1.15 + 0.5 >= hp;
             if (deadly && safe.getValue()) continue;
-            if (s > 6 && safe.getValue() && (d < health(target) || totem(target))) continue;
-            double score = d - s * 0.5 - (deadly && !spare ? 14 : 0) - (r.there ? 0 : 1);
+            if (s > 6 && safe.getValue() && (s > 10 || d < health(target) || totem(target))) continue;
+            double score = d - s * 0.5 - (deadly && !spare ? 14 : 0) - (r.there ? 0 : obsidian >= 2 ? 4 : 1);
             // not another block every moment
             if (plan != null && plan.base.equals(r.at)) score += 1.5;
             if (follow.getValue() && between(r.at, then)) score -= 3;
-            if (more) {
+            if (more && blown == 1) {
+                // the second block carries two crystals: the third has to hit them as well after the second threw them up
+                class_243 next = drift(then, speed.method_1019(blast(target, then, r.at)), false, 10, null, 0);
+                boolean down = onGround(next);
+                // once down they get hit up again first
+                double d3 = damage(target, down ? next.method_1031(0, 1, 0) : next, r.at, r.there ? null : r.at) * (down ? 0.8 : 1);
+                score += Math.min(d3, 14) * 0.8 - 3.0 * Math.max(0, next.method_1022(p.method_73189()) - 3.6);
+            } else if (more) {
                 // the next crystal has to reach them too: better up and towards you than far away
                 class_243 fly = blast(target, then, r.at), next = then.method_1031(fly.field_1352 * 6, 0, fly.field_1350 * 6);
                 score -= 3.0 * Math.max(0, next.method_1022(p.method_73189()) - 3.2);
@@ -572,9 +623,13 @@ public final class TripleTapModule extends Module {
             flickAt = now;
             flickYaw = p.method_36454();
             flickPitch = p.method_36455();
+            // a hand needs longer for a wide turn than for a small one
+            double turn = Math.hypot(wrap(yaw - flickYaw), pitch - flickPitch);
+            flickMs = (float) ((11 - speed.getIntValue()) * 12 * Math.max(0.55, Math.min(1.5, 0.5 + turn / 75)));
         }
-        float way = Math.min(1f, (now - flickAt + Math.max(4, frameTime)) / (float) ((11 - speed.getIntValue()) * 12));
-        float ease = way * way * (3f - 2f * way);
+        float way = Math.min(1f, (now - flickAt + Math.max(4, frameTime)) / flickMs);
+        // starts and lands softly, without a corner in the movement
+        float ease = way * way * way * (way * (way * 6f - 15f) + 10f);
         turn(flickYaw + wrap(yaw - flickYaw) * ease, flickPitch + (pitch - flickPitch) * ease);
         return way >= 1f;
     }
@@ -614,6 +669,8 @@ public final class TripleTapModule extends Module {
     private void attack() {
         ((ItemUseCooldownAccessor) mc).hook$setMissTime(0);
         ((MinecraftClientAccessor) mc).invokeDoAttack();
+        chargeFrom = now();
+        chargeSlot = mc.field_1724.method_31548().method_67532();
     }
 
     // ------------------------------------------------------------------ every tick
@@ -691,13 +748,31 @@ public final class TripleTapModule extends Module {
             push = null;
         }
         if (stage == Stage.ARMED) ready();
-        else if (stage == Stage.BLOW) lift = !rooted() && hits < 9 && !early && now() > nextFull && damage(target, later(0), base, null) < enough() && onGround(path.get(0));
+        else if (stage == Stage.BLOW) lift = !rooted() && hits < 9 && now() > nextFull && damage(target, later(0), base, null) < enough() && onGround(path.get(0));
         else if (stage == Stage.BASE) {
             // the crystal has to come back from the server before it can be blown up
+            if (prepare) {
+                plan = best(4, hitPush(0.7), true);
+                lift = plan == null;
+                return;
+            }
             double wait = Math.max(2 + ping(), early ? 0 : (nextFull - now()) / 50.0);
             plan = best(wait, push, landed + 1 < 3);
             // on the ground the obsidian shields most of them: one more hit to get them up first
-            lift = !rooted() && hits < 9 && (!early || now() > nextFull) && (plan == null || plan.damage < enough());
+            boolean weak = plan == null || plan.damage < enough();
+            // falling fast: it has to be worth it a tick later too
+            if (!weak && !early && !rooted() && damage(target, later(wait + 1), plan.base, plan.click == null ? null : plan.base) < enough() * 0.75) weak = true;
+            if (weak && !early && !rooted() && hits < 9 && ping() >= 4) {
+                Plan next = prepared();
+                if (next != null && next.damage >= enough() && !between(next.base, later(1))) {
+                    plan = next;
+                    weak = false;
+                }
+            }
+            lift = weak && !rooted() && hits < 9 && (!early || now() > nextFull);
+            // nothing for a weak one while they are in the air: it would only protect them
+            if (weak && early && !rooted() && plan != null && plan.damage < enough() * 0.6) plan = null;
+            if (testDummies && !early) note("next " + (plan == null ? "none" : Math.round(plan.damage) + " of " + Math.round(enough())) + " lift " + lift + " full in " + (nextFull - now()) + " charged " + (now() - chargeFrom) + " them " + path.get(0) + " then " + later(wait));
         }
     }
 
@@ -709,21 +784,53 @@ public final class TripleTapModule extends Module {
 
     /** Damage that is worth a crystal: a good one, or the one that finishes them. */
     private double enough() {
-        return Math.min(7, health(target) + 0.5);
+        return Math.min(totem(target) ? 8.5 : 7, health(target) * 1.2 + 1.5);
+    }
+
+    /** When the weapon in the hand started to charge, and the slot it is in. */
+    private long chargeFrom;
+    private int chargeSlot = -1;
+
+    private void watchHand() {
+        int s = mc.field_1724.method_31548().method_67532();
+        if (s == chargeSlot) return;
+        chargeSlot = s;
+        chargeFrom = now();
+    }
+
+    /**
+     * Counted here: after a change of items the game goes on with the speed of the old one until the server answers, and
+     * shows a sword as charged long before it is.
+     */
+    private boolean charged(long soon) {
+        watchHand();
+        boolean axe = mc.field_1724.method_6047().method_31573(class_3489.field_42612);
+        return now() - chargeFrom + soon >= (axe ? 1000 : 590) && (soon > 0 || mc.field_1724.method_7261(0f) > 0.91f);
     }
 
     /** The weapon is charged and you sprint, or that does not work out. */
     private boolean swing() {
         class_746 p = mc.field_1724;
-        if (testDummies) note("swing charge " + p.method_7261(0f) + " sprint " + p.method_5624() + " far " + Math.sqrt(target.method_5829().method_49271(eye())) + " grounds " + onGround(path.get(0)) + onGround(later(0)) + " after " + (now() - nextFull) + " me " + p.method_73189() + " them " + target.method_73189() + " wall " + p.field_5976);
+        if (testDummies) note("swing charge " + (now() - chargeFrom) + " sprint " + p.method_5624() + " far " + Math.sqrt(target.method_5829().method_49271(eye())) + " grounds " + onGround(path.get(0)) + onGround(later(0)) + " after " + (now() - nextFull) + " me " + p.method_73189() + " them " + target.method_73189() + " wall " + p.field_5976);
         if (!liftable()) return false;
-        if (p.method_7261(0f) < 0.91f) return false;
+        if (!charged(0)) return false;
         return p.method_5624() || !follow.getValue() || now() - nextFull > 500;
     }
 
     /** No hit moves them. */
     private boolean rooted() {
         return unmoved >= 2;
+    }
+
+    private final java.util.concurrent.atomic.AtomicInteger pops = new java.util.concurrent.atomic.AtomicInteger();
+
+    @EventListener
+    public void onPacket(hook.event.events.PacketReceiveEvent event) {
+        if (stage == Stage.ARMED) return;
+        if (event.packet instanceof net.minecraft.class_2663 e && e.method_11470() == 35) {
+            class_1309 t = target;
+            if (t != null && mc.field_1687 != null && e.method_11469(mc.field_1687) == t) pops.incrementAndGet();
+        }
     }
 
     /** Did the crystals do something, and is it over? */
@@ -739,7 +846,9 @@ public final class TripleTapModule extends Module {
             LOG.add("landed " + landed);
         }
         open.removeIf(t -> tick - t > ping() + 6);
-        if (landed >= (finish.getValue() ? 7 : 3) || blown >= 10) end("done");
+        // three crystals are the triple tap; more only when they did not pop twice, or to finish them off without a totem
+        int most = !finish.getValue() ? 3 : !has ? 7 : pops.get() >= 2 ? 3 : 6;
+        if (landed >= most || blown >= 10) end("done, " + pops.get() + (pops.get() == 1 ? " pop" : " pops"));
         else if (now() - Math.max(startedAt, Math.max(crystalAt, hitAt)) > 4000 || now() - startedAt > 15000) end("enemy got away");
     }
 
@@ -761,7 +870,7 @@ public final class TripleTapModule extends Module {
         double far = Math.sqrt(target.method_5829().method_49271(eye()));
         boolean near = hitFirst.getValue() && far < p.method_55755() - 0.15;
         if (hitFirst.getValue() && !near && (far > 4 || now() - armedAt < 700)) return false;
-        if (near && p.method_7261(0f) < 0.92f) return false;
+        if (near && !charged(0)) return false;
         // only a hit out of a sprint lifts somebody in full netherite high enough
         if (near && follow.getValue() && !p.method_5624() && p.method_24828() && runUp < 12) {
             // too close to run: a step back first
@@ -777,6 +886,16 @@ public final class TripleTapModule extends Module {
         Push by = near ? hitPush() : null;
         Plan b = best(3 + ping(), by, true);
         if (testDummies) LOG.add("ready me " + p.method_73189() + " sprint " + p.method_5624() + " far " + far + " plan " + b + " then " + later(3 + ping(), by));
+        if (near && ping() >= 3.5 && (b == null || b.damage < 9)) {
+            // the answer takes so long that they would be down again: the crystal first, the hit when it stands
+            Plan first = best(4, hitPush(0.7), true);
+            if (first != null && first.damage >= Math.min(8, health(target) * 0.6)) {
+                prepare = true;
+                plan = first;
+                begin();
+                return false;
+            }
+        }
         if (b == null || b.damage < Math.min(8, health(target) * 0.6)) return near && walking && far > 1.6 && p.method_5624();
         plan = b;
         if (!near) begin();
@@ -784,11 +903,15 @@ public final class TripleTapModule extends Module {
     }
 
     private Push hitPush() {
+        return hitPush(mc.field_1724.method_5624() ? 0.7 : 0.4);
+    }
+
+    private Push hitPush(double power) {
         class_746 p = mc.field_1724;
         double hold = 1.0 - 0.1 * netherite(target), yaw = Math.toRadians(p.method_36454());
         class_243 away = target.method_73189().method_1020(p.method_73189()).method_18805(1, 0, 1);
         away = away.method_1027() < 1e-4 ? new class_243(-Math.sin(yaw), 0, Math.cos(yaw)) : away.method_1029();
-        double h = (p.method_5624() ? 0.7 : 0.4) * hold;
+        double h = power * hold;
         return new Push(tick, new class_243(away.field_1352 * h, h, away.field_1350 * h), true);
     }
 
@@ -816,7 +939,9 @@ public final class TripleTapModule extends Module {
         // obsidian and its crystal go down in one go, also with few frames
         for (int i = 0; i < 3; i++) {
             Stage was = m.stage;
+            m.watchHand();
             m.run();
+            m.watchHand();
             if (!m.isEnabled() || m.target == null || m.stage == was || m.stage == Stage.BASE) break;
         }
     }
@@ -878,6 +1003,7 @@ public final class TripleTapModule extends Module {
                 triedAt = now;
                 use();
                 if (isBase(base)) {
+                    obsidian++;
                     LOG.add("obsidian " + base.method_23854() + " for " + Math.round(plan.damage));
                     go(Stage.CRYSTAL);
                 }
@@ -940,9 +1066,9 @@ public final class TripleTapModule extends Module {
                 // they are still on the way up: at the top it does the most
                 if (waited < 450 + ping() * 50) for (int i = 1; i <= 6; i++) most = Math.max(most, damage(target, later(i), base, null));
                 if (testDummies) note("blow " + Math.round(d) + " of " + Math.round(most) + " at " + later(0) + " waited " + waited);
-                if (!clear && most > d * 1.1 + 0.4) return;
+                if (!clear && most > d * 1.04 + 0.2) return;
                 // a weak one only protects them from the next: rather hit them up again as soon as they are down
-                if (!clear && !early && most < enough() && !rooted() && hits < 9 && waited < 500 && target.method_5858(p) < 12) return;
+                if (!clear && most < enough() * (early ? 0.7 : 1) && !rooted() && hits < 9 && waited < 1200 && target.method_5858(p) < 14) return;
                 // after a second without a chance it goes off anyway, so the way is free again
                 if (d < (rooted() ? 0.5 : 2) && waited < 1000 && !clear) {
                     // they are somewhere else by now: another block
@@ -958,12 +1084,12 @@ public final class TripleTapModule extends Module {
                 }
                 double own = damage(p, p.method_73189(), base, null);
                 boolean deadly = own * 1.15 + 0.5 >= health(p);
-                if (safe.getValue() && (deadly || own > 6 && (d < health(target) || totem(target)))) {
+                if (safe.getValue() && (deadly || own > 6 && (own > 10 || d < health(target) || totem(target)))) {
                     if (testDummies) note("too dangerous " + own);
                     backUntil = now + 150;
                     if (now - stageAt > 1500) {
-                        if (deadly) end("too dangerous for you");
-                        else go(Stage.BASE);
+                        // another block, further away from you
+                        go(Stage.BASE);
                     }
                     return;
                 }
@@ -972,13 +1098,14 @@ public final class TripleTapModule extends Module {
                 // back to the weapon at once, so it is charged again for the next hit
                 InventoryUtil.swap(weapon());
                 blown++;
+                prepare = false;
                 misses = 0;
                 open.add(tick);
                 push = new Push(tick, fly, false);
                 pushSeen = -1;
                 nextFull = now + 515;
                 early = false;
-                LOG.add("crystal " + blown + " at " + (now - startedAt) + " ms for " + Math.round(d) + " own " + Math.round(own) + " of " + health(p) + " me " + p.method_73189() + " base " + base.method_23854());
+                LOG.add("crystal " + blown + " at " + (now - startedAt) + " ms for " + Math.round(d) + " own " + Math.round(own) + " of " + health(p) + " me " + p.method_73189() + " base " + base.method_23854() + " known " + path.get(0) + " then " + later(0) + " v " + (path.size() > 1 ? path.get(0).method_1020(path.get(1)) : "") + (path.size() > 2 ? path.get(1).method_1020(path.get(2)) : "") + " fly " + fly);
                 crystalAt = now;
                 plan = null;
                 go(Stage.BASE);
@@ -995,6 +1122,7 @@ public final class TripleTapModule extends Module {
         Push by = hitPush();
         attack();
         hits++;
+        prepare = false;
         LOG.add("hit me " + mc.field_1724.method_73189() + " them " + target.method_73189() + (startedAt == 0 ? "" : " at " + (now() - startedAt) + " ms") + (by.by.field_1351 > 0.3 ? "" : " low"));
         push = by;
         pushSeen = -1;
@@ -1022,7 +1150,7 @@ public final class TripleTapModule extends Module {
         // two and a half blocks is a good place: in reach, and not too much of your own crystals
         boolean go = then - run * 3 > 2.7 && now > 2.0 && off < 60, back = then + run * 2 < 1.9 && off < 60;
         // a hit out of a sprint comes next
-        if (lift && mc.field_1724.method_7261(3f) >= 0.91f && now > 1.2 && off < 60) go = true;
+        if (lift && charged(150) && now > 1.2 && off < 60) go = true;
         if (now() < backUntil) {
             go = false;
             back = true;

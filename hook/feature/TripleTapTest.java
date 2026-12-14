@@ -34,6 +34,23 @@ final class TripleTapTest {
         new Case("out of reach, walks in", 60, 2, 1, -9, 6.5, "late"),
         new Case("nobody there", 0, 2, 1, 0, 30, "none"),
         new Case("no crystals", 0, 2, 1, 0, 2.6, "empty"),
+        new Case("jumps all the time", 60, 2, 1, 0, 2.6, "jump"),
+        new Case("runs at you", 60, 2, 1, 0, 3.2, "rush"),
+        new Case("in a pit", 60, 2, 1, 0, 2.6, "pit"),
+        new Case("low roof", 60, 2, 1, 0, 2.6, "roof"),
+        new Case("obsidian floor", 60, 2, 1, 0, 2.6, "obby"),
+        new Case("jittery ping", 90, 2, 1, -0.1, 2.6, "jitter"),
+        new Case("prot 4 only", 60, 4, 1, 0, 2.6, ""),
+        new Case("ping 250", 250, 2, 1, 0, 2.6, ""),
+        new Case("two totems", 0, 2, 9, 0, 2.6, ""),
+        new Case("two totems", 60, 2, 9, 0, 2.6, ""),
+        new Case("two totems", 150, 2, 9, 0, 2.6, ""),
+        new Case("two totems prot 4", 60, 4, 9, 0, 2.6, ""),
+        new Case("two totems diamond", 60, 1, 9, 0, 2.6, ""),
+        new Case("two totems strafes", 60, 2, 9, -0.1, 2.6, ""),
+        new Case("two totems iron", 60, 5, 9, 0, 2.6, ""),
+        new Case("stairs up", 60, 2, 1, 0, 2.6, "hill"),
+        new Case("moves at random", 60, 2, 1, 0, 2.6, "random"),
     };
     private static final String ONE = System.getProperty("hook.tt.case", "");
     private static final int LONG = 340;
@@ -51,9 +68,9 @@ final class TripleTapTest {
     }
 
     private static String gear(int a) {
-        String m = a == 1 ? "diamond" : "netherite", s = "";
+        String m = a == 1 ? "diamond" : a == 5 ? "iron" : "netherite", s = "";
         String[][] parts = {{"head", "helmet"}, {"chest", "chestplate"}, {"legs", "leggings"}, {"feet", "boots"}};
-        for (String[] p : parts) s += (s.isEmpty() ? "" : ",") + p[0] + ":{id:\"" + m + "_" + p[1] + "\",components:{\"minecraft:enchantments\":{\"minecraft:" + (p[0].equals("legs") ? "blast_protection" : "protection") + "\":4}}}";
+        for (String[] p : parts) s += (s.isEmpty() ? "" : ",") + p[0] + ":{id:\"" + m + "_" + p[1] + "\",components:{\"minecraft:enchantments\":{\"minecraft:" + (a != 4 && p[0].equals("legs") ? "blast_protection" : "protection") + "\":4}}}";
         return s;
     }
 
@@ -87,6 +104,13 @@ final class TripleTapTest {
             if (!c.extra.equals("empty")) CartTest.cmd("item replace entity @s hotbar.2 with end_crystal 64");
             if (c.extra.equals("wall")) CartTest.cmd("fill -3 151 1 4 154 1 stone");
             if (c.extra.equals("grass")) CartTest.cmd("fill -6 151 -6 6 151 6 short_grass");
+            if (c.extra.equals("pit")) {
+                CartTest.cmd("fill -16 151 -16 16 152 16 stone");
+                CartTest.cmd("fill -3 151 -4 3 152 3 air");
+            }
+            if (c.extra.equals("roof")) CartTest.cmd("fill -16 154 -16 16 154 16 stone");
+            if (c.extra.equals("obby")) CartTest.cmd("fill -16 150 -16 16 150 16 obsidian");
+            if (c.extra.equals("hill")) for (int z = 1; z < 5; z++) CartTest.cmd("fill -6 151 " + z + " 6 " + (150 + z) + " " + z + " stone");
             enemy = null;
             mc.field_1690.field_1894.method_23481(false);
         }
@@ -123,12 +147,14 @@ final class TripleTapTest {
             m.toggle(true);
         }
         int at = (t - start) * 50;
+        if (c.extra.equals("jitter")) PvpTest.ping = 60 + (t * 37 % 80);
         if (enemy != null && killedAt < 0) {
             class_1309 e = enemy;
-            float now = e.method_6032();
+            float now = e.method_6032() + e.method_6067();
             boolean popped = left >= 0 && t > poppedAt + 2 && e.method_6118(class_1304.field_6171).method_7960();
             if (now < hp - 0.05f || popped) LINE.add(at + "ms " + (popped ? "POP" : String.format(java.util.Locale.ROOT, "%.1f", hp) + ">" + String.format(java.util.Locale.ROOT, "%.1f", now)) + " y" + String.format(java.util.Locale.ROOT, "%.1f", e.method_23318() - 151));
             hp = now;
+            if (e.method_23318() > 151.01) LINE.add("t" + at + " y" + String.format(java.util.Locale.ROOT, "%.2f", e.method_23318() - 151));
             if (popped) {
                 pops++;
                 poppedAt = t;
@@ -140,6 +166,17 @@ final class TripleTapTest {
             if (!e.method_5805()) {
                 killedAt = at;
                 LINE.add(at + "ms DEAD");
+            } else if (c.extra.equals("jump") || c.extra.equals("rush") || c.extra.equals("random")) {
+                int tt = t;
+                class_243 me = p.method_73189();
+                mc.method_1576().execute(() -> {
+                    if (!e.method_24828()) return;
+                    class_243 v = e.method_18798(), to = me.method_1020(e.method_73189()).method_18805(1, 0, 1);
+                    double a = (tt / 9) * 2.4;
+                    if (c.extra.equals("jump")) e.method_18799(new class_243(v.field_1352, 0.42, v.field_1350));
+                    else if (c.extra.equals("rush")) e.method_18799(to.method_1033() > 1.5 ? v.method_1019(to.method_1029().method_1021(0.1)) : v);
+                    else e.method_18799(new class_243(v.field_1352 + Math.sin(a) * 0.1, tt % 23 == 0 ? 0.42 : v.field_1351, v.field_1350 + Math.cos(a) * 0.1));
+                });
             } else if (c.run != 0 && t < start + 120 && (c.run < 0 || t > start + 14)) {
                 int tt = t;
                 mc.method_1576().execute(() -> {
@@ -167,7 +204,7 @@ final class TripleTapTest {
             };
             all++;
             if (ok) good++;
-            System.out.println("CARTTEST TT " + (ok ? "ok   " : "FAIL ") + i + " " + c.name + " ping " + c.ping + ": " + (killedAt >= 0 ? "KILLED after " + killedAt + " ms" : "alive") + ", pops " + pops + ", crystals " + used + ", obsidian " + placed + ", off after " + offAt + " ms, fps " + mc.method_47599() + ", slot " + p.method_31548().method_67532() + ", own health at worst " + worst + (p.method_6079().method_7960() ? " TOTEM USED" : ""));
+            System.out.println("CARTTEST TT " + (ok ? "ok   " : "FAIL ") + i + " " + c.name + " ping " + c.ping + ": " + (killedAt >= 0 ? "KILLED after " + killedAt + " ms" : "alive") + ", pops " + pops + ", crystals " + used + ", obsidian " + placed + (pops >= 2 && used <= 3 ? " PERFECT" : "") + ", off after " + offAt + " ms, fps " + mc.method_47599() + ", slot " + p.method_31548().method_67532() + ", own health at worst " + worst + (p.method_6079().method_7960() ? " TOTEM USED" : ""));
             System.out.println("CARTTEST TT      server: " + LINE);
             System.out.println("CARTTEST TT      module: " + TripleTapModule.LOG);
             if (m.isEnabled()) m.toggle(false);
