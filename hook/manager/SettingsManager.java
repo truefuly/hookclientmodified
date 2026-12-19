@@ -248,7 +248,7 @@ public final class SettingsManager {
         } else if (var0 instanceof MinMaxSetting) {
             double var10;
             MinMaxSetting var4 = (MinMaxSetting)var0;
-            JsonObject var7 = var1.getAsJsonObject();
+            JsonObject var7 = SettingsManager.range(var1, var4);
             double var8 = SettingsManager.number(var7.get("min"), var4.getMinValue(), var4.getMaxValue());
             if (var8 > (var10 = SettingsManager.number(var7.get("max"), var4.getMinValue(), var4.getMaxValue()))) {
                 throw new IllegalArgumentException();
@@ -338,7 +338,7 @@ public final class SettingsManager {
             var7.setValue(var1.getAsString());
         } else if (var0 instanceof MinMaxSetting) {
             MinMaxSetting var8 = (MinMaxSetting)var0;
-            JsonObject var17 = var1.getAsJsonObject();
+            JsonObject var17 = SettingsManager.range(var1, var8);
             var8.setCurrentMin(var17.get("min").getAsDouble());
             var8.setCurrentMax(var17.get("max").getAsDouble());
         } else if (var0 instanceof ItemSetting) {
@@ -526,5 +526,14 @@ public final class SettingsManager {
             System.err.println("Hook: couldn't save settings: " + var2.getMessage());
         }
     }
-}
 
+    /** A range used to be a single number in older configs: that becomes a small range around it. */
+    private static JsonObject range(JsonElement json, MinMaxSetting setting) {
+        if (!json.isJsonPrimitive()) return json.getAsJsonObject();
+        double v = SettingsManager.number(json, setting.getMinValue(), setting.getMaxValue());
+        JsonObject o = new JsonObject();
+        o.addProperty("min", Math.max(setting.getMinValue(), v - 0.35));
+        o.addProperty("max", Math.min(setting.getMaxValue(), v + 0.35));
+        return o;
+    }
+}

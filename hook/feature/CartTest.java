@@ -69,6 +69,7 @@ public final class CartTest {
         if ("totem".equals(ONLY)) { TotemTest.tick(mc, p); return; }
         if ("tripletap".equals(ONLY)) { TripleTapTest.tick(mc, p); return; }
         if ("pvp".equals(ONLY)) { PvpTest.tick(mc, p); return; }
+        if ("stunslam".equals(ONLY)) { StunSlamTest.tick(mc, p); return; }
         if ("hitbox".equals(ONLY)) { HitboxTest.tick(mc, p); return; }
         if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
         if ("xbowhl".equals(ONLY)) { xbowHighlight(mc, p); return; }
