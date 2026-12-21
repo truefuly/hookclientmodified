@@ -17,7 +17,7 @@ public final class ModuleLayout {
     private static final Map<Category, List<String>> ORDER = new HashMap<>();
 
     static {
-        tab(Category.COMBAT, "Sword", "Trigger Bot", "Aim Assist", "Auto Clicker", "HitBox", "Shield Breaker", "Movement Sync", "True Jump Reset", "Auto Web");
+        tab(Category.COMBAT, "Sword", "Kill Aura", "Trigger Bot", "Aim Assist", "Auto Clicker", "HitBox", "Shield Breaker", "Movement Sync", "True Jump Reset", "Auto Web");
         tab(Category.COMBAT, "Mace", "Mace Swap", "Spear Macro", "Pearl Catch");
         tab(Category.COMBAT, "Crystal", "Crystal Optimizer", "Auto Crystal", "Triple Tap", "Anchor Macro", "Double Anchor");
         tab(Category.COMBAT, "Cart", "Xbow Cart", "Bow Cart");
@@ -37,7 +37,7 @@ public final class ModuleLayout {
         tab(Category.DONUT, "Underground", "Cave Analyzer", "Tunnel Base Finder", "Tunnel ESP", "Hole ESP", "Deepslate Rotation ESP", "Bedrock ESP");
         tab(Category.DONUT, "Seed", "Seed Cracker");
 
-        tab(Category.MISC, "Movement", "Fly", "Creative");
+        tab(Category.MISC, "Movement", "Fly", "No Fall", "Creative");
         tab(Category.MISC, "Mining", "Auto Miner", "Auto Tool", "Anti Break", "Fast Use");
         tab(Category.MISC, "Survival", "Auto Eat", "Auto Respawn");
         tab(Category.MISC, "Privacy", "Name Protect", "Skin Protect", "Resource Blocker");

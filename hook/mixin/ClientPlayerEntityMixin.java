@@ -42,9 +42,20 @@ extends class_742 {
         super(world, profile);
     }
 
-    @Inject(method={"sendMovementPackets"}, at={@At(value="HEAD")})
+    @Inject(method={"sendMovementPackets"}, at={@At(value="HEAD")}, cancellable=true)
     private void onSendMovementPackets(CallbackInfo ci) {
         EventManager.b(new SendMovementPacketsEvent());
+        class_746 self = (class_746)(Object)this;
+        hook.feature.KillAuraModule.before(self);
+        if (hook.feature.FlyModule.dip(self)) {
+            hook.feature.KillAuraModule.after(self);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method={"sendMovementPackets"}, at={@At(value="RETURN")})
+    private void onMovementSent(CallbackInfo ci) {
+        hook.feature.KillAuraModule.after((class_746)(Object)this);
     }
 
     @Inject(method={"tick"}, at={@At(value="HEAD")})

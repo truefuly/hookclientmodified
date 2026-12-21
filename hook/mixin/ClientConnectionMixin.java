@@ -40,7 +40,7 @@ public class ClientConnectionMixin {
         EventManager.b(event);
         if (event.isCancelled()) {
             ci.cancel();
-        }
+        } else hook.feature.FlyModule.sent(packet);
     }
 }
 

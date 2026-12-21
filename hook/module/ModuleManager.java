@@ -96,6 +96,7 @@ public final class ModuleManager {
 
     public void a() {
         // Combat: things that help in a fight
+        this.in(Category.COMBAT, new hook.feature.KillAuraModule());
         this.in(Category.COMBAT, new TriggerBotModule());
         this.in(Category.COMBAT, new HitboxModule());
         this.in(Category.COMBAT, new AutoCrystalModule());
@@ -125,6 +126,7 @@ public final class ModuleManager {
         this.in(Category.MISC, new hook.phone.PhoneModule());
         this.in(Category.MISC, new FastPlaceModule());
         this.in(Category.MISC, new FlyModule());
+        this.in(Category.MISC, new hook.feature.NoFallModule());
         this.in(Category.MISC, new AutoToolModule());
         this.in(Category.MISC, new SwingSpeedModule());
         this.in(Category.VISUALS, new hook.killfx.VisualsModule());

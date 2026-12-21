@@ -185,7 +185,7 @@ public final class SettingHelp {
         "HUD Lyrics|Cinematic fade|Lines fade in and out smoothly",
         "HUD Lyrics|Soft shadow|A soft shadow behind the text",
         "HUD Lyrics|Bounce|A small bounce on every new line",
-        "Fly|Fly Speed|How fast you fly. 1 = normal",
+        "Fly|Fly Speed|How fast you fly. 0.1 = like creative",
         // Finders
         "Block ESP|Blocks|Tick the blocks you want to see, each with its own colour",
         "Block Notifier|Blocks To Find|Blocks that trigger an alert when a chunk with them loads",

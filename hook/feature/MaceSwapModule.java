@@ -88,6 +88,12 @@ public final class MaceSwapModule extends Module {
         return !m.onlySmash.getValue() || class_9362.method_58659(m.mc.field_1724);
     }
 
+    /** True while a smash hit may be wanted: No Fall must not end the fall then. */
+    public static boolean needsFall() {
+        MaceSwapModule m = instance;
+        return m != null && m.isEnabled() && m.mc.field_1724 != null && m.findMace() >= 0;
+    }
+
     /** Hands a pending switch-back slot over to another module (so only one of them swaps back). */
     public static int takeReturnSlot() {
         MaceSwapModule m = instance;
