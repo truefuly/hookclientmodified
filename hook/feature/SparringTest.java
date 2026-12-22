@@ -27,6 +27,37 @@ final class SparringTest {
     private static int[] gaps = new int[8];
 
     private static boolean deaths;
+    private static volatile int sent, came, weak, safe;
+
+    /** Tests: a bad line (hook.duel.ping, both ways together, in ms) and a slow server (hook.duel.lag, ms more per tick); counts what becomes of every hit. */
+    private static void line() {
+        net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((p, w, hand, e, at) -> {
+            if (w.method_8608()) sent++;
+            else if (!p.method_5477().getString().equals("SlamBot") && e instanceof class_3222 b) {
+                came++;
+                if (p.method_7261(0.5F) < 0.9F) weak++;
+                if (b.field_6008 > 10) safe++;
+            }
+            return net.minecraft.class_1269.field_5811;
+        });
+        int lag = Integer.getInteger("hook.duel.lag", 0), ping = Integer.getInteger("hook.duel.ping", 0) / 2;
+        if (lag > 0) net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(x -> { try { Thread.sleep(lag); } catch (InterruptedException e) { } });
+        if (ping <= 0) return;
+        try {
+            var net = class_310.method_1551().method_1562().method_48296();
+            for (var f : net.minecraft.class_2535.class.getDeclaredFields()) if (f.getType() == io.netty.channel.Channel.class) {
+                f.setAccessible(true);
+                ((io.netty.channel.Channel) f.get(net)).pipeline().addBefore("packet_handler", "slow", new io.netty.channel.ChannelDuplexHandler() {
+                    @Override public void channelRead(io.netty.channel.ChannelHandlerContext c, Object m) { c.executor().schedule(() -> { c.fireChannelRead(m); }, ping, java.util.concurrent.TimeUnit.MILLISECONDS); }
+                    @Override public void write(io.netty.channel.ChannelHandlerContext c, Object m, io.netty.channel.ChannelPromise p) { c.executor().schedule(() -> { c.writeAndFlush(m, p); }, ping, java.util.concurrent.TimeUnit.MILLISECONDS); }
+                });
+                System.out.println("CARTTEST BOT line with " + ping * 2 + " ms");
+            }
+        } catch (Exception e) {
+            System.out.println("CARTTEST BOT no slow line: " + e);
+        }
+    }
+
     static void start(String name) {
         // the other test player gets up again at once when it dies: only this event shows that the fight is over
         if (!deaths) net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((who, by) -> {
@@ -34,13 +65,17 @@ final class SparringTest {
             foeDeaths++;
             if (!ENDLESS) foeDead = true;
         });
+        if (!deaths) line();
         deaths = true;
+        sent = came = weak = safe = 0;
         foeDeaths = 0;
         style = name;
         tick = looks = down30 = down45 = back = off = hits = crits = sprintHits = hurts = foeSwings = dealtRow = takenRow = bestRow = worstRow = 0;
         reset = 0;
         dealt = taken = 0;
         shakeUp = shake = pitchSum = pitchMax = speedMax = wantShake = gapSum = hpSum = 0;
+        near = farTicks = farDown = 0;
+        farSum = farMax = 0;
         foeUsed = refill = mePops = nextCrystal = 0;
         meTotems = -1;
         why.clear();
@@ -69,6 +104,14 @@ final class SparringTest {
             if (ty * turnYaw0 < 0 && Math.abs(ty) > 0.6 && Math.abs(turnYaw0) > 0.6) back++;
             pitchSum += pitch;
             pitchMax = Math.max(pitchMax, pitch);
+            if (dist > 5) {
+                double level = Math.toDegrees(Math.atan2(p.method_23320() - foe.method_23320(), dist)), low = pitch - level;
+                farTicks++;
+                farSum += low;
+                farMax = Math.max(farMax, low);
+                if (low > 8) farDown++;
+                if (Boolean.getBoolean("hook.duel.log") && tick % 4 == 0) System.out.println(String.format(Locale.ROOT, "CARTTEST WALK %d dist %.1f pitch %.0f his head %.0f off %.0f", tick, dist, pitch, level, class_3532.method_15338(wy - yaw)));
+            }
             if (pitch > 30) down30++;
             if (pitch > 45) down45++;
             if (pitch > 38 && Boolean.getBoolean("hook.duel.log")) System.out.println(String.format(Locale.ROOT, "CARTTEST DOWN %d pitch %.0f dist %.2f me y %.2f foe y %.2f off %.0f ground %b", tick, pitch, dist, p.method_23318() - 200, foe.method_23318() - 200, class_3532.method_15338(wy - yaw), p.method_24828()));
@@ -98,7 +141,7 @@ final class SparringTest {
     static String result() {
         int n = Math.max(1, looks);
         if (style.startsWith("duelcpvp")) return String.format(Locale.ROOT, "%s ratio %.2f he used %d totems%s, I used %d (own fault %d, health %.1f), after %.1f s | his crystals %d (no spot %d) | sword hits %d got %d | pitch avg %.0f shake %.2f gap %.1f %s", style, foeUsed / (double) Math.max(1, mePops), foeUsed, foeDead ? " and DIED" : "", mePops, why.getOrDefault("me:explosion.player by me", 0) + why.getOrDefault("me:badRespawnPoint", 0), hpSum / n, tick / 20.0, foePlaced, foeNoSpot, hits, hurts, pitchSum / n, shake / n, gapSum / n, why);
-        return String.format(Locale.ROOT, "%s dealt %.1f taken %.1f | hits %d (crit %d, sprint %d) got %d of %d swings, best combo %d, worst %d | pitch avg %.0f max %.0f, over 30: %d%%, over 45: %d%% | shake %.2f (up/down %.2f, needed %.2f) turns back %d%% top %.0f/s, off target %d%% | gap %.1f %s",
+        return String.format(Locale.ROOT, "walk: below his head %.1f max %.0f, over 8: %d%% of %d | ", farSum / Math.max(1, farTicks), farMax, farDown * 100 / Math.max(1, farTicks), farTicks) + "sent " + sent + " came " + came + " weak " + weak + " too early " + safe + " | " + String.format(Locale.ROOT, "%s dealt %.1f taken %.1f | hits %d (crit %d, sprint %d) got %d of %d swings, best combo %d, worst %d | pitch avg %.0f max %.0f, over 30: %d%%, over 45: %d%% | shake %.2f (up/down %.2f, needed %.2f) turns back %d%% top %.0f/s, off target %d%% | gap %.1f %s",
             style, dealt, taken, hits, crits, sprintHits, hurts, foeSwings, bestRow, worstRow, pitchSum / n, pitchMax, down30 * 100 / n, down45 * 100 / n, shake / n, shakeUp / n, wantShake / n, back * 100 / n, speedMax, off * 100 / n, gapSum / n, java.util.Arrays.toString(gaps));
     }
 
@@ -118,8 +161,29 @@ final class SparringTest {
                 if (++since == 1 || since == 3 || since == 6 || since == 9) System.out.println(String.format(Locale.ROOT, "CARTTEST BACK %d +%d moved %.2f speed %.2f up %.2f", tick, since, Math.hypot(b.method_23317() - hx, b.method_23321() - hz), b.method_18798().method_37267(), b.method_18798().field_1351));
                 if (since == 1) { hx = b.method_23317(); hz = b.method_23321(); }
             }
+            if (style.endsWith("walk") || style.equals("duelcpvp4")) away(b, me);
             think(srv, b, me);
         });
+    }
+
+    /** He gets away again and again: the other player has to walk to him over hills. */
+    private static int near, away;
+    private static double farSum, farMax;
+    private static int farTicks, farDown;
+    private static void away(class_3222 b, class_3222 me) {
+        near = b.method_5739(me) < 5 ? near + 1 : near;
+        away++;
+        if (near < 60 && away < 160 && tick != 3) return;
+        away = 0;
+        near = 0;
+        for (int i = 0; i < 40; i++) {
+            double a = random.nextDouble() * Math.PI * 2, far = 10 + random.nextInt(6), x = Math.floor(me.method_23317() + Math.cos(a) * far) + 0.5, z = Math.floor(me.method_23321() + Math.sin(a) * far) + 0.5;
+            if (Math.abs(x) > 38 || Math.abs(z) > 38) continue;
+            int y = 214;
+            while (y > 190 && b.method_51469().method_22347(new net.minecraft.class_2338((int) Math.floor(x), y - 1, (int) Math.floor(z)))) y--;
+            b.method_5859(x, y, z);
+            return;
+        }
     }
 
     private static void count(class_3222 b, class_3222 me) {
@@ -277,11 +341,16 @@ final class SparringTest {
             var dirt = net.minecraft.class_2246.field_10566.method_9564();
             var air = net.minecraft.class_2246.field_10124.method_9564();
             var p = new net.minecraft.class_2338.class_2339();
+            var log = net.minecraft.class_2246.field_10431.method_9564();
             Random r = new Random(77);
             double[][] holes = new double[14][];
             for (int i = 0; i < holes.length; i++) holes[i] = new double[]{r.nextInt(40) - 20, 200 - r.nextInt(3), r.nextInt(40) - 14, 2.5 + r.nextInt(3)};
             for (int x = -44; x <= 44; x++) for (int z = -44; z <= 44; z++) for (int y = 0; y < 216; y++) {
                 var want = y > 199 ? air : y == 199 ? grass : dirt;
+                if (kind == 4) {
+                    int top = 200 + (int) Math.floor(2.2 * Math.sin(x * 0.23 + 1) + 2.2 * Math.cos(z * 0.19) + 0.5);
+                    want = y < top ? dirt : y == top ? grass : y <= top + 3 && Math.floorMod(x * 31 + z * 17, 53) == 0 ? log : air;
+                }
                 if (kind == 2 && y > 190) for (double[] h : holes) if ((x - h[0]) * (x - h[0]) + (y - h[1]) * (y - h[1]) + (z - h[2]) * (z - h[2]) < h[3] * h[3]) want = air;
                 if (kind == 3 && y > 191 && x >= -3 && x <= 3 && z >= -1 && z <= 14) want = air;
                 if (w.method_8320(p.method_10103(x, y, z)) != want) w.method_8652(p, want, 2 | 16);
@@ -354,6 +423,7 @@ final class SparringTest {
             run(srv, "attack once");
             foeSwings++;
         }
+        if (style.endsWith("walk")) jump |= ground && b.field_5976;
         if (style.startsWith("duelcpvp")) {
             jump |= ground && b.field_5976;
             stuck = b.method_73189().method_1022(me.method_73189()) > 4.5 ? stuck + 1 : 0;
