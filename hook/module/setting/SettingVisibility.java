@@ -11,7 +11,14 @@ import java.util.function.BooleanSupplier;
 public final class SettingVisibility {
     private static final Map<Setting, BooleanSupplier> RULES = new WeakHashMap<Setting, BooleanSupplier>();
 
+    private static final Map<Setting, Boolean> ADVANCED = new WeakHashMap<Setting, Boolean>();
+
     private SettingVisibility() {
+    }
+
+    /** Sits behind "More Settings". */
+    public static boolean isAdvanced(Setting s) {
+        return ADVANCED.containsKey(s);
     }
 
     public static void set(Setting var0, BooleanSupplier var1) {
@@ -24,6 +31,7 @@ public final class SettingVisibility {
     public static void advanced(BooleanSupplier shown, Setting... settings) {
         for (Setting s : settings) {
             if (s == null) continue;
+            ADVANCED.put(s, Boolean.TRUE);
             BooleanSupplier old = RULES.get(s);
             RULES.put(s, old == null ? shown : () -> shown.getAsBoolean() && old.getAsBoolean());
         }

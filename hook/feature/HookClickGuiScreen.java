@@ -20,11 +20,9 @@
 package hook.feature;
 
 import hook.Hook;
-import hook.feature.ColorListEditorScreen;
 import hook.feature.HookUiController;
 import hook.feature.MinecraftUiRenderer;
 import hook.feature.NameProtectModule;
-import hook.feature.StorageColorPickerScreen;
 import hook.feature.UiAudio;
 import hook.halloween.Halloween;
 import hook.halloween.HalloweenMusic;
@@ -61,6 +59,18 @@ implements HookUiController.UiDataSource {
         this.ui.testPage(module);
     }
 
+    public void testPicker() {
+        this.ui.testPicker();
+    }
+
+    public boolean testClick(String name, float across, int button) {
+        return this.ui.testClick(name, across, button);
+    }
+
+    public void testPickerClose() {
+        this.ui.testPickerClose();
+    }
+
     public void openFriends() {
         this.ui.openFriends();
     }
@@ -86,7 +96,6 @@ implements HookUiController.UiDataSource {
         this.ui.testTab(category);
     }
     private boolean freshOpen = true;
-    private boolean inEditor;
     private boolean finishPending;
     private Runnable afterClose;
     private List<class_1792> items;
@@ -107,7 +116,6 @@ implements HookUiController.UiDataSource {
     protected void method_25426() {
         this.ui.onOpen(this.freshOpen);
         this.freshOpen = false;
-        this.inEditor = false;
         this.afterClose = null;
         this.syncAmbience();
     }
@@ -115,7 +123,7 @@ implements HookUiController.UiDataSource {
     private boolean ambienceWanted() {
         class_437 var1;
         class_437 class_4372 = var1 = Hook.mc == null ? null : Hook.mc.field_1755;
-        return var1 == this ? !this.ui.isClosing() : this.inEditor && (var1 instanceof ColorListEditorScreen || var1 instanceof StorageColorPickerScreen);
+        return var1 == this && !this.ui.isClosing();
     }
 
     public boolean showing() {
@@ -318,16 +326,6 @@ implements HookUiController.UiDataSource {
         }
         catch (Throwable var3) {
             return null;
-        }
-    }
-
-    @Override
-    public void openStorage(StorageBlocksSetting var1) {
-        this.inEditor = true;
-        if (var1.isColorOnly() && !var1.entries().isEmpty()) {
-            this.field_22787.method_1507((class_437)new StorageColorPickerScreen(this, var1.entries().get(0)));
-        } else {
-            this.field_22787.method_1507((class_437)new ColorListEditorScreen(var1));
         }
     }
 

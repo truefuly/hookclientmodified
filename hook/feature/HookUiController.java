@@ -55,14 +55,14 @@ public final class HookUiController {
     private static final float CARD_GAP = 12.0f;
     private static final float ROW_GAP = 8.0f;
     private static final float PANEL_R = 22.0f;
-    private static final int TEXT = UiRenderer.argb(1.0f, 244, 245, 247);
-    private static final int SUB = UiRenderer.white(0.56f);
+    static final int TEXT = UiRenderer.argb(1.0f, 244, 245, 247);
+    static final int SUB = UiRenderer.white(0.56f);
     private static final int FAINT = UiRenderer.white(0.34f);
-    private static final int INK = UiRenderer.argb(1.0f, 22, 23, 27);
-    private final UiDataSource host;
+    static final int INK = UiRenderer.argb(1.0f, 22, 23, 27);
+    final UiDataSource host;
     private final ConfigUiScreen configs = new ConfigUiScreen();
     private final FriendsUiScreen friends = new FriendsUiScreen();
-    private final Map<String, float[]> anims = new HashMap<String, float[]>();
+    final Map<String, float[]> anims = new HashMap<String, float[]>();
     private final List<ClickRegion> hits = new ArrayList<ClickRegion>();
     private final List<UiParticleState> particles = new ArrayList<UiParticleState>();
     private final Map<Setting, float[]> tracks = new IdentityHashMap<Setting, float[]>();
@@ -79,14 +79,14 @@ public final class HookUiController {
     private boolean closing;
     private long last;
     private float dt;
-    private float time = (float)(Math.random() * 1000.0);
-    private double mx;
-    private double my;
+    float time = (float)(Math.random() * 1000.0);
+    double mx;
+    double my;
     private int sw;
     private int sh;
-    private float u = 1.0f;
+    float u = 1.0f;
     private float wx;
-    private float wy;
+    float wy;
     private float offX;
     private float offY;
     private boolean posLoaded;
@@ -95,22 +95,18 @@ public final class HookUiController {
     private double grabY;
     private String query = "";
     private boolean searchFocus;
-    private float caretT;
-    private StringSetting editing;
-    private BindSetting listening;
-    private Module listeningModule;
-    private Setting sliding;
+    float caretT;
+    StringSetting editing;
+    BindSetting listening;
+    Module listeningModule;
+    Setting sliding;
     private int slideKnob;
     private final float[] gridScroll = new float[2];
     private final float[] pageScroll = new float[2];
-    private final float[] pickScroll = new float[2];
     private float gridMax;
     private float pageMax;
-    private float pickMax;
     private final float[] gridRect = new float[4];
     private final float[] pageRect = new float[4];
-    private final float[] pickRect = new float[4];
-    private ItemSetting picking;
     private RgbSetting coloring;
     private int colorDrag;
     private final float[] hsv = new float[3];
@@ -118,10 +114,8 @@ public final class HookUiController {
     private final float[] svRect = new float[4];
     private final float[] hueRect = new float[4];
     private final float[] alphaRect = new float[4];
-    private String pickQuery = "";
-    private List<?> pickItems;
     private int layerNow;
-    private float[] hitClip;
+    float[] hitClip;
     private String tip;
     private float tipX;
     private float tipY;
@@ -238,7 +232,7 @@ public final class HookUiController {
             this.editing = null;
             this.listening = null;
             this.sliding = null;
-            this.picking = null;
+            this.blockPicker.drop();
             this.tabT = 0.0f;
             UiAudio.play(UiAudio.Cue.GUI_OPEN);
         } else {
@@ -267,7 +261,7 @@ public final class HookUiController {
     }
 
     public boolean isTyping() {
-        return this.configs.active() || this.friends.active() || this.searchFocus || this.editing != null || this.listening != null || this.picking != null || this.coloring != null;
+        return this.configs.active() || this.friends.active() || this.searchFocus || this.editing != null || this.listening != null || this.blockPicker.active() || this.coloring != null;
     }
 
     public void render(UiRenderer var1, int var2, int var3, double var4, double var6, float var8) {
@@ -344,20 +338,21 @@ public final class HookUiController {
             this.drawTip(var1);
         }
         this.layerNow = 1;
-        this.drawPicker(var1);
-        this.drawColorPicker(var1);
+        this.blockPicker.draw(var1);
         this.layerNow = 2;
+        this.drawColorPicker(var1);
+        this.layerNow = 3;
         this.configs.render(var1, this.mainX(), this.wy, this.mainW(), this.mainH(), this.u, this.dt, this.mx, this.my, !this.closing && this.vis >= 0.6f);
         this.friends.render(var1, this.mainX(), this.wy, this.mainW(), this.mainH(), this.u, this.dt, this.mx, this.my, !this.closing && this.vis >= 0.6f);
         var1.popAlpha();
         var1.popTransform();
     }
 
-    private float d(float var1) {
+    float d(float var1) {
         return var1 * this.u;
     }
 
-    private float an(String var1, float var2, float var3) {
+    float an(String var1, float var2, float var3) {
         float[] var4 = this.anims.computeIfAbsent(var1, var1x -> new float[]{var2});
         var4[0] = var4[0] + (var2 - var4[0]) * (1.0f - (float)Math.exp(-var3 * this.dt));
         if (Math.abs(var2 - var4[0]) < 5.0E-4f) {
@@ -451,15 +446,15 @@ public final class HookUiController {
         return this.wx;
     }
 
-    private float mainX() {
+    float mainX() {
         return this.wx + this.d(250.0f);
     }
 
-    private float mainW() {
+    float mainW() {
         return this.d(750.0f);
     }
 
-    private float mainH() {
+    float mainH() {
         return this.d(630.0f);
     }
 
@@ -524,6 +519,30 @@ public final class HookUiController {
     public void testPage(Module var1) {
         this.page = var1;
         this.tabT = 10.0f;
+    }
+
+    /** Self-test: the picker of the first block list or item of the open page. */
+    public void testPicker() {
+        for (Setting s : this.page.getSettings()) {
+            if (s instanceof StorageBlocksSetting q) { this.blockPicker.open(q); return; }
+            if (s instanceof ItemSetting q) { this.blockPicker.open(q); return; }
+        }
+    }
+
+    /** Self-test: a click on the tile of a setting, across = 0 left to 1 right. */
+    public boolean testClick(String name, float across, int button) {
+        for (Setting s : this.page.getSettings()) if (SettingTiles.nameOf(s).equals(name)) {
+            float[] b = this.tiles.spots.get(s);
+            if (b == null) return false;
+            this.mouseClicked(b[0] + b[2] * across, b[1] + b[3] * (s instanceof NumberSetting ? 0.75f : s instanceof ModeSetting<?> ? 0.7f : 0.5f), button);
+            this.mouseReleased(b[0] + b[2] * across, b[1] + b[3] * 0.75f, button);
+            return true;
+        }
+        return false;
+    }
+
+    public void testPickerClose() {
+        this.blockPicker.drop();
     }
 
     public void openFriends() {
@@ -860,7 +879,7 @@ public final class HookUiController {
         return m instanceof SchematicBuilderModule ? net.minecraft.class_1802.field_20390 : net.minecraft.class_1802.field_8449;
     }
 
-    private void toggle(UiRenderer var1, float var2, float var3, float var4, float var5, float var6, float var7) {
+    void toggle(UiRenderer var1, float var2, float var3, float var4, float var5, float var6, float var7) {
         float var8 = UiEasing.inOut(var6);
         int var9 = UiEasing.mix(UiRenderer.white(0.1f + 0.05f * var7), UiPalette.accent(0.93f), var8);
         var1.round(var2, var3, var4, var5, var5 / 2.0f, var9);
@@ -890,6 +909,42 @@ public final class HookUiController {
         this.listening = null;
         UiAudio.play(UiAudio.Cue.OPEN);
     }
+
+    final BlockPicker blockPicker = new BlockPicker(this);
+    private final SettingTiles tiles = new SettingTiles(this);
+    /** Measures texts while the page is laid out. */
+    private UiRenderer pen;
+
+    /** The short glow after a setting went back to its default. */
+    void flash(UiRenderer r, Setting st, float x, float y, float w, float h) {
+        float a = Math.max(0.0f, 1.0f - (System.currentTimeMillis() - this.resetFlash.getOrDefault(st, 0L)) / 650.0f);
+        if (a > 0.0f) r.round(x, y, w, h, this.d(14.0f), UiPalette.accent(0.22f * a));
+    }
+
+    static boolean resettable(Setting st) {
+        return st instanceof BooleanSetting || st instanceof NumberSetting || st instanceof ModeSetting<?> || st instanceof RgbSetting;
+    }
+
+    void resetTile(Setting st) {
+        if (!changed(st)) return;
+        resetOne(st);
+        this.resetFlash.put(st, System.currentTimeMillis());
+        UiAudio.play(UiAudio.Cue.TICK);
+    }
+
+    /** Rests the mouse on a tile: its description comes up below. */
+    void explain(UiRenderer r, Setting st, float x, float y, float w, float h) {
+        String desc = st.getDescription() == null ? "" : st.getDescription().toString();
+        if (desc.isEmpty()) { if (this.tipRow != null && this.tipRow != st) this.tipRow = null; return; }
+        if (this.tipRow != st) { this.tipRow = st; this.tipSince = System.currentTimeMillis(); }
+        this.tipHeld = true;
+        this.tipText = desc;
+        this.rowTipW = this.d(380.0f);
+        this.rowTipX = Math.min(x, this.pageRect[0] + this.pageRect[2] - this.rowTipW);
+        this.rowTipY = y + h + this.d(5.0f);
+    }
+
+    private boolean tipHeld;
 
     private Module resetArmed;
     private long resetArmedAt;
@@ -927,7 +982,7 @@ public final class HookUiController {
         if (var2 instanceof NewFeature) {
             HalloweenGhostOverlay.newBadge(var1, var10 + var9 + this.d(26.0f) + var19, var11 + this.d(3.0f), this.d(19.0f), this.time, 1.0f);
         }
-        var1.text(var1.ellipsize(var18, var5 - this.d(300.0f), this.d(12.0f), 0), var10 + var9 + this.d(17.0f), var11 + this.d(27.0f), this.d(12.0f), 0, SUB);
+        var1.text(var1.ellipsize(var18, var5 - this.d(var16 ? 300.0f : 470.0f), this.d(12.0f), 0), var10 + var9 + this.d(17.0f), var11 + this.d(27.0f), this.d(12.0f), 0, SUB);
         float var20 = this.d(52.0f);
         float var21 = this.d(28.0f);
         float var22 = var3 + var5 - this.d(24.0f) - var20;
@@ -947,6 +1002,10 @@ public final class HookUiController {
             float rw = var1.textWidth(rl, this.d(12.0f), 0) + this.d(24.0f);
             float rx = var22 - this.d(12.0f) - var1.textWidth("Disabled", this.d(12.0f), 0) - this.d(16.0f) - rw;
             float ry = var23 + (var21 - rh) / 2.0f;
+            for (Setting s : var2.getSettings()) if (s instanceof BindSetting key && key.isModuleKey()) {
+                this.tiles.key(var1, key, var2, rx - this.d(8.0f), ry + rh / 2.0f, this.listening == key, var7);
+                break;
+            }
             boolean rhot = var7 && this.hot(rx, ry, rw, rh);
             float ra = this.an("page:reset", rhot ? 1.0f : 0.0f, 15.0f);
             int bg = armed ? UiRenderer.argb(0.30f + 0.2f * ra, 225, 70, 70) : UiRenderer.white(0.06f + 0.06f * ra);
@@ -980,12 +1039,13 @@ public final class HookUiController {
         this.pageRect[1] = var38;
         this.pageRect[2] = var26;
         this.pageRect[3] = var27;
-        List<Object> var28 = this.pageItems(var2);
+        this.pen = var1;
+        List<Object> var28 = SettingTiles.arrange(var2, this.pageItems(var2), HookUiController::isCustomColor);
         float var29 = 0.0f;
         for (Object var31 : var28) {
-            var29 += this.itemHeight(var31, var26) + this.d(8.0f);
+            var29 += this.itemHeight(var31, var26) + this.d(12.0f);
         }
-        var29 = Math.max(0.0f, var29 - this.d(8.0f)) + this.d(18.0f);
+        var29 = Math.max(0.0f, var29 - this.d(12.0f)) + this.d(18.0f);
         this.pageMax = Math.max(0.0f, var29 - var27);
         float var40 = this.scroll(this.pageScroll, this.pageMax);
         var1.pushClip(var37 - this.d(10.0f), var38, var26 + this.d(20.0f), var27);
@@ -1001,6 +1061,8 @@ public final class HookUiController {
                     this.drawRow(var1, var2, (Setting)var33, var37, var41 - (1.0f - e) * this.d(18.0f), var26, this.d(62.0f), var7 && e > 0.95f);
                     var1.popAlpha();
                     var1.popClip();
+                } else if (var33 instanceof SettingTiles.Group g) {
+                    this.tiles.draw(var1, var2, g, var37, var41, var26, var7);
                 } else if (var33 instanceof Setting) {
                     Setting var35 = (Setting)var33;
                     this.drawRow(var1, var2, var35, var37, var41, var26, var34, var7);
@@ -1016,11 +1078,13 @@ public final class HookUiController {
                     this.section(var1, (String)var33, var37, var41, var26);
                 }
             }
-            var41 += var34 + this.d(8.0f);
+            var41 += var34 + this.d(12.0f);
         }
         this.hitClip = null;
         var1.popClip();
         this.scrollbar(var1, var37 + var26 + this.d(4.0f), var38, var27, var40, this.pageMax, var29, this.pageScroll);
+        if (!this.tipHeld) this.tipRow = null;
+        this.tipHeld = false;
         if (var7) this.drawRowTip(var1);
         else this.tipRow = null;
     }
@@ -1086,6 +1150,7 @@ public final class HookUiController {
         if (isCustomColor(var1)) {
             return Math.max(0.0f, (this.d(62.0f) + this.d(8.0f)) * this.customAppear - this.d(8.0f));
         }
+        if (var1 instanceof SettingTiles.Group g) return this.tiles.height(this.pen, g, var2);
         if (var1 instanceof Setting) {
             return this.d(62.0f);
         }
@@ -1221,11 +1286,9 @@ public final class HookUiController {
         }
     }
 
-    private void section(UiRenderer var1, String var2, float var3, float var4, float var5) {
-        float var6 = var4 + this.d(8.0f);
-        var1.text(var2.toUpperCase(Locale.ROOT), var3 + this.d(6.0f), var6, this.d(10.5f), 1, UiRenderer.white(0.42f));
-        float var7 = var1.textWidth(var2.toUpperCase(Locale.ROOT), this.d(10.5f), 1);
-        var1.rect(var3 + this.d(16.0f) + var7, var6 + this.d(7.0f), var5 - var7 - this.d(22.0f), Math.max(1.0f, this.u), UiRenderer.white(0.06f));
+    private void section(UiRenderer r, String title, float x, float y, float width) {
+        r.round(x + this.d(2.0f), y + this.d(7.0f), this.d(3.0f), this.d(13.0f), this.d(1.5f), UiPalette.accent(0.95f));
+        r.text(title, x + this.d(13.0f), y + this.d(6.0f), this.d(14.0f), 1, TEXT);
     }
 
     private void drawThemes(UiRenderer var1, float var2, float var3, float var4, boolean var5) {
@@ -1297,7 +1360,7 @@ public final class HookUiController {
     }
 
     /** A setting that is not at its default value. */
-    private static boolean changed(Setting s) {
+    static boolean changed(Setting s) {
         try {
             if (s instanceof BooleanSetting b) return b.getValue() != b.getDefaultValue();
             if (s instanceof NumberSetting n) return Math.abs(n.getValue() - n.getDefaultValue()) > 1.0E-9;
@@ -1373,6 +1436,7 @@ public final class HookUiController {
         // full description when the row is hovered a moment and its text is cut off
         if (live && this.hot(x, y, w, h) && !desc.isEmpty() && r.textWidth(desc, this.d(11.5f), 0) > textMax) {
             if (this.tipRow != st) { this.tipRow = st; this.tipSince = System.currentTimeMillis(); }
+            this.tipHeld = true;
             this.tipText = desc;
             this.rowTipX = x + pad;
             this.rowTipY = y + h - this.d(4.0f);
@@ -1681,12 +1745,12 @@ public final class HookUiController {
             var1.text(var103, var69 + this.d(36.0f), var18 - this.d(7.5f), this.d(12.5f), 1, TEXT);
             var1.icon(UiIcon.CHEVRON_RIGHT, var69 + var49 - this.d(10.0f) - var111, var18 - var111 / 2.0f, var111, UiRenderer.white(0.4f + 0.4f * var94));
             if (var8) {
-                this.hit(var69, var78, var49, var59, var2x -> this.host.openStorage(var29));
+                this.hit(var69, var78, var49, var59, var2x -> this.blockPicker.open(var29));
             }
         }
     }
 
-    private void slider(UiRenderer var1, Setting var2, float var3, float var4, float var5, float var6, float var7, float var8) {
+    void slider(UiRenderer var1, Setting var2, float var3, float var4, float var5, float var6, float var7, float var8) {
         float var12;
         this.tracks.put(var2, new float[]{var3, var5});
         float var9 = this.d(6.0f);
@@ -1717,7 +1781,7 @@ public final class HookUiController {
         var1.textCentered(var1.ellipsize(var2, var5 - this.d(10.0f), this.d(12.0f), 1), var3 + var5 / 2.0f, var4 - this.d(7.0f), this.d(12.0f), 1, TEXT);
     }
 
-    private void field(UiRenderer var1, float var2, float var3, float var4, float var5, String var6, String var7, boolean var8, float var9, UiIcon var10) {
+    void field(UiRenderer var1, float var2, float var3, float var4, float var5, String var6, String var7, boolean var8, float var9, UiIcon var10) {
         var1.round(var2, var3, var4, var5, Math.min(var5 / 2.0f, this.d(12.0f)), UiRenderer.white(0.04f + 0.04f * var9));
         var1.outline(var2, var3, var4, var5, Math.min(var5 / 2.0f, this.d(12.0f)), Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.08f + 0.16f * var9), UiPalette.accent(0.1f + 0.3f * var9), var9));
         float var11 = var2 + this.d(12.0f);
@@ -1744,7 +1808,7 @@ public final class HookUiController {
         var1.popClip();
     }
 
-    private void beginSlide(Setting var1, int var2) {
+    void beginSlide(Setting var1, int var2) {
         this.sliding = var1;
         this.slideKnob = var2;
         this.applySlide();
@@ -1791,11 +1855,12 @@ public final class HookUiController {
         return String.valueOf(Math.round(var0));
     }
 
-    private static String prettyEnum(String var0) {
+    static String prettyEnum(String var0) {
         if (var0.isEmpty()) {
             return var0;
         }
-        String var1 = var0.replace('_', ' ').toLowerCase(Locale.ROOT);
+        // LowestDistance and LOWEST_DISTANCE read the same
+        String var1 = (var0.matches(".*[a-z].*") ? var0.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ") : var0).replace('_', ' ').toLowerCase(Locale.ROOT);
         StringBuilder var2 = new StringBuilder();
         boolean var3 = true;
         for (char var7 : var1.toCharArray()) {
@@ -1805,7 +1870,7 @@ public final class HookUiController {
         return var2.toString();
     }
 
-    private String keyLabel(int var1) {
+    String keyLabel(int var1) {
         if (var1 < 0) {
             return "None";
         }
@@ -1813,7 +1878,7 @@ public final class HookUiController {
         return var2 != null && !var2.isBlank() ? var2 : "Key " + var1;
     }
 
-    private void assignBind(BindSetting var1, Module var2, int var3) {
+    void assignBind(BindSetting var1, Module var2, int var3) {
         var1.setValue(var3);
         if (var1.isModuleKey() && var2 != null) {
             var2.setKeybind(var3);
@@ -1940,7 +2005,7 @@ public final class HookUiController {
         var1.popAlpha();
     }
 
-    private void openColor(RgbSetting var1) {
+    void openColor(RgbSetting var1) {
         this.coloring = var1;
         this.colorDrag = 0;
         int var2 = var1.getArgb();
@@ -1976,7 +2041,7 @@ public final class HookUiController {
         }
     }
 
-    private static String hex(int var0) {
+    static String hex(int var0) {
         return var0 >>> 24 >= 255 ? String.format("#%06X", var0 & 0xFFFFFF) : String.format("#%08X", var0);
     }
 
@@ -2117,119 +2182,14 @@ public final class HookUiController {
         }
     }
 
-    private void openPicker(ItemSetting var1) {
-        this.picking = var1;
-        this.pickQuery = "";
-        this.pickItems = var1.blocksOnly() ? this.host.items().stream().filter(var1::accepts).toList() : this.host.items();
-        this.pickScroll[0] = 0.0f;
-        this.pickScroll[1] = 0.0f;
-        UiAudio.play(UiAudio.Cue.OPEN);
-    }
-
-    private void closePicker() {
-        this.picking = null;
-        UiAudio.play(UiAudio.Cue.BACK);
-    }
-
-    private void drawPicker(UiRenderer var1) {
-        float var2 = this.an("picker", this.picking != null ? 1.0f : 0.0f, 13.0f);
-        if (!(var2 < 0.005f)) {
-            var1.pushAlpha(var2);
-            float var3 = this.mainX();
-            var1.round(var3, this.wy, this.mainW(), this.mainH(), this.d(22.0f), UiRenderer.argb(0.45f, 4, 4, 6));
-            float var4 = this.d(560.0f);
-            float var5 = this.d(440.0f);
-            float var6 = var3 + (this.mainW() - var4) / 2.0f;
-            float var7 = this.wy + (this.mainH() - var5) / 2.0f;
-            float var8 = 0.94f + 0.06f * UiEasing.out(var2);
-            var1.pushTransform((var6 + var4 / 2.0f) * (1.0f - var8), (var7 + var5 / 2.0f) * (1.0f - var8), var8);
-            var1.shadow(var6, var7, var4, var5, this.d(20.0f), this.d(34.0f), UiRenderer.argb(0.55f, 0, 0, 0));
-            var1.round(var6, var7, var4, var5, this.d(20.0f), UiRenderer.argb(0.94f, 24, 25, 29));
-            var1.outline(var6, var7, var4, var5, this.d(20.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.1f));
-            var1.text(this.picking != null && this.picking.blocksOnly() ? "Select block" : "Select item", var6 + this.d(22.0f), var7 + this.d(20.0f), this.d(17.0f), 1, TEXT);
-            float var9 = this.d(30.0f);
-            float var10 = var6 + var4 - this.d(18.0f) - var9;
-            float var11 = var7 + this.d(16.0f);
-            boolean var12 = this.picking != null && this.hot(var10, var11, var9, var9);
-            float var13 = this.an("picker:x", var12 ? 1.0f : 0.0f, 15.0f);
-            var1.round(var10, var11, var9, var9, var9 / 2.0f, UiRenderer.white(0.05f + 0.08f * var13));
-            float var14 = this.d(14.0f);
-            var1.icon(UiIcon.CLOSE, var10 + (var9 - var14) / 2.0f, var11 + (var9 - var14) / 2.0f, var14, UiRenderer.white(0.6f + 0.4f * var13));
-            if (this.picking != null) {
-                this.hit(var6, var7, var4, var5, var0 -> {});
-                this.hit(var10, var11, var9, var9, var1x -> this.closePicker());
-            }
-            float var15 = var7 + this.d(60.0f);
-            this.field(var1, var6 + this.d(20.0f), var15, var4 - this.d(40.0f), this.d(38.0f), this.pickQuery, "Search items\u2026", true, 1.0f, UiIcon.SEARCH);
-            float var16 = var6 + this.d(20.0f);
-            float var17 = var15 + this.d(52.0f);
-            float var18 = var4 - this.d(40.0f);
-            float var19 = var7 + var5 - this.d(18.0f) - var17;
-            this.pickRect[0] = var16;
-            this.pickRect[1] = var17;
-            this.pickRect[2] = var18;
-            this.pickRect[3] = var19;
-            ArrayList var20 = new ArrayList();
-            String var21 = this.pickQuery.toLowerCase(Locale.ROOT);
-            if (this.pickItems != null) {
-                for (Object var23 : this.pickItems) {
-                    if (!var21.isEmpty() && !this.host.itemName(var23).toLowerCase(Locale.ROOT).contains(var21)) continue;
-                    var20.add(var23);
-                }
-            }
-            float var40 = this.d(48.0f);
-            float var41 = this.d(8.0f);
-            int var24 = Math.max(1, (int)((var18 + var41) / (var40 + var41)));
-            float var25 = (float)var24 * var40 + (float)(var24 - 1) * var41;
-            float var26 = var16 + (var18 - var25) / 2.0f;
-            int var27 = (var20.size() + var24 - 1) / var24;
-            float var28 = (float)var27 * (var40 + var41) - var41;
-            this.pickMax = Math.max(0.0f, var28 - var19);
-            float var29 = this.scroll(this.pickScroll, this.pickMax);
-            Object var30 = this.picking != null ? this.host.itemOf(this.picking) : null;
-            var1.pushClip(var16, var17, var18, var19);
-            this.hitClip = new float[]{var16, var17, var18, var19};
-            String var31 = null;
-            for (int var32 = 0; var32 < var20.size(); ++var32) {
-                float var33 = var26 + (float)(var32 % var24) * (var40 + var41);
-                float var34 = var17 + (float)(var32 / var24) * (var40 + var41) - var29;
-                if (var34 + var40 < var17 || var34 > var17 + var19) continue;
-                Object var35 = var20.get(var32);
-                boolean var36 = this.picking != null && this.hot(var33, var34, var40, var40);
-                boolean var37 = var35 == var30;
-                var1.round(var33, var34, var40, var40, this.d(12.0f), UiRenderer.white(0.04f + (var36 ? 0.08f : 0.0f) + (var37 ? 0.1f : 0.0f)));
-                if (var37) {
-                    var1.outline(var33, var34, var40, var40, this.d(12.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.5f));
-                }
-                float var38 = this.d(30.0f);
-                var1.item(var35, var33 + (var40 - var38) / 2.0f, var34 + (var40 - var38) / 2.0f, var38);
-                if (var36) {
-                    var31 = this.host.itemName(var35);
-                }
-                if (this.picking == null) continue;
-                ItemSetting var39 = this.picking;
-                this.hit(var33, var34, var40, var40, var3x -> {
-                    this.host.setItem(var39, var35);
-                    this.picking = null;
-                    UiAudio.play(UiAudio.Cue.CONFIRM);
-                });
-            }
-            this.hitClip = null;
-            var1.popClip();
-            // the item list scrolls with a draggable bar too, like every other list in the client
-            if (this.picking != null) this.scrollbar(var1, var16 + var18 + this.d(6.0f), var17, var19, var29, this.pickMax, var28, this.pickScroll);
-            if (var31 != null) {
-                var1.textRight(var31, var6 + var4 - this.d(22.0f), var7 + this.d(24.0f), this.d(12.0f), 0, SUB);
-            }
-            var1.popTransform();
-            var1.popAlpha();
-        }
+    void openPicker(ItemSetting var1) {
+        this.blockPicker.open(var1);
     }
 
     private float[] barDrag;
     private float barTrackY, barTrackH, barThumbH, barMax, barGrab;
 
-    private void scrollbar(UiRenderer var1, float var2, float var3, float var4, float var5, float var6, float var7, float[] state) {
+    void scrollbar(UiRenderer var1, float var2, float var3, float var4, float var5, float var6, float var7, float[] state) {
         if (var6 > 0.5f) {
             float var8 = var4 / var7;
             float var9 = Math.max(this.d(30.0f), var4 * var8);
@@ -2261,7 +2221,7 @@ public final class HookUiController {
         this.barDrag[0] = this.barDrag[1];
     }
 
-    private float scroll(float[] var1, float var2) {
+    float scroll(float[] var1, float var2) {
         var1[1] = UiEasing.clamp(var1[1], 0.0f, var2);
         var1[0] = var1[0] + (var1[1] - var1[0]) * (1.0f - (float)Math.exp(-16.0f * this.dt));
         if (Math.abs(var1[1] - var1[0]) < 0.2f) {
@@ -2329,7 +2289,7 @@ public final class HookUiController {
         return null;
     }
 
-    private void hit(float var1, float var2, float var3, float var4, ClickAction var5) {
+    void hit(float var1, float var2, float var3, float var4, ClickAction var5) {
         if (this.hitClip != null) {
             float var6 = Math.min(var1 + var3, this.hitClip[0] + this.hitClip[2]);
             float var7 = Math.min(var2 + var4, this.hitClip[1] + this.hitClip[3]);
@@ -2345,10 +2305,10 @@ public final class HookUiController {
     }
 
     private int activeLayer() {
-        return this.configs.active() || this.friends.active() ? 2 : (this.picking == null && this.coloring == null ? 0 : 1);
+        return this.configs.active() || this.friends.active() ? 3 : this.coloring != null ? 2 : this.blockPicker.active() ? 1 : 0;
     }
 
-    private boolean hot(float var1, float var2, float var3, float var4) {
+    boolean hot(float var1, float var2, float var3, float var4) {
         if (!(this.layerNow < this.activeLayer() || this.dragging || this.closing || this.vis < 0.6f)) {
             return this.hitClip == null || !(this.mx < (double)this.hitClip[0]) && !(this.my < (double)this.hitClip[1]) && !(this.mx >= (double)(this.hitClip[0] + this.hitClip[2])) && !(this.my >= (double)(this.hitClip[1] + this.hitClip[3])) ? this.mx >= (double)var1 && this.mx < (double)(var1 + var3) && this.my >= (double)var2 && this.my < (double)(var2 + var4) : false;
         }
@@ -2382,12 +2342,10 @@ public final class HookUiController {
                 var8.act.on(var5);
                 return true;
             }
-            if (var6 == 1) {
-                if (this.coloring != null) {
-                    this.closeColor();
-                } else {
-                    this.closePicker();
-                }
+            if (var6 == 2) {
+                this.closeColor();
+            } else if (var6 == 1) {
+                this.blockPicker.close();
             } else if (var5 == 3 && this.page != null) {
                 this.closePage();
             }
@@ -2426,10 +2384,10 @@ public final class HookUiController {
             this.friends.mouseScrolled(var5);
         } else if (!this.configs.active()) {
             float var7 = this.d(70.0f) * (float)var5;
-            if (this.picking != null) {
-                if (HookUiController.inside(var1, var3, this.pickRect)) {
-                    this.pickScroll[1] = UiEasing.clamp(this.pickScroll[1] - var7, 0.0f, this.pickMax);
-                }
+            if (this.coloring != null) {
+                return;
+            } else if (this.blockPicker.active()) {
+                this.blockPicker.wheel(var1, var3, var7);
             } else if (this.page != null) {
                 if (HookUiController.inside(var1, var3, this.pageRect)) {
                     this.pageScroll[1] = UiEasing.clamp(this.pageScroll[1] - var7, 0.0f, this.pageMax);
@@ -2442,7 +2400,7 @@ public final class HookUiController {
         }
     }
 
-    private static boolean inside(double var0, double var2, float[] var4) {
+    static boolean inside(double var0, double var2, float[] var4) {
         return var0 >= (double)var4[0] && var2 >= (double)var4[1] && var0 < (double)(var4[0] + var4[2]) && var2 < (double)(var4[1] + var4[3]);
     }
 
@@ -2477,15 +2435,7 @@ public final class HookUiController {
             }
             return true;
         }
-        if (this.picking != null) {
-            if (var1 == 256) {
-                this.closePicker();
-            } else if (var1 == 259 && !this.pickQuery.isEmpty()) {
-                this.pickQuery = var3 ? "" : this.pickQuery.substring(0, this.pickQuery.length() - 1);
-                this.pickScroll[1] = 0.0f;
-            }
-            return true;
-        }
+        if (this.blockPicker.active()) return this.blockPicker.key(var1, var3);
         if (this.editing != null) {
             String var4;
             String string = var4 = this.editing.getValue() == null ? "" : this.editing.getValue();
@@ -2546,11 +2496,8 @@ public final class HookUiController {
         if (Character.isISOControl(var1) || this.closing) {
             return false;
         }
-        if (this.picking != null) {
-            if (this.pickQuery.length() < 32) {
-                this.pickQuery = this.pickQuery + var1;
-                this.pickScroll[1] = 0.0f;
-            }
+        if (this.blockPicker.active()) {
+            this.blockPicker.type(var1);
             return true;
         }
         if (this.editing != null) {
@@ -2630,8 +2577,6 @@ public final class HookUiController {
 
         public String keyName(int var1);
 
-        public void openStorage(StorageBlocksSetting var1);
-
         public void openHudEditor();
 
         public void closeNow();
@@ -2670,7 +2615,7 @@ public final class HookUiController {
     }
 
     @FunctionalInterface
-    private static interface ClickAction {
+    static interface ClickAction {
         public void on(int var1);
     }
 
