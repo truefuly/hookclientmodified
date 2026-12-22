@@ -34,6 +34,8 @@ public final class AutoTotemModule extends Module {
     private final NumberSetting speed = NumberSetting.speed(8.0);
     private final NumberSetting delay = new NumberSetting(EncryptedString.of("Delay"), 0.0, 5.0, 1.0, 1.0);
     private final BooleanSetting open = new BooleanSetting(EncryptedString.of("Open Inventory"), true).setDescription(EncryptedString.of("Opens the inventory, moves the mouse onto a totem and presses your off hand key"));
+    private final BooleanSetting onlyLow = new BooleanSetting(EncryptedString.of("Only When Low"), false).setDescription(EncryptedString.of("Leaves your shield or other item in the off hand until your health is low"));
+    private final NumberSetting below = (NumberSetting) new NumberSetting(EncryptedString.of("Below Health"), 1.0, 20.0, 10.0, 1.0).setDescription(EncryptedString.of("Takes a totem at this health or less, 20 = full. Golden hearts count too"));
     private int delayCounter;
 
     private enum Step { IDLE, MOVE, CLOSE }
@@ -53,7 +55,8 @@ public final class AutoTotemModule extends Module {
     public AutoTotemModule() {
         super(EncryptedString.of("Auto Totem"), EncryptedString.of("Keeps a totem of undying in your off hand"), -1, Category.COMBAT);
         this.delay.follow(this.speed, 0, 5);
-        this.addSettings(this.speed, this.open);
+        this.addSettings(this.speed, this.open, this.onlyLow, this.below);
+        hook.module.setting.SettingVisibility.set(this.below, this.onlyLow::getValue);
         instance = this;
     }
 
@@ -73,6 +76,7 @@ public final class AutoTotemModule extends Module {
     }
 
     private boolean hasTotem() {
+        if (this.onlyLow.getValue() && mc.field_1724.method_6032() + mc.field_1724.method_6067() > this.below.getValue()) return true;
         return CorzBots.totemsTaken() || mc.field_1724.method_6079().method_31574(class_1802.field_8288);
     }
 

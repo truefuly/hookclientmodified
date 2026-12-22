@@ -6,7 +6,7 @@ import net.minecraft.class_3222;
 
 /** Test only (-Dhook.carttest.only=fly): survival flight against the server's kick counter, then falls with every No Fall mode. */
 final class FlyTest {
-    private static final String[] RUNS = {"fly off", "Abilities", "Velocity", "Abilities nokick", "fall off 12", "fall Packet 12", "fall Packet 70", "fall Packet 200", "fall AirPlace 30", "fall WaterBucket 12", "fall WaterBucket 30", "fall mace 12", "fly down Packet"};
+    private static final String[] RUNS = {"fly off", "Abilities", "Velocity", "Abilities nokick", "fall off 12", "fall Packet 12", "fall Packet 70", "fall Packet 200", "fall AirPlace 30", "fall WaterBucket 12", "fall WaterBucket 30", "fall mace 12", "fly down Packet", "fall deadly 12", "fall deadly 40"};
     private static int run, at, ok;
     private static volatile int worst;
     private static volatile float least, damage;
@@ -38,10 +38,10 @@ final class FlyTest {
         }
         if (at == 30) {
             worst = 0;
-            mc.method_1576().execute(() -> { class_3222 s = mc.method_1576().method_3760().method_14571().getFirst(); s.method_6033(1024); least = 1024; });
+            mc.method_1576().execute(() -> { class_3222 s = mc.method_1576().method_3760().method_14571().getFirst(); float h = r.contains("deadly") ? 20 : 1024; s.method_6033(h); least = h; });
             CartTest.cmd("tp @s 60.5 " + (151 + (flight ? down ? 40 : 20 : Integer.parseInt(w[2]))) + " 0.5 0 0");
             if (flight && !r.equals("fly off")) { mode(fly, down ? "Abilities" : w[0]); on(fly, true); for (var s : fly.getSettings()) if (s instanceof hook.module.setting.BooleanSetting b && "Anti Kick".contentEquals(s.getName())) b.setValue(!r.contains("nokick")); }
-            if (down || !flight && !w[1].equals("off")) { mode(fall, w[1].equals("mace") || down ? "Packet" : w[1]); on(fall, true); }
+            if (down || !flight && !w[1].equals("off")) { mode(fall, w[1].equals("mace") || w[1].equals("deadly") || down ? "Packet" : w[1]); for (var x : fall.getSettings()) if (x instanceof hook.module.setting.BooleanSetting b && "Only Deadly Falls".contentEquals(x.getName())) b.setValue(w[1].equals("deadly")); on(fall, true); }
         }
         if (at == 36) { floating = true; count = 0; lastY = FlyModule.sentY(); startX = p.method_23321(); startY = p.method_23318(); far = high = 0; }
         if (at > 36) {
@@ -65,9 +65,10 @@ final class FlyTest {
         if (down) mc.field_1690.field_1832.method_23481(at > 50);
         if (at < (flight && !down ? 240 : 260)) return;
         mc.field_1690.field_1832.method_23481(false);
-        float hurt = 1024 - least;
+        float hurt = (r.contains("deadly") ? 20 : 1024) - least;
         boolean good = switch (r) {
             case "fly off", "fall off 12", "fall mace 12" -> hurt > 5;
+            case "fall deadly 12", "fall deadly 40" -> hurt > 5 && hurt < 18;
             case "Abilities nokick" -> worst > 80;
             case "Abilities", "Velocity" -> hurt == 0 && worst < 40 && far > 10 && high > 3;
             default -> hurt == 0 && p.method_23318() < 190;

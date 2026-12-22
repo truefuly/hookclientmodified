@@ -98,7 +98,9 @@ public final class ShieldBreakerModule extends Module {
     }
 
     public static boolean isShielding(class_1309 target) {
-        return target.method_6039() || target.method_6115() && target.method_6030().method_31574(class_1802.field_8255);
+        return target.method_6039() || target.method_6115() && (target.method_6030().method_31574(class_1802.field_8255)
+            // the game may hear of the use before it hears of the shield
+            || target.method_5998(target.method_6058()).method_31574(class_1802.field_8255));
     }
 
     public static int findAxeSlot() {

@@ -31,6 +31,9 @@ final class AuraTest {
         new Run("spear", "zombie", "0 -3", "diamond_spear", "Monsters=true", 2, 9, 1),
         new Run("custom delay", "zombie", "0 -3", "diamond_sword", "Monsters=true Custom_Delay=true Hit_Delay=20", 4, 5, 1),
         new Run("auto switch", "zombie", "0 -3", "stick", "Monsters=true Auto_Switch=true Swap_Back=true second", 4, 6, 1),
+        new Run("behind, view 90", "zombie", "0 -3", "diamond_sword", "Monsters=true Field_Of_View=90", 0, 0, 0),
+        new Run("in front, view 90", "zombie", "0 3", "diamond_sword", "Monsters=true Field_Of_View=90", 6, 9, 1),
+        new Run("crits", "zombie", "0 -3", "diamond_sword", "Monsters=true Prefer_Crits=true", 6, 9, 1),
         new Run("bot", "bot", "0 -3", "diamond_sword", "", 6, 9, 1),
         new Run("bot shield ignore", "bot", "0 -3", "diamond_sword", "Shield_Mode=Ignore shield", 0, 0, 0),
         new Run("bot shield break", "bot", "0 -3", "diamond_sword", "Shield_Mode=Break Auto_Switch=true shield second", 2, 9, 1),
@@ -91,7 +94,7 @@ final class AuraTest {
             if (r.settings.contains("shield")) CartTest.cmd("player SlamBot use continuous");
         }
         if (at == 25) {
-            for (String s : new String[]{"Players=true", "Monsters=false", "Other Mobs=false", "Rotate=Always", "Holding=Weapons", "Max Targets=1", "Custom Delay=false", "Auto Switch=false", "Swap Back=false", "Shield Mode=Break"}) set(aura, s.split("=")[0], s.split("=")[1]);
+            for (String s : new String[]{"Players=true", "Monsters=false", "Other Mobs=false", "Rotate=Always", "Holding=Weapons", "Max Targets=1", "Custom Delay=false", "Auto Switch=false", "Swap Back=false", "Shield Mode=Break", "Field Of View=360", "Prefer Crits=false"}) set(aura, s.split("=")[0], s.split("=")[1]);
             for (String s : r.settings.split(" ")) if (s.contains("=")) set(aura, s.split("=")[0].replace('_', ' '), s.split("=")[1]);
             health.clear();
             hurt.clear();

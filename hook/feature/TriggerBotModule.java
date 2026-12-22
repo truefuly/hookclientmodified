@@ -33,22 +33,55 @@ public final class TriggerBotModule extends Module {
     private final BooleanSetting requireCooldown = new BooleanSetting(EncryptedString.of("Require Attack Cooldown"), true).setDescription(EncryptedString.of("Waits for a fully charged hit"));
     private final BooleanSetting attackWhileUsing = new BooleanSetting(EncryptedString.of("Attack While Using Items"), false).setDescription(EncryptedString.of("Also attacks while eating, blocking or drawing a bow"));
 
+    private final NumberSetting reaction = new NumberSetting(EncryptedString.of("Reaction Time"), 0.0, 300.0, 60.0, 10.0).getValue(EncryptedString.of("Milliseconds from seeing a new target to the first hit, a bit different every time"));
+    private final BooleanSetting natural = new BooleanSetting(EncryptedString.of("Natural Timing"), true).setDescription(EncryptedString.of("Hits now and then a moment later instead of always at the same instant"));
+    private final BooleanSetting skipShields = new BooleanSetting(EncryptedString.of("Skip Shields"), true).setDescription(EncryptedString.of("Waits while they block you, unless you hold an axe or Shield Breaker is on"));
+    private final BooleanSetting skipInvulnerable = new BooleanSetting(EncryptedString.of("Skip Red Targets"), false).setDescription(EncryptedString.of("Waits while they are still red from the last hit and take no full damage"));
+
+    private int seen = -1, wait, lastTick = -1;
+    private long seenAt, reactAfter, lastLook;
+
     public TriggerBotModule() {
         super(EncryptedString.of("Trigger Bot"), EncryptedString.of("Hits the target under your crosshair automatically"), -1, Category.COMBAT);
-        this.addSettings(this.range, this.playersOnly, this.ignoreFriends, this.weaponsOnly, this.swordOnly, this.onlyCrit, this.verticalAim, this.verticalAimSpeed, this.requireCooldown, this.attackWhileUsing);
-        this.moreSettings(this.swordOnly, this.verticalAimSpeed, this.requireCooldown, this.attackWhileUsing);
+        this.addSettings(this.range, this.playersOnly, this.ignoreFriends, this.weaponsOnly, this.swordOnly, this.onlyCrit, this.verticalAim, this.verticalAimSpeed, this.reaction, this.skipShields, this.natural, this.skipInvulnerable, this.requireCooldown, this.attackWhileUsing);
+        this.moreSettings(this.natural, this.skipInvulnerable, this.swordOnly, this.verticalAimSpeed, this.requireCooldown, this.attackWhileUsing);
     }
 
     @EventListener
     public void onTick(TickEvent event) {
         if (this.mc.field_1724 == null || this.mc.field_1687 == null || this.mc.field_1755 != null) return;
         if (!this.attackWhileUsing.getValue() && this.mc.field_1724.method_6115()) return;
+        // this event comes twice in a tick
+        boolean fresh = this.mc.field_1724.field_6012 != this.lastTick;
+        this.lastTick = this.mc.field_1724.field_6012;
+        class_1297 look = this.mc.field_1765 instanceof class_3966 h ? h.method_17782() : null;
+        long now = System.currentTimeMillis();
+        if (look != null && look.method_5628() != this.seen) {
+            // the same one again within a moment needs no new reaction
+            this.seen = look.method_5628();
+            this.seenAt = now;
+            this.reactAfter = (long) (this.reaction.getValue() * Math.max(0.6, Math.min(1.5, 1.0 + java.util.concurrent.ThreadLocalRandom.current().nextGaussian() * 0.2)));
+            this.lastLook = now;
+        }
+        if (look != null) this.lastLook = now;
+        else if (now - this.lastLook > 400) this.seen = -1;
         if (this.requireCooldown.getValue() && this.mc.field_1724.method_7261(0.5f) < 1.0f) return;
         if (this.onlyCrit.getValue() && !this.canCrit()) return;
         if (!(this.mc.field_1765 instanceof class_3966 hit)) return;
 
         class_1297 target = hit.method_17782();
-        if (!this.wanted(target)) return;
+        if (!this.wanted(target) || now - this.seenAt < this.reactAfter) return;
+        class_1309 living = (class_1309) target;
+        if (this.skipShields.getValue() && KillAuraModule.shielded(this.mc.field_1724, living) && !(this.mc.field_1724.method_6047().method_7909() instanceof net.minecraft.class_1743)) {
+            Module breaker = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(ShieldBreakerModule.class);
+            if (breaker == null || !breaker.isEnabled() || ShieldBreakerModule.findAxeSlot() < 0) return;
+        }
+        if (this.skipInvulnerable.getValue() && living.field_6235 > 0) return;
+        // a crit has only a few ticks, there it never waits
+        if (this.natural.getValue() && !this.onlyCrit.getValue() && this.wait > 0) {
+            if (fresh) this.wait--;
+            return;
+        }
 
         // sprinting turns a crit into a knockback hit: drop the sprint right before the hit
         if (this.onlyCrit.getValue() && this.mc.field_1724.method_5624()) {
@@ -60,6 +93,8 @@ public final class TriggerBotModule extends Module {
         if (attackEvent.isCancelled()) return;
         this.mc.field_1761.method_2918(this.mc.field_1724, target);
         this.mc.field_1724.method_6104(class_1268.field_5808);
+        double r = java.util.concurrent.ThreadLocalRandom.current().nextDouble();
+        this.wait = r < 0.6 ? 0 : r < 0.92 ? 1 : 2;
     }
 
     /** Same checks vanilla uses for a critical hit: charged, falling, in the air, not climbing/swimming/riding/blind (sprint is dropped before the hit). */

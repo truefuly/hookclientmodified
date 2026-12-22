@@ -78,6 +78,9 @@ public final class KillAuraModule extends Module {
     private final BooleanSetting ignorePassive = new BooleanSetting(EncryptedString.of("Ignore Passive"), true).setDescription(EncryptedString.of("Hits endermen, wolves, piglins and the like only when they are angry"));
     private final BooleanSetting ignoreTamed = new BooleanSetting(EncryptedString.of("Ignore Tamed"), false).setDescription(EncryptedString.of("Leaves tamed animals alone"));
 
+    private final NumberSetting view = (NumberSetting) new NumberSetting(EncryptedString.of("Field Of View"), 30.0, 360.0, 360.0, 10.0).setDescription(EncryptedString.of("Only enemies inside this angle in front of you, 360 = all around"));
+    private final BooleanSetting crits = new BooleanSetting(EncryptedString.of("Prefer Crits"), false).setDescription(EncryptedString.of("After a jump it waits until you fall, so the hit is a critical one"));
+    private final BooleanSetting natural = new BooleanSetting(EncryptedString.of("Natural Timing"), true).setDescription(EncryptedString.of("Hits now and then a moment later instead of always at the same instant"));
     private final BooleanSetting pauseLag = new BooleanSetting(EncryptedString.of("Pause On Lag"), true).setDescription(EncryptedString.of("Waits while the server does not answer"));
     private final BooleanSetting pauseUse = new BooleanSetting(EncryptedString.of("Pause On Use"), false).setDescription(EncryptedString.of("Waits while you eat, block or draw a bow"));
     private final BooleanSetting pauseCrystal = new BooleanSetting(EncryptedString.of("Pause On Crystals"), true).setDescription(EncryptedString.of("Waits while Auto Crystal is at work"));
@@ -89,6 +92,7 @@ public final class KillAuraModule extends Module {
     private static KillAuraModule instance;
     private final List<class_1309> targets = new ArrayList<>();
     /** Ticks since the last hit and until a hit is allowed after a slot change. */
+    private int late;
     private int sinceHit = 1000, switchWait, lastSlot = -1, oldSlot = -1, lastTick = -1;
     private boolean ready, turned;
     private float realYaw, realPitch;
@@ -104,7 +108,7 @@ public final class KillAuraModule extends Module {
         super(EncryptedString.of("Kill Aura"), EncryptedString.of("Hits the enemies around you by itself"), -1, Category.COMBAT);
         this.addSettings(this.holding, this.swords, this.axes, this.maces, this.spears, this.tridents, this.rotate, this.autoSwitch, this.swapBack, this.shields, this.onlyOnClick, this.onlyOnLook,
             this.players, this.monsters, this.animals, this.priority, this.maxTargets, this.range, this.wallsRange, this.age, this.ignoreFriends, this.ignoreNamed, this.ignorePassive, this.ignoreTamed,
-            this.pauseLag, this.pauseUse, this.pauseCrystal, this.tpsSync, this.customDelay, this.hitDelay, this.switchDelay);
+            this.view, this.crits, this.natural, this.pauseLag, this.pauseUse, this.pauseCrystal, this.tpsSync, this.customDelay, this.hitDelay, this.switchDelay);
         for (BooleanSetting s : new BooleanSetting[]{this.swords, this.axes, this.maces, this.spears, this.tridents}) SettingVisibility.set(s, () -> this.holding.isMode(Holding.Weapons));
         SettingVisibility.set(this.swapBack, this.autoSwitch::getValue);
         SettingVisibility.set(this.maxTargets, () -> !this.onlyOnLook.getValue());
@@ -112,7 +116,7 @@ public final class KillAuraModule extends Module {
         SettingVisibility.set(this.hitDelay, this.customDelay::getValue);
         SettingVisibility.set(this.tpsSync, () -> !this.customDelay.getValue());
         this.moreSettings(this.swords, this.axes, this.maces, this.spears, this.tridents, this.onlyOnClick, this.onlyOnLook, this.age, this.ignoreNamed, this.ignorePassive, this.ignoreTamed,
-            this.pauseLag, this.pauseUse, this.pauseCrystal, this.tpsSync, this.customDelay, this.hitDelay, this.switchDelay);
+            this.natural, this.pauseLag, this.pauseUse, this.pauseCrystal, this.tpsSync, this.customDelay, this.hitDelay, this.switchDelay);
         instance = this;
     }
 
@@ -186,7 +190,11 @@ public final class KillAuraModule extends Module {
             this.halt(p);
             return;
         }
-        this.ready = this.charged(p);
+        this.ready = this.charged(p) && (!this.crits.getValue() || p.method_24828() || p.method_5799() || p.method_6101() || p.method_5765() || p.method_31549().field_7479 || p.field_6017 > 0.0 && p.method_18798().field_1351 < 0.0);
+        if (this.ready && this.late > 0) {
+            this.late--;
+            this.ready = false;
+        }
         // riding: the game sends its movement in another way, so the hit goes out right here
         if (p.method_5765()) this.hits(p);
     }
@@ -240,6 +248,10 @@ public final class KillAuraModule extends Module {
     private boolean allowed(class_746 p, class_1297 entity) {
         if (!(entity instanceof class_1309 e) || e == p || e == this.mc.method_1560() || !e.method_5805() || e instanceof class_1531) return false;
         double away = Math.sqrt(near(p, e).method_1025(p.method_33571()));
+        if (this.view.getValue() < 360.0) {
+            float[] a = angles(p, e);
+            if (Math.hypot(class_3532.method_15393(a[0] - p.method_36454()), a[1] - p.method_36455()) > this.view.getValue() / 2.0) return false;
+        }
         if (away > this.range.getValue() || away > this.wallsRange.getValue() && !p.method_6057(e)) return false;
         if (e instanceof class_1657 other) {
             if (!this.players.getValue() || other.method_68878() || other.method_7325() || Friends.skip(this.ignoreFriends, e)) return false;
@@ -267,7 +279,7 @@ public final class KillAuraModule extends Module {
     }
 
     /** Behind a shield, seen from where we stand. */
-    private static boolean shielded(class_746 p, class_1309 e) {
+    static boolean shielded(class_746 p, class_1309 e) {
         if (!(e instanceof class_1657) || !ShieldBreakerModule.isShielding(e)) return false;
         double yaw = Math.toRadians(e.method_5791());
         return (p.method_23317() - e.method_23317()) * -Math.sin(yaw) + (p.method_23321() - e.method_23321()) * Math.cos(yaw) > 0.0;
@@ -380,6 +392,11 @@ public final class KillAuraModule extends Module {
         if (!this.ready) return;
         if (!this.rotate.isMode(Rotate.None) && !p.method_5765() && (!this.turning || this.targets.isEmpty() || !this.facing(p, this.targets.getFirst()))) return;
         this.ready = false;
+        // sprinting turns a crit into a knockback hit
+        if (this.crits.getValue() && !p.method_24828() && p.method_5624() && p.field_6017 > 0.0) {
+            p.method_5728(false);
+            this.mc.method_1562().method_52787(new net.minecraft.class_2848(p, net.minecraft.class_2848.class_2849.field_12985));
+        }
         class_12125 spear = p.method_6047().method_58694(class_9334.field_63631);
         boolean hit = false;
         if (spear != null) {
@@ -393,7 +410,11 @@ public final class KillAuraModule extends Module {
             p.method_6104(class_1268.field_5808);
             hit = true;
         }
-        if (hit) this.sinceHit = 0;
+        if (hit) {
+            this.sinceHit = 0;
+            double r = java.util.concurrent.ThreadLocalRandom.current().nextDouble();
+            this.late = !this.natural.getValue() || this.customDelay.getValue() || r < 0.6 ? 0 : r < 0.92 ? 1 : 2;
+        }
     }
 
     static String testState() {

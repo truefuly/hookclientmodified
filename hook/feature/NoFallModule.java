@@ -32,6 +32,7 @@ public final class NoFallModule extends Module {
     private final ModeSetting<Mode> mode = new ModeSetting<>(EncryptedString.of("Mode"), Mode.Packet, Mode.class).setDescription(EncryptedString.of("Packet: tells the server you stand. Air Place: puts blocks under you. Water Bucket: lands in water"));
     private final BooleanSetting maceFalls = new BooleanSetting(EncryptedString.of("Pause With Mace"), true).setDescription(EncryptedString.of("Keeps the fall while you use a mace, else smash hits lose their damage"));
     private final BooleanSetting pickUp = new BooleanSetting(EncryptedString.of("Pick Water Up"), true);
+    private final BooleanSetting onlyDeadly = new BooleanSetting(EncryptedString.of("Only Deadly Falls"), false).setDescription(EncryptedString.of("Small falls hurt like normal, only falls that could kill you are caught"));
     /** How far the server thinks we have fallen, and the height it knows. */
     private double fallen, lastY = Double.NaN;
     private class_2338 water;
@@ -39,7 +40,7 @@ public final class NoFallModule extends Module {
 
     public NoFallModule() {
         super(EncryptedString.of("No Fall"), EncryptedString.of("No damage from falling"), -1, Category.MISC);
-        this.addSettings(this.mode, this.maceFalls, this.pickUp);
+        this.addSettings(this.mode, this.onlyDeadly, this.maceFalls, this.pickUp);
         SettingVisibility.set(this.pickUp, () -> this.mode.isMode(Mode.WaterBucket));
     }
 
@@ -49,6 +50,11 @@ public final class NoFallModule extends Module {
         this.lastY = Double.NaN;
         this.water = null;
         super.onEnable();
+    }
+
+    /** Blocks we may fall before something has to happen. */
+    private double allowed(class_746 p) {
+        return this.onlyDeadly.getValue() ? Math.max(3.0, p.method_6032() + p.method_6067() - 1.0) : 3.0;
     }
 
     private boolean paused(class_746 p) {
@@ -67,7 +73,7 @@ public final class NoFallModule extends Module {
         if (down > 0) this.fallen += down;
         else if (down < 0) this.fallen = 0;
         // "standing" ends the fall so far, before the next step makes it long enough to hurt
-        if (packet && down > 0 && this.fallen + down + 0.1 > 2.9) ((MovePacketAccessor) move).hook$onGround(true);
+        if (packet && down > 0 && this.fallen + down + 0.1 > this.allowed(p) - 0.1) ((MovePacketAccessor) move).hook$onGround(true);
         if (move.method_12273()) this.fallen = 0;
     }
 
@@ -83,7 +89,7 @@ public final class NoFallModule extends Module {
         class_243 feet = p.method_73189();
         class_3965 ground = this.mc.field_1687.method_17742(new class_3959(feet, feet.method_1031(0.0, -40.0, 0.0), class_3959.class_3960.field_17558, class_3959.class_242.field_1347, p));
         double left = ground.method_17783() == class_239.class_240.field_1333 ? 40.0 : feet.field_1351 - ground.method_17784().field_1351;
-        if (p.field_6017 + left <= 3.0) return;
+        if (p.field_6017 + left <= this.allowed(p)) return;
         if (this.mode.isMode(Mode.AirPlace)) {
             if (p.field_6017 < 1.3) return;
             class_2338 at = class_2338.method_49637(feet.field_1352, feet.field_1351 - 1.0E-4, feet.field_1350).method_10074();
