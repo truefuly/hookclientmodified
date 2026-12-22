@@ -818,13 +818,13 @@ public final class HookUiController {
         float var19 = var16 - this.d(12.0f) - var18;
         float var20 = var4 + (var6 - var18) / 2.0f;
         // bots: their item in a tile on the left, it lights up while the bot runs
-        Object tile = botTile(var2);
+        UiGlyph tile = botTile(var2);
         if (tile != null) {
             float ts = this.d(46.0f), tx = var3 + this.d(18.0f), ty = var4 + (var6 - ts) / 2.0f, is = this.d(28.0f) * (1.0f + 0.06f * var11);
             if (var12 > 0.01f) var1.glow(tx + ts / 2.0f, ty + ts / 2.0f, this.d(44.0f), UiPalette.accent((0.16f + 0.06f * (float)Math.sin(this.time * 3.0f)) * var12));
             var1.round(tx, ty, ts, ts, this.d(14.0f), UiEasing.mix(UiRenderer.white(0.05f + 0.03f * var11), UiPalette.accent(0.16f), var12));
             var1.outline(tx, ty, ts, ts, this.d(14.0f), Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.08f + 0.06f * var11), UiPalette.accent(0.6f), var12));
-            var1.item(tile, tx + (ts - is) / 2.0f, ty + (ts - is) / 2.0f, is);
+            var1.glyph(tile, tx + (ts - is) / 2.0f, ty + (ts - is) / 2.0f, is, UiEasing.mix(UiRenderer.white(0.66f + 0.2f * var11), UiEasing.mix(UiPalette.light(1.0f), 0xFFFFFFFF, 0.35f), var12), UiPalette.accent(0.2f + 0.08f * var11 + 0.24f * var12));
             var13 = this.d(78.0f);
         }
         float var21 = var19 - this.d(10.0f) - (var3 + var13);
@@ -872,8 +872,8 @@ public final class HookUiController {
         return m.getDescription() == null ? "" : m.getDescription().toString();
     }
 
-    /** The item that stands for a bot, null for every other module. */
-    private static Object botTile(Module m) {
+    /** The picture that stands for a bot, null for every other module. */
+    private static UiGlyph botTile(Module m) {
         if (m instanceof CorzBots.Bot b) return b.tile;
         return null;
     }

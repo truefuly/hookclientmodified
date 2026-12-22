@@ -15,6 +15,7 @@ import hook.module.Category;
 import hook.module.Module;
 import hook.module.ModuleManager;
 import com.corz.client.CorzClient;
+import corzbots.Server;
 import hook.module.setting.BindSetting;
 import hook.module.setting.ButtonSetting;
 import hook.module.setting.ChoiceSetting;
@@ -25,35 +26,32 @@ import hook.module.setting.StringSetting;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import net.minecraft.class_1792;
-import net.minecraft.class_1802;
 
 /** The Corz bots (by a36c, used with permission): their own code runs unchanged in libs/corz-bots.jar. This puts them into the Bots tab and keeps both sides' switches and settings equal. */
 public final class CorzBots {
     static final List<Bot> BOTS = new ArrayList<>();
     private static final List<Link<?>> LINKS = new ArrayList<>();
-    private record Info(String bot, String name, class_1792 tile, String text) {
+    private record Info(String bot, String name, String glyph, String text) {
     }
 
     private static final Info[] INFOS = {
-        new Info("AutoAreaMiner", "Auto Area Miner", class_1802.field_8250, "Mines out the area between two corners, layer by layer"),
-        new Info("AutoBuilder", "Auto Builder", class_1802.field_20390, "Builds a schematic for you"),
-        new Info("VillagerTradeBot", "Auto Villager Trade", class_1802.field_8687, "Trades with villagers on its own"),
-        new Info("AutoAuctionFlipper", "Auto Auction Flipper", class_1802.field_8695, "Buys cheap items in the auction house and sells them again. It spends your money: set the limits first"),
-        new Info("SpawnerProtect", "Spawner Protect", class_1802.field_8849, "Mines your spawners and leaves when a player comes close"),
-        new Info("AutoTpaHere", "Auto TPA Here", class_1802.field_8634, "Sends teleport requests to players and walks through your list"),
-        new Info("AutoElytraFinder", "Auto Elytra Finder", class_1802.field_8833, "Flies through the End and collects elytras from ships"),
-        new Info("AutoElytraPilot", "Auto Elytra Pilot", class_1802.field_8639, "Flies you to a place with your elytra"),
-        new Info("RtpBaseAlert", "RTP Base Alert", class_1802.field_8251, "Random teleports until it finds signs of a base"),
-        new Info("AnchorHunter", "Anchor Hunter", class_1802.field_23141, "Travels around and collects respawn anchors"),
-        new Info("CrystalPvpBot", "Crystal PvP Bot", class_1802.field_8301, "Fights players with crystals, anchors and pearls"),
-        new Info("SwordPvpBot", "Sword PvP Bot", class_1802.field_8802, "Fights players with your sword"),
+        new Info("AutoAreaMiner", "Auto Area Miner", "pickaxe", "Mines out the area between two corners, layer by layer"),
+        new Info("AutoBuilder", "Auto Builder", "plan", "Builds a schematic for you"),
+        new Info("VillagerTradeBot", "Auto Villager Trade", "villager", "Trades with villagers on its own"),
+        new Info("AutoAuctionFlipper", "Auto Auction Flipper", "flip", "Buys cheap items in the auction house and sells them again. It spends your money: set the limits first"),
+        new Info("SpawnerProtect", "Spawner Protect", "cage", "Mines your spawners and leaves when a player comes close"),
+        new Info("AutoTpaHere", "Auto TPA Here", "call", "Sends teleport requests to players and walks through your list"),
+        new Info("AutoElytraFinder", "Auto Elytra Finder", "ship", "Flies through the End and collects elytras from ships"),
+        new Info("AutoElytraPilot", "Auto Elytra Pilot", "plane", "Flies you to a place with your elytra"),
+        new Info("RtpBaseAlert", "RTP Base Alert", "radar", "Random teleports until it finds signs of a base"),
+        new Info("AnchorHunter", "Anchor Hunter", "anchor", "Travels around and collects respawn anchors"),
+        new Info("CrystalPvpBot", "Crystal PvP Bot", "crystal", "Fights players with crystals, anchors and pearls"),
+        new Info("SwordPvpBot", "Sword PvP Bot", "sword", "Fights players with your sword"),
     };
     /** Bots saved as "on" must not start by themselves with the game. */
     private static boolean started;
@@ -90,29 +88,37 @@ public final class CorzBots {
 
     static final class Bot extends Module {
         final transient ai.auth.Module bot;
-        final class_1792 tile;
-        /** The section each setting belongs to, as in the original menu. */
-        final transient java.util.Map<Setting, String> groups = new java.util.IdentityHashMap<>();
+        final transient UiGlyph tile;
+        /** Where each setting stands on the page. */
+        final transient java.util.Map<Setting, BotPages.Spot> spots = new java.util.IdentityHashMap<>();
+        transient hook.module.setting.BooleanSetting more;
 
         Bot(ai.auth.Module bot, Info info) {
             super(info.name, info.text, bot.getBindKey(), Category.BOTS);
             this.bot = bot;
-            this.tile = info.tile;
+            this.tile = UiGlyph.of(info.glyph);
         }
 
-        /** The settings of the page under their own headings, those without one first. */
-        List<Object> sections(List<Object> items) {
-            java.util.Map<String, List<Object>> by = new java.util.LinkedHashMap<>();
-            by.put("Main", new ArrayList<>());
-            for (Object o : items) by.computeIfAbsent(this.groups.getOrDefault(o, "Main"), k -> new ArrayList<>()).add(o);
-            if (by.size() == 1) return items;
+        /** The page: a few topics that matter, the fine tuning under "More settings". */
+        List<Object> page(List<Object> items) {
+            java.util.Map<String, List<Setting>> main = new java.util.LinkedHashMap<>(), extra = new java.util.LinkedHashMap<>();
+            for (Object o : items) {
+                if (!(o instanceof Setting s) || s == this.more || s instanceof BindSetting k && k.isModuleKey()) continue;
+                BotPages.Spot at = this.spots.get(s);
+                (at != null && at.more() ? extra : main).computeIfAbsent(at == null ? "Main" : at.topic(), k -> new ArrayList<>()).add(s);
+            }
             List<Object> out = new ArrayList<>();
-            by.forEach((title, list) -> {
-                if (list.isEmpty()) return;
-                out.add(title);
-                out.addAll(list);
-            });
+            main.forEach((title, list) -> out.add(new SettingTiles.Group(title, list, null, 0)));
+            if (this.more == null) return out;
+            int hidden = 0;
+            for (BotPages.Spot at : this.spots.values()) if (at.more() && at.here()) hidden++;
+            out.add(new SettingTiles.Group("More", List.of(), this.more, hidden));
+            extra.forEach((title, list) -> out.add(new SettingTiles.Group(title, list, null, 0)));
             return out;
+        }
+
+        hook.module.setting.BooleanSetting fold(List<Setting> extra) {
+            return this.moreSettings(extra.toArray(new Setting[0]));
         }
 
         /** For the menu: what a running bot does, null when it is off. */
@@ -155,6 +161,11 @@ public final class CorzBots {
             com.corz.client.render.MatrixEspUtils.glow = CorzBots::windowGlow;
             com.corz.client.gui.DisabledEnabled.painter = new BotToasts();
             com.corz.client.gui.ArrivalScreen.maker = BotArrivalScreen::new;
+            // the builder's own settings page leaves out what this server has no use for
+            Server.shown = s -> {
+                BotPages.Spot at = BotPages.of("AutoBuilder").get(s.getSettingName());
+                return !"Multiplayer".equals(s.getGroupName()) && !"Capture Snapshot".equals(s.getSettingName()) && (at == null || at.when() == '-' ? !"Auto-Buy".equals(s.getGroupName()) || Server.buys() : at.here());
+            };
         } catch (Throwable t) {
             System.err.println("Hook: the bots could not be loaded");
             t.printStackTrace(System.err);
@@ -198,34 +209,80 @@ public final class CorzBots {
     }
 
     private static void settings(Bot w) {
-        Set<String> used = new HashSet<>();
+        String kind = w.bot.getClass().getSimpleName();
+        java.util.Map<String, BotPages.Spot> page = BotPages.of(kind);
         if (w.bot instanceof com.corz.client.categories.bots.AutoBuilder b) {
-            w.addSetting(new ButtonSetting("Open Builder", () -> com.corz.client.gui.SideNudgeSchematic.handleScreenInstance(b)).setDescription("Pick a schematic, place it and start. Files go into the folder schematics"));
+            put(w, new ButtonSetting("Open Builder", () -> com.corz.client.gui.SideNudgeSchematic.handleScreenInstance(b)), "Start", "Pick a schematic, place it and start. Files go into the folder schematics", ' ');
+            put(w, new ButtonSetting("Use Chests Near Me", () -> corzbots.Chests.markNearby(b)), "Start", "Marks every chest, barrel and shulker box within " + corzbots.Chests.RANGE + " blocks, the builder takes its blocks from them", ' ');
         }
         if (w.bot instanceof com.corz.client.categories.bots.VillagerTradeBot v) {
-            w.addSetting(new ButtonSetting("Open Trader", () -> com.corz.client.inventory.VillagerTrader.handleScreenInstance(v)).setDescription("Add trades and mark your chests, then turn the bot on"));
+            put(w, new ButtonSetting("Open Trader", () -> com.corz.client.inventory.VillagerTrader.handleScreenInstance(v)), "Start", "Add trades and mark your chests, then turn the bot on", ' ');
         }
+        server(w, kind);
+        List<Setting> extra = new ArrayList<>();
+        java.util.TreeMap<Integer, Setting> sorted = new java.util.TreeMap<>();
         for (ConfigSetting s : w.bot.getSettings()) {
             if (s.isHiddenFromList()) continue;
             // building in a team runs over the Corz server and needs a Corz account
             if ("Multiplayer".equals(s.getGroupName())) continue;
             String name = s.getSettingName().replace(" \u2192 ", ": ");
-            if (name.equalsIgnoreCase("Keybind")) name = "Bot Keybind";
-            while (!used.add(name)) name += " 2";
-            Setting made = make(s, name);
+            BotPages.Spot at = page.get(name);
+            if (at == null) at = new BotPages.Spot("Fine Tuning", name, null, true, ' ', 1000 + sorted.size());
+            if (at.when() == '-') continue;
+            Setting made = make(s, at.name());
             if (made == null) {
                 System.err.println("Hook: no menu entry for " + w.getName() + " / " + name + " (" + s.getSettingType() + ")");
                 continue;
             }
-            if (s.getGroupName() != null && !s.getGroupName().isBlank()) w.groups.put(made, s.getGroupName());
-            made.setDescription(s.getDescription() == null ? "" : s.getDescription());
-            SettingVisibility.set(made, () -> !s.isHiddenFromList());
-            w.addSetting(made);
+            made.setDescription(at.text() != null ? at.text() : s.getDescription() == null ? "" : s.getDescription());
+            BotPages.Spot spot = at;
+            SettingVisibility.set(made, () -> !s.isHiddenFromList() && spot.here());
+            w.spots.put(made, at);
+            sorted.put(at.order(), made);
+            if (at.more()) extra.add(made);
         }
+        sorted.values().forEach(w::addSetting);
+        if (!extra.isEmpty()) w.more = w.fold(extra);
         LINKS.add(new Link<>(w::getKeybind, v -> {
             w.setKeybind(v);
             for (Setting s : w.getSettings()) if (s instanceof BindSetting k && "Keybind".equals(String.valueOf(s.getName())) && !k.isListening()) k.setValue(v);
         }, w.bot::getBindKey, w.bot::setBindKey));
+    }
+
+    private static void put(Bot w, Setting s, String topic, String text, char when) {
+        s.setDescription(text);
+        BotPages.Spot at = new BotPages.Spot(topic, s.getName().toString(), text, false, when, 0);
+        if (when != ' ') SettingVisibility.set(s, at::here);
+        w.spots.put(s, at);
+        w.addSetting(s);
+    }
+
+    /** The bots were made for DonutSMP: on other servers they use other commands and do without its auction house. All bots share these. */
+    private static void server(Bot w, String kind) {
+        if (Set.of("AutoAreaMiner", "VillagerTradeBot", "CrystalPvpBot", "SwordPvpBot").contains(kind)) return; // the same everywhere
+        ChoiceSetting mode = new ChoiceSetting("Playing On", Server.AUTO, List.of(Server.AUTO, Server.DONUT, Server.OTHER));
+        LINKS.add(new Link<>(mode::getMode, mode::setMode, () -> Server.mode, v -> Server.mode = v));
+        put(w, mode, "Server", switch (kind) {
+            case "AutoBuilder" -> "Automatic knows DonutSMP by its address. On other servers the builder takes its blocks from your chests";
+            case "SpawnerProtect" -> "Automatic knows DonutSMP by its address. On other servers it breaks spawners one by one, with silk touch";
+            case "AutoElytraFinder", "AutoElytraPilot" -> "Automatic knows DonutSMP by its address. On other servers the bot uses the rockets and bottles you carry";
+            default -> "Automatic knows DonutSMP by its address. On other servers you can set the commands below";
+        }, ' ');
+        if (Set.of("AutoBuilder", "AutoElytraFinder", "AutoElytraPilot").contains(kind)) {
+            hook.module.setting.BooleanSetting shop = new hook.module.setting.BooleanSetting("Server Has An Auction House", false);
+            LINKS.add(new Link<>(shop::getValue, shop::setValue, () -> Server.shop, v -> Server.shop = v));
+            put(w, shop, "Server", "Lets the bot buy there. Works with auction houses that look like the one on DonutSMP", '@');
+            text(w, "Auction Command", "How your server searches the auction house. {item} is the item name", '%', () -> Server.shopCommand, v -> Server.shopCommand = v);
+        }
+        if (Set.of("RtpBaseAlert", "AnchorHunter").contains(kind)) text(w, "Teleport Command", "The random teleport of your server, for example rtp or wild", '@', () -> Server.rtpCommand, v -> Server.rtpCommand = v);
+        if (Set.of("RtpBaseAlert", "AutoTpaHere").contains(kind)) text(w, "Request Command", "How your server asks a player to teleport to you. {player} is the name", '@', () -> Server.askCommand, v -> Server.askCommand = v);
+        if (kind.equals("AutoTpaHere")) text(w, "Home Command", "How you get home on your server. The home name is added behind it", '@', () -> Server.homeCommand, v -> Server.homeCommand = v);
+    }
+
+    private static void text(Bot w, String name, String text, char when, Supplier<String> get, Consumer<String> set) {
+        StringSetting s = new StringSetting(name, get.get());
+        LINKS.add(new Link<>(s::getValue, s::setValue, get, set));
+        put(w, s, "Server", text, when);
     }
 
     private static Setting make(ConfigSetting s, String name) {

@@ -65,7 +65,7 @@ final class SettingTiles {
 
     /** Replaces the plain settings of a page by topics. Pictures, previews and their headings stay where they are. */
     static List<Object> arrange(Module m, List<Object> items, java.util.function.Predicate<Object> own) {
-        if (m instanceof CorzBots.Bot b) items = b.sections(items);
+        if (m instanceof CorzBots.Bot b) return b.page(items);
         List<Object> out = new ArrayList<>();
         List<Setting> run = new ArrayList<>();
         String title = null;
@@ -140,39 +140,9 @@ final class SettingTiles {
 
     // ------------------------------------------------------------------ pictures
 
-    private static final String[][] ART = {
-        {"^boss|dragon", "dragon_head"}, {"^mob kills", "netherite_sword"}, {"trapped chest", "trapped_chest"}, {"ender chest", "ender_chest"}, {"shulker", "shulker_box"}, {"chest|stash|container|storage", "chest"}, {"barrel", "barrel"}, {"hopper", "hopper"}, {"furnace|smelt", "furnace"},
-        {"spawner", "spawner"}, {"shield", "shield"}, {"totem", "totem_of_undying"}, {"workstation|anvil", "anvil"}, {"glow", "glowstone_dust"}, {"crystal", "end_crystal"}, {"anchor", "respawn_anchor"}, {"obsidian", "obsidian"}, {"pearl", "ender_pearl"}, {"wind", "wind_charge"},
-        {"mace|smash", "mace"}, {"trident", "trident"}, {"spear", "diamond_spear"}, {"\\baxes?\\b", "diamond_axe"}, {"sword|weapon", "diamond_sword"}, {"crit", "netherite_sword"}, {"crossbow|xbow", "crossbow"}, {"\\bbow\\b|arrow", "bow"},
-        {"golden head|heads|skull", "player_head"}, {"golden apple|gapple|health|heal|heart", "golden_apple"}, {"potion|effect", "splash_potion"}, {"friend", "poppy"}, {"villager|trade|emerald|price|sell|buy", "emerald"},
-        {"monster|hostile|\\bmobs?\\b", "zombie_head"}, {"animal|passive|\\bpens?\\b|breed", "wheat"}, {"tame|pets?\\b", "bone"}, {"named|name ?tag|\\btags?\\b", "name_tag"}, {"item frame|frames", "item_frame"}, {"armor stand|stands", "armor_stand"},
-        {"armou?r|helmet|chestplate", "diamond_chestplate"}, {"player|people|enem|target", "player_head"}, {"invisible", "glass_bottle"}, {"elytra|fly|flight", "elytra"}, {"rocket|firework", "firework_rocket"},
-        {"lava", "lava_bucket"}, {"liquid|water|swim", "water_bucket"}, {"fishing|rod", "fishing_rod"}, {"torch|lamp|light|bright", "torch"}, {"redstone|machine|tech", "redstone"}, {"piston", "piston"},
-        {"eat|food|hunger", "cooked_beef"}, {"sapling|plant", "oak_sapling"}, {"bone meal", "bone_meal"}, {"wood|tree|log", "oak_log"}, {"ore\\b|ores", "diamond_ore"}, {"tunnel|mine|mining|dig|break|building", "iron_pickaxe"}, {"shaft|ladder", "ladder"},
-        {"tool", "diamond_pickaxe"}, {"deepslate", "deepslate"}, {"kelp", "kelp"}, {"amethyst|geode", "amethyst_shard"}, {"berr", "sweet_berries"}, {"portal|nether", "crying_obsidian"}, {"bed\\b|beds", "red_bed"},
-        {"beam", "beacon"}, {"tracer|lines?\\b", "string"}, {"sound|music|volume|song", "note_block"}, {"chat|message|alert|notif", "writable_book"}, {"coordinate|position|direction", "compass"}, {"map|chunk", "filled_map"},
-        {"range|distance|reach|view|zoom|look", "spyglass"}, {"time|delay|cooldown|duration|fps|ping|tps|speed", "clock"}, {"glass|transparent|opacity|fog", "glass"}, {"fire|burn", "campfire"}, {"rain|snow|weather", "snowball"},
-        {"cloud|sky", "feather"}, {"hand|swing", "stick"}, {"skin|cape|head|face", "player_head"}, {"inventory|hotbar|slot|restock|refill", "bundle"}, {"door|gate", "oak_door"}, {"hole|web|cobweb", "cobweb"}, {"sprint|walk|run|step|jump|strafe", "leather_boots"},
-        {"leave|disconnect|server|reconnect", "ender_eye"}, {"stop|pause|off", "barrier"}, {"wall", "bricks"}, {"block|place|scaffold", "bricks"}, {"hidden|hide|skip|ignore", "ender_pearl"}, {"box|outline|frame", "item_frame"}, {"color|rainbow", "magenta_dye"}, {"key|bind", "tripwire_hook"}, {"switch|swap|toggle", "lever"}, {"^other", "bundle"},
-        {"randomi|human", "rabbit_foot"}, {"damage|hit|attack|knock", "iron_sword"}, {"drop|collect|pickup|loot", "hopper"}, {"status|info|reason|show", "book"}, {"sneak|crouch|legit", "leather_boots"}, {"only|require|filter", "comparator"}, {"click|mouse", "stone_button"}};
-    private static final Map<String, Object> PICKED = new HashMap<>();
-    private static List<Pattern> patterns;
-
-    /** The Minecraft item that fits a setting, null when none does. */
-    static Object art(Setting s) {
-        String n = nameOf(s).toLowerCase(Locale.ROOT);
-        if (PICKED.containsKey(n)) return PICKED.get(n);
-        if (patterns == null) {
-            patterns = new ArrayList<>();
-            for (String[] a : ART) patterns.add(Pattern.compile(a[0]));
-        }
-        Object found = null;
-        for (int i = 0; i < ART.length && found == null; i++) if (patterns.get(i).matcher(n).find()) {
-            Object item = net.minecraft.class_7923.field_41178.method_63535(net.minecraft.class_2960.method_60656(ART[i][1]));
-            if (item != net.minecraft.class_1802.field_8162) found = item;
-        }
-        PICKED.put(n, found);
-        return found;
+    /** HookVisuals' own picture that fits a setting, null when none does. */
+    static UiGlyph art(Setting s) {
+        return UiGlyph.about(nameOf(s));
     }
 
     // ------------------------------------------------------------------ layout
@@ -336,11 +306,10 @@ final class SettingTiles {
         float mid = y + h / 2.0f;
         if (st instanceof BooleanSetting b) {
             float left = x + pad;
-            Object art = art(st);
+            UiGlyph art = art(st);
             if (art != null) {
-                r.pushAlpha(0.55f + 0.45f * Math.max(lit, a));
-                r.item(art, left - c.d(2.0f), mid - c.d(11.0f), c.d(22.0f));
-                r.popAlpha();
+                r.glyph(art, left - c.d(1.0f), mid - c.d(10.0f), c.d(20.0f), UiEasing.mix(UiRenderer.white(0.5f + 0.25f * a), UiEasing.mix(UiPalette.light(1.0f), 0xFFFFFFFF, 0.35f), lit),
+                    UiEasing.mix(UiRenderer.white(0.05f + 0.04f * a), UiPalette.accent(0.42f), lit));
                 left += c.d(28.0f);
             }
             float tw = c.d(36.0f), th = c.d(20.0f), right = x + w - c.d(12.0f) - tw;
@@ -404,9 +373,9 @@ final class SettingTiles {
         } else if (st instanceof ButtonSetting q) {
             float press = c.an(key + ":press", 0.0f, 9.0f);
             if (press > 0.01f) r.round(x, y, w, h, rad, UiPalette.accent(0.3f * press));
-            Object art = art(st);
+            UiGlyph art = art(st);
             float left = x + pad;
-            if (art != null) { r.item(art, left - c.d(2.0f), mid - c.d(10.0f), c.d(20.0f)); left += c.d(26.0f); }
+            if (art != null) { r.glyph(art, left - c.d(1.0f), mid - c.d(10.0f), c.d(20.0f), UiEasing.mix(UiRenderer.white(0.6f), UiPalette.light(1.0f), a), UiPalette.accent(0.16f + 0.2f * a)); left += c.d(26.0f); }
             r.text(r.ellipsize(name, x + w - left - c.d(30.0f), c.d(13.0f), 1), left, mid - c.d(8.0f), c.d(13.0f), 1, UiEasing.mix(UiRenderer.white(0.85f), HookUiController.TEXT, a));
             r.icon(UiIcon.CHEVRON_RIGHT, x + w - c.d(26.0f), mid - c.d(7.5f), c.d(15.0f), UiEasing.mix(UiRenderer.white(0.35f), UiPalette.accent(1.0f), a));
             if (live) c.hit(x, y, w, h, k -> {

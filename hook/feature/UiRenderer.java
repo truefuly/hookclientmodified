@@ -241,6 +241,18 @@ public abstract class UiRenderer {
         }
     }
 
+    /** One of HookVisuals' own pictures: the soft area in one color, the lines over it in another. */
+    public void glyph(UiGlyph g, float x, float y, float size, int line, int body) {
+        if (g == null) return;
+        float k = this.scale();
+        int px = Math.max(8, Math.round(size * k)), a = this.mul(body), b = this.mul(line);
+        this.pushTransform(0.0f, 0.0f, 1.0f / k);
+        int px1 = Math.round(x * k), py = Math.round(y * k);
+        if (a >>> 24 != 0) this.blitRaw(g.body(px), px1, py, px, px, 0, 0, Math.min(px, 256), Math.min(px, 256), a);
+        if (b >>> 24 != 0) this.blitRaw(g.line(px), px1, py, px, px, 0, 0, Math.min(px, 256), Math.min(px, 256), b);
+        this.popTransform();
+    }
+
     public void icon(UiIcon var1, float var2, float var3, float var4, int var5) {
         int var6 = this.mul(var5);
         if (var6 >>> 24 != 0) {

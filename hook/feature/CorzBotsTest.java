@@ -45,6 +45,8 @@ final class CorzBotsTest {
         new Run("totem", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s hotbar.8 with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying", "item replace entity @s inventory.1 with totem_of_undying", "item replace entity @s inventory.2 with totem_of_undying", "item replace entity @s inventory.3 with totem_of_undying", "item replace entity @s inventory.4 with totem_of_undying", "item replace entity @s inventory.5 with totem_of_undying"), null, () -> pops >= 6 && gap < 0),
         new Run("miner", "AutoAreaMiner", 2600, s("fill -2 200 4 2 202 8 stone", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cobblestone 64"), new String[][]{{"Corner 1", "\"-2 200 4\""}, {"Corner 2", "\"2 202 8\""}}, () -> solid(-2, 200, 4, 2, 202, 8) == 0),
         new Run("builder", "AutoBuilder", 1500, s("item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
+        // nothing on the player, everything in two chests: how it works on servers without an auction house
+        new Run("chests", "AutoBuilder", 2400, s("clear @s", "setblock 3 200 -12 chest", "setblock 6 200 -12 barrel", "item replace block 3 200 -12 container.0 with cobblestone 64", "item replace block 3 200 -12 container.5 with dirt 64", "item replace block 6 200 -12 container.3 with oak_planks 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
         new Run("villager", "VillagerTradeBot", 900, s("summon villager 0.5 200 3.5 {NoAI:1b,VillagerData:{profession:farmer,level:2,type:plains},Offers:{Recipes:[{buy:{id:wheat,count:20},sell:{id:emerald,count:1},maxUses:16,uses:0,rewardExp:1b,xp:1,priceMultiplier:0.05f}]}}", "item replace entity @s inventory.0 with wheat 64", "item replace entity @s inventory.1 with wheat 64", "TRADE"), null, () -> have("emerald") > 0),
         new Run("spawner", "SpawnerProtect", 500, s("setblock 0 200 3 spawner", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={silk_touch:1,efficiency:5}]", "tp SlamBot 0.5 200 14.5 180 0"), null, () -> solid(0, 200, 3, 0, 200, 3) == 0),
         new Run("pilot", "AutoElytraPilot", 2400, s("spreadplayers 60 60 0 5 false @s", "item replace entity @s armor.chest with elytra", "item replace entity @s hotbar.0 with firework_rocket 64", "item replace entity @s hotbar.1 with firework_rocket 64"), new String[][]{{"Destination", "\"700 0\""}, {"Auto Buy Rockets", "false"}, {"Auto Mending", "false"}, {"Auto Buy XP Bottles", "false"}, {"Log Off On Arrival", "false"}}, () -> Math.hypot(mc.field_1724.method_23317() - 700, mc.field_1724.method_23321()) < 25 && mc.field_1724.method_24828()),
@@ -167,6 +169,7 @@ final class CorzBotsTest {
         class_746 p = mc.field_1724;
         if (p == null || mc.field_1687 == null) return;
         if (clock == 0) net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(c -> { if (!own) { SENT.add(c); say("  bot sends /" + c); } });
+        if (clock == 0) corzbots.Server.mode = System.getProperty("hook.bots.server", corzbots.Server.AUTO).replace("_", " ");
         clock++;
         try {
             step(p);
@@ -226,6 +229,10 @@ final class CorzBotsTest {
         int start = end ? 130 : 50;
         if (at < start) return;
         if (at == start) {
+            if (r.label.equals("chests")) {
+                corzbots.Chests.markNearby((AutoBuilder) m);
+                say("  marked " + corzbots.Chests.count((AutoBuilder) m) + " of 2 chests");
+            }
             if (r.settings != null) for (String[] v : r.settings) for (ConfigSetting c : m.getSettings()) if (c.getSettingName().equals(v[0])) say("  set " + v[0] + " " + c.applyJsonValue(JsonParser.parseString(v[1])));
             class_1309 f = foe();
             foeStart = f == null ? 0 : f.method_6032();
@@ -285,6 +292,10 @@ final class CorzBotsTest {
             ui = 59 + 30 * CorzBots.BOTS.size();
             return false;
         }
+        if (ui == 1) {
+            corzbots.Server.mode = System.getProperty("hook.bots.server", corzbots.Server.AUTO).replace("_", " ");
+            for (CorzBots.Bot b : CorzBots.BOTS) if (b.more != null) b.more.setValue(Boolean.getBoolean("hook.bots.more"));
+        }
         if (ui == 1) mc.method_1507(new HookClickGuiScreen());
         if (ui == 5 && mc.field_1755 instanceof HookClickGuiScreen g) g.testTab(hook.module.Category.BOTS);
         if (ui == 40) shot("corz_menu");
@@ -292,7 +303,7 @@ final class CorzBotsTest {
             if (ui == 50 + i * 30 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(CorzBots.BOTS.get(i));
             if (ui == 75 + i * 30 && CorzBots.BOTS.get(i).bot.getClass().getSimpleName().matches("AutoAreaMiner|AutoBuilder|VillagerTradeBot|AutoAuctionFlipper")) {
                 shot("corz_top_" + CorzBots.BOTS.get(i).bot.getClass().getSimpleName());
-                for (int n = 0; n < 6; n++) mc.field_1755.method_25401(mc.field_1755.field_22789 / 2.0, mc.field_1755.field_22790 / 2.0, 0, -1);
+                if (Boolean.getBoolean("hook.bots.more")) for (int n = 0; n < 6; n++) mc.field_1755.method_25401(mc.field_1755.field_22789 / 2.0, mc.field_1755.field_22790 / 2.0, 0, -1);
             }
             if (ui == 79 + i * 30) shot("corz_page_" + CorzBots.BOTS.get(i).bot.getClass().getSimpleName());
         }

@@ -6,7 +6,6 @@ import java.util.List;
 import net.minecraft.class_1109;
 import net.minecraft.class_11908;
 import net.minecraft.class_11909;
-import net.minecraft.class_1792;
 import net.minecraft.class_2561;
 import net.minecraft.class_2960;
 import net.minecraft.class_310;
@@ -16,13 +15,12 @@ import net.minecraft.class_3417;
 import net.minecraft.class_437;
 import net.minecraft.class_442;
 import net.minecraft.class_500;
-import net.minecraft.class_7923;
 
 /** What the Elytra Pilot shows after it landed and logged off, in the look of the client menu and its theme. */
 public final class BotArrivalScreen extends class_437 {
     private static final class_3414 VOICE = class_3414.method_47908(class_2960.method_60655("hook", "bots.arrived"));
 
-    private record Fact(class_1792 item, String name, String value) { }
+    private record Fact(UiGlyph item, String name, String value) { }
 
     private final class_437 before;
     private final TripStats trip;
@@ -36,18 +34,18 @@ public final class BotArrivalScreen extends class_437 {
         super(class_2561.method_43470(trip.formatTripDestination()));
         this.before = before;
         this.trip = trip;
-        fact("elytra", "Distance flown", trip.formatFlownBlocks());
+        fact("wings", "Distance flown", trip.formatFlownBlocks());
         fact("clock", "Flight time", trip.formatSeconds());
-        fact("feather", "Average speed", trip.formatSecondsFlown());
-        fact("sugar", "Top speed", trip.formatBpsSpeed());
-        fact("firework_rocket", "Rockets used", String.valueOf(trip.rocketsUsed()));
-        fact("experience_bottle", "XP bottles used", String.valueOf(trip.xpUsed()));
-        fact("campfire", "Pit stops", String.valueOf(trip.pitStops()));
-        fact("emerald", trip.purchases() > 0 ? "Spent in " + trip.purchases() + (trip.purchases() == 1 ? " buy" : " buys") : "Spent", trip.formatSpent());
+        fact("wind", "Average speed", trip.formatSecondsFlown());
+        fact("bolt", "Top speed", trip.formatBpsSpeed());
+        fact("rocket", "Rockets used", String.valueOf(trip.rocketsUsed()));
+        fact("potion", "XP bottles used", String.valueOf(trip.xpUsed()));
+        fact("flame", "Pit stops", String.valueOf(trip.pitStops()));
+        fact("coin", trip.purchases() > 0 ? "Spent in " + trip.purchases() + (trip.purchases() == 1 ? " buy" : " buys") : "Spent", trip.formatSpent());
     }
 
     private void fact(String item, String name, String value) {
-        this.facts.add(new Fact(class_7923.field_41178.method_63535(class_2960.method_60656(item)), name, value));
+        this.facts.add(new Fact(UiGlyph.of(item), name, value));
     }
 
     private static float scale() { return Math.max(1.0f, class_310.method_1551().method_22683().method_4495()); }
@@ -135,7 +133,7 @@ public final class BotArrivalScreen extends class_437 {
             ui.pushAlpha(k);
             UiTheme.card(ui, fx, fy, cw, ch, 16 * u, 0f, 0f, u);
             ui.round(fx + 11 * u, fy + 11 * u, tile, tile, 12 * u, UiPalette.accent(0.1f));
-            if (k > 0.5f) ui.item(f.item, fx + 18 * u, fy + 18 * u, 24 * u);
+            if (k > 0.5f) ui.glyph(f.item, fx + 19 * u, fy + 19 * u, 22 * u, UiPalette.light(1f), UiPalette.accent(0.35f));
             ui.text(f.name, fx + 62 * u, fy + 12 * u, 12.5f * u, 0, UiTheme.SUB);
             ui.text(ui.ellipsize(f.value, cw - 74 * u, 16 * u, 1), fx + 62 * u, fy + 30 * u, 16 * u, 1, UiTheme.TEXT);
             ui.popAlpha();

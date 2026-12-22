@@ -59,7 +59,13 @@ public final class FinderModules {
     static String xyz(class_2338 p) { return p.method_10263() + " " + p.method_10264() + " " + p.method_10260(); }
 
     /** One find on the screen. */
-    record Mark(double px, double py, double pz, String title, String note, int argb, class_1792 tile) {
+    /** The picture for a piece of gear. */
+    static UiGlyph gear(String id) {
+        UiGlyph g = UiGlyph.about(id.replace("pickaxe", "mining").replace("leggings", "armor").replace("boots", "armor").replace('_', ' '));
+        return g == null ? UiGlyph.of("armor") : g;
+    }
+
+    record Mark(double px, double py, double pz, String title, String note, int argb, UiGlyph tile) {
     }
 
     // ------------------------------------------------------------------ shared by all
@@ -188,7 +194,7 @@ public final class FinderModules {
                     TAKEN.add(new float[]{x, y, tw, th});
                     ui.round(x - tw / 2, y - th / 2, tw, th, 11 * u, 0xC40C0D11);
                     ui.outline(x - tw / 2, y - th / 2, tw, th, 11 * u, Math.max(1.0f, u), m.argb & 0xFFFFFF | 0x70000000);
-                    if (m.tile != null) ui.item(m.tile, x - tw / 2 + 10 * u, y - 11 * u, 22 * u);
+                    if (m.tile != null) ui.glyph(m.tile, x - tw / 2 + 11 * u, y - 10 * u, 20 * u, 0xFF000000 | m.argb, 0x4D000000 | m.argb & 0xFFFFFF);
                     ui.text(m.title, x - tw / 2 + left, y - th / 2 + 5 * u, 13.5f * u, 1, m.argb | 0xFF000000);
                     ui.text(note, x - tw / 2 + left, y - th / 2 + 21 * u, 11 * u, 0, 0xC0FFFFFF);
                 }
@@ -437,7 +443,7 @@ public final class FinderModules {
                 StringBuilder why = new StringBuilder();
                 for (int i = 0; i < Math.min(2, b.clues.size()); i++) why.append(i > 0 ? ", " : "").append(b.clues.get(i).why);
                 this.news(BaseFinder.key(b.cx >> 1, b.cz >> 1), b.sure + "% at " + (int) b.px + " " + (int) b.py + " " + (int) b.pz + ": " + why);
-                out.add(new Mark(b.px, b.py + 2, b.pz, "Base " + b.sure + "%", this.reasons.getValue() ? why.toString() : "", heat(b.sure), class_1802.field_8789));
+                out.add(new Mark(b.px, b.py + 2, b.pz, "Base " + b.sure + "%", this.reasons.getValue() ? why.toString() : "", heat(b.sure), UiGlyph.of("home")));
             }
         }
 
@@ -502,7 +508,7 @@ public final class FinderModules {
                 int n = group.size();
                 class_2338 mid = new class_2338((int) (x / n), (int) (y / n), (int) (z / n));
                 this.news(BaseFinder.key(mid.method_10263() >> 4, mid.method_10260() >> 4), n + " containers at " + xyz(mid) + ": " + b);
-                out.add(new Mark(x / n + 0.5, y / n + 2.2, z / n + 0.5, n + " containers", b.toString(), this.color.getArgb(), kinds.containsKey("shulkers") ? class_1802.field_8545 : class_1802.field_8106));
+                out.add(new Mark(x / n + 0.5, y / n + 2.2, z / n + 0.5, n + " containers", b.toString(), this.color.getArgb(), kinds.containsKey("shulkers") ? UiGlyph.of("shulker") : UiGlyph.of("chest")));
             }
             this.groups = found;
         }
@@ -546,7 +552,7 @@ public final class FinderModules {
                 if (!this.near(p) || h.natural() && (!this.common.getValue() || this.quiet.getValue() && BaseFinder.naturalAt(p.method_10263(), p.method_10260()))) continue;
                 l.add(h);
                 this.news(p.method_10063(), BaseSense.words(h.type()) + " hidden at " + xyz(p));
-                out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.8, p.method_10260() + 0.5, BaseSense.words(h.type()), "hidden", this.color.getArgb(), h.type().contains("shulker") ? class_1802.field_8545 : class_1802.field_8106));
+                out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.8, p.method_10260() + 0.5, BaseSense.words(h.type()), "hidden", this.color.getArgb(), h.type().contains("shulker") ? UiGlyph.of("shulker") : UiGlyph.of("chest")));
             }
             this.show = l;
         }
@@ -601,14 +607,14 @@ public final class FinderModules {
             };
         }
 
-        static class_1792 tile(BaseSense.Sort s) {
+        static UiGlyph tile(BaseSense.Sort s) {
             return switch (s) {
-                case Container -> class_1802.field_8106;
-                case Somebody -> class_1802.field_8575;
-                case Building -> class_1802.field_8403;
-                case Machine -> class_1802.field_8249;
-                case Far -> class_1802.field_8137;
-                default -> class_1802.field_8782;
+                case Container -> UiGlyph.of("chest");
+                case Somebody -> UiGlyph.of("person");
+                case Building -> UiGlyph.of("pickaxe");
+                case Machine -> UiGlyph.of("piston");
+                case Far -> UiGlyph.of("spark");
+                default -> UiGlyph.of("anvil");
             };
         }
 
@@ -725,14 +731,14 @@ public final class FinderModules {
                     if (a.size() > n) {
                         class_2338 p = a.get(n);
                         this.news(p.method_10063(), (a.size() - n) + " lights at " + xyz(p));
-                        out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.6, p.method_10260() + 0.5, a.size() - n == 1 ? BaseSense.words(BaseFinder.id(this.world.method_8320(p).method_26204())) : (a.size() - n) + " lights", "", this.color.getArgb(), class_1802.field_8810));
+                        out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.6, p.method_10260() + 0.5, a.size() - n == 1 ? BaseSense.words(BaseFinder.id(this.world.method_8320(p).method_26204())) : (a.size() - n) + " lights", "", this.color.getArgb(), UiGlyph.of("bulb")));
                     }
                 }
                 if (this.glow.getValue() && BaseFinder.litByPlayer(cd, 6, this.bright.getIntValue()) && cd.litPeak != null) {
                     b.addAll(cd.litSpots);
                     c.add(cd.litPeak);
                     this.news(cd.litPeak.method_10063() ^ 77, "Light from nowhere at " + xyz(cd.litPeak));
-                    out.add(new Mark(cd.litPeak.method_10263() + 0.5, cd.litPeak.method_10264() + 1.2, cd.litPeak.method_10260() + 0.5, "Light from nowhere", "level " + cd.litPeakLevel, this.glowColor.getArgb(), class_1802.field_16539));
+                    out.add(new Mark(cd.litPeak.method_10263() + 0.5, cd.litPeak.method_10264() + 1.2, cd.litPeak.method_10260() + 0.5, "Light from nowhere", "level " + cd.litPeakLevel, this.glowColor.getArgb(), UiGlyph.of("bulb")));
                 }
             }
             this.show = a;
@@ -920,7 +926,7 @@ public final class FinderModules {
                     class_2338 far = run.get(0);
                     for (class_2338 p : run) if (this.away(p.method_10263(), p.method_10260()) > this.away(far.method_10263(), far.method_10260())) far = p;
                     this.news(first.method_10063() >> 8, "Tunnel at " + xyz(first) + ", leads to " + xyz(far));
-                    out.add(new Mark(far.method_10263() + 0.5, far.method_10264() + 1.5, far.method_10260() + 0.5, "Tunnel end", run.size() + " blocks", this.color.getArgb(), class_1802.field_8403));
+                    out.add(new Mark(far.method_10263() + 0.5, far.method_10264() + 1.5, far.method_10260() + 0.5, "Tunnel end", run.size() + " blocks", this.color.getArgb(), UiGlyph.of("pickaxe")));
                 }
             }
             this.runs = found;
@@ -930,13 +936,13 @@ public final class FinderModules {
                 class_2338 top = new class_2338(h[0], h[2], h[3]);
                 String what = this.covered(h) ? "Covered shaft" : "Shaft";
                 this.news(top.method_10063(), what + " at " + xyz(top) + ", " + len + " deep");
-                out.add(new Mark(h[0] + 0.5, h[2] + 1.2, h[3] + 0.5, what, len + " deep", this.shaftColor.getArgb(), class_1802.field_8121));
+                out.add(new Mark(h[0] + 0.5, h[2] + 1.2, h[3] + 0.5, what, len + " deep", this.shaftColor.getArgb(), UiGlyph.of("ladder")));
             }
             if (this.stairs.getValue()) for (List<int[]> l : this.ways.values()) for (int[] w : l) {
                 if (this.away(w[0], w[2]) > this.reach.getValue() || BaseFinder.naturalAt(w[0], w[2])) continue;
                 class_2338 end = new class_2338(w[0] + w[3] * (w[5] - 1), w[1] - w[5] + 1, w[2] + w[4] * (w[5] - 1));
                 this.news(end.method_10063(), "Stairs at " + w[0] + " " + w[1] + " " + w[2] + ", down to " + xyz(end));
-                out.add(new Mark(end.method_10263() + 0.5, end.method_10264() + 1.5, end.method_10260() + 0.5, "Dug stairs", w[5] + " steps", this.shaftColor.getArgb(), class_1802.field_8310));
+                out.add(new Mark(end.method_10263() + 0.5, end.method_10264() + 1.5, end.method_10260() + 0.5, "Dug stairs", w[5] + " steps", this.shaftColor.getArgb(), UiGlyph.of("ladder")));
             }
         }
 
@@ -985,7 +991,7 @@ public final class FinderModules {
                 if (why == null) continue;
                 l.add(cd);
                 this.news(BaseFinder.key(cd.cx >> 2, cd.cz >> 2), why + " at " + cd.centerX() + " " + cd.centerZ());
-                out.add(new Mark(cd.centerX(), p.method_10264() + 2, cd.centerZ(), "Long loaded", why, this.color.getArgb(), class_1802.field_17532));
+                out.add(new Mark(cd.centerX(), p.method_10264() + 2, cd.centerZ(), "Long loaded", why, this.color.getArgb(), UiGlyph.of("clock")));
             }
             this.show = l;
         }
@@ -1062,7 +1068,7 @@ public final class FinderModules {
                     l.add(p);
                     String name = tr ? "Trial spawner" : this.mob(p);
                     this.news(p.method_10063(), name + " at " + xyz(p) + (was ? ", somebody was there" : ""));
-                    out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.8, p.method_10260() + 0.5, name, was ? "used" : "untouched", (was ? this.used : this.color).getArgb(), class_1802.field_8849));
+                    out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.8, p.method_10260() + 0.5, name, was ? "used" : "untouched", (was ? this.used : this.color).getArgb(), UiGlyph.of("cage")));
                 }
             }
             this.show = l;
@@ -1166,7 +1172,7 @@ public final class FinderModules {
                 boolean end = BaseFinder.id(this.world.method_8320(p).method_26204()).equals("end_portal"), nether = BaseFinder.dimension().equals("the_nether");
                 String to = end || !this.other.getValue() ? "" : (nether ? "overworld " : "nether ") + (nether ? p.method_10263() * 8 : Math.floorDiv(p.method_10263(), 8)) + " " + (nether ? p.method_10260() * 8 : Math.floorDiv(p.method_10260(), 8));
                 this.news(p.method_10063(), (end ? "End portal" : "Nether portal") + " at " + xyz(p) + (to.isEmpty() ? "" : ", " + to));
-                out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 3, p.method_10260() + 0.5, end ? "End portal" : "Nether portal", to, this.color.getArgb(), end ? class_1802.field_8449 : class_1802.field_8281));
+                out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 3, p.method_10260() + 0.5, end ? "End portal" : "Nether portal", to, this.color.getArgb(), end ? UiGlyph.of("pearl") : UiGlyph.of("portal")));
             }
             List<int[]> f = new ArrayList<>();
             if (this.empty.getValue()) for (BaseFinder.ChunkData cd : BaseFinder.all()) if (BaseFinder.settled(cd) && !BaseFinder.natural(cd)) for (int[] r : framesOf(cd)) {
@@ -1174,14 +1180,14 @@ public final class FinderModules {
                 if (!this.near(p)) continue;
                 f.add(new int[]{r[0], r[1], r[2], r[5], r[3], r[4]});
                 this.news(p.method_10063(), "Unlit portal at " + xyz(p));
-                out.add(new Mark(r[0] + r[5] * r[3] / 2.0, r[1] + r[4] + 1, r[2] + (1 - r[5]) * r[3] / 2.0, "Unlit portal", r[3] + "x" + r[4], this.color.getArgb(), class_1802.field_8281));
+                out.add(new Mark(r[0] + r[5] * r[3] / 2.0, r[1] + r[4] + 1, r[2] + (1 - r[5]) * r[3] / 2.0, "Unlit portal", r[3] + "x" + r[4], this.color.getArgb(), UiGlyph.of("portal")));
             }
             if (this.gone.getValue()) for (List<int[]> l : this.slots.values()) for (int[] r : l) {
                 class_2338 p = new class_2338(r[0], r[1], r[2]);
                 if (!this.near(p) || BaseFinder.naturalAt(r[0], r[2])) continue;
                 f.add(new int[]{r[0], r[1], r[2], r[3], 4, 5});
                 this.news(p.method_10063(), "A portal was removed at " + xyz(p));
-                out.add(new Mark(r[0] + r[3] * 2, r[1] + 5, r[2] + (1 - r[3]) * 2, "Removed portal", "", this.color.getArgb(), class_1802.field_22421));
+                out.add(new Mark(r[0] + r[3] * 2, r[1] + 5, r[2] + (1 - r[3]) * 2, "Removed portal", "", this.color.getArgb(), UiGlyph.of("portal")));
             }
             this.frames = f;
         }
@@ -1256,7 +1262,7 @@ public final class FinderModules {
                     if (s.method_7960() || !players(name(s))) continue;
                     String what = BaseSense.words(name(s));
                     this.news(e.method_5667().getLeastSignificantBits(), BaseSense.words(id) + " with " + what + " at " + (int) e.method_23317() + " " + (int) e.method_23318() + " " + (int) e.method_23321());
-                    out.add(new Mark(e.method_23317(), e.method_23318() + e.method_17682() + 0.5, e.method_23321(), what, BaseSense.words(id), this.color.getArgb(), s.method_7909()));
+                    out.add(new Mark(e.method_23317(), e.method_23318() + e.method_17682() + 0.5, e.method_23321(), what, BaseSense.words(id), this.color.getArgb(), gear(id)));
                     break;
                 }
             }
@@ -1266,7 +1272,7 @@ public final class FinderModules {
                 double x = h.sumX / h.amount, y = h.sumY / h.amount, z = h.sumZ / h.amount;
                 String title = switch (h.kind) { case "monsters" -> "Mob farm"; case "items" -> "Item pile"; case "boats" -> "Stacked boats"; default -> "Stacked minecarts"; };
                 this.news(BaseFinder.key((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4) * 31 + title.hashCode(), title + " at " + (int) x + " " + (int) y + " " + (int) z + ", " + h.amount + " " + h.kind);
-                out.add(new Mark(x, y + 1.5, z, title, h.amount + " " + h.kind, this.color.getArgb(), switch (h.kind) { case "monsters" -> class_1802.field_8470; case "items" -> class_1802.field_27023; case "boats" -> class_1802.field_8533; default -> class_1802.field_8388; }));
+                out.add(new Mark(x, y + 1.5, z, title, h.amount + " " + h.kind, this.color.getArgb(), switch (h.kind) { case "monsters" -> UiGlyph.of("skull"); case "items" -> UiGlyph.of("bag"); case "boats" -> UiGlyph.of("ship"); default -> UiGlyph.of("chest"); }));
             }
         }
 
@@ -1350,7 +1356,7 @@ public final class FinderModules {
                 if (now - s.at > this.stay.getValue() * 60_000) { i.remove(); continue; }
                 if (!s.realm.equals(BaseFinder.dimension()) || this.away(s.posX, s.posZ) > this.reach.getValue()) continue;
                 long sec = (now - s.at) / 1000;
-                out.add(new Mark(s.posX, s.posY + 2.3, s.posZ, s.name, (this.life.getValue() ? Math.round(s.hp) + " health  " : "") + (sec < 60 ? sec + "s ago" : sec / 60 + "m ago"), this.color.getArgb(), class_1802.field_8575));
+                out.add(new Mark(s.posX, s.posY + 2.3, s.posZ, s.name, (this.life.getValue() ? Math.round(s.hp) + " health  " : "") + (sec < 60 ? sec + "s ago" : sec / 60 + "m ago"), this.color.getArgb(), UiGlyph.of("person")));
             }
         }
 
@@ -1383,7 +1389,7 @@ public final class FinderModules {
         @Override
         int every() { return 20; }
 
-        private void put(List<Mark> out, String what, String note, double x, double y, double z, class_1792 tile) {
+        private void put(List<Mark> out, String what, String note, double x, double y, double z, UiGlyph tile) {
             this.news(BaseFinder.key((int) x >> 4, (int) z >> 4) * 31 + what.hashCode(), what + " at " + (int) x + " " + (int) y + " " + (int) z + ", " + note);
             out.add(new Mark(x, y + 2, z, what, note, this.color.getArgb(), tile));
         }
@@ -1411,9 +1417,9 @@ public final class FinderModules {
                 double[] v = to.computeIfAbsent(k, x -> new double[4]);
                 v[0]++; v[1] += e.method_23317(); v[2] += e.method_23318(); v[3] += e.method_23321();
             }
-            for (int i = 0; i < pens.size(); i++) { double[] v = pens.get(i); if (v[0] >= this.least.getValue()) this.put(out, "Animal pen", (int) v[0] + " " + kindsOf.get(i).replace('_', ' '), v[1] / v[0], v[2] / v[0], v[3] / v[0], class_1802.field_8861); }
-            halls.forEach((k, v) -> { if (v[0] >= 2) this.put(out, "Villager hall", (int) v[0] + " villagers", v[1] / v[0], v[2] / v[0], v[3] / v[0], class_1802.field_8687); });
-            odds.forEach((k, v) -> this.put(out, "Decoration", (int) v[0] + " frames, stands or pets", v[1] / v[0], v[2] / v[0], v[3] / v[0], class_1802.field_8143));
+            for (int i = 0; i < pens.size(); i++) { double[] v = pens.get(i); if (v[0] >= this.least.getValue()) this.put(out, "Animal pen", (int) v[0] + " " + kindsOf.get(i).replace('_', ' '), v[1] / v[0], v[2] / v[0], v[3] / v[0], UiGlyph.of("paw")); }
+            halls.forEach((k, v) -> { if (v[0] >= 2) this.put(out, "Villager hall", (int) v[0] + " villagers", v[1] / v[0], v[2] / v[0], v[3] / v[0], UiGlyph.of("villager")); });
+            odds.forEach((k, v) -> this.put(out, "Decoration", (int) v[0] + " frames, stands or pets", v[1] / v[0], v[2] / v[0], v[3] / v[0], UiGlyph.of("frame")));
             if (this.tech.getValue()) for (BaseFinder.ChunkData cd : BaseFinder.all()) {
                 if (this.away(cd.centerX(), cd.centerZ()) > this.reach.getValue() || !BaseFinder.settled(cd)) continue;
                 int n = 0;
@@ -1425,7 +1431,7 @@ public final class FinderModules {
                     kinds.add(id);
                     n++; x += p.method_10263(); y += p.method_10264(); z += p.method_10260();
                 }
-                if (n >= 8 && kinds.size() >= 2 && !BaseFinder.natural(cd)) this.put(out, "Machine", n + " redstone parts", x / n, y / n, z / n, class_1802.field_8249);
+                if (n >= 8 && kinds.size() >= 2 && !BaseFinder.natural(cd)) this.put(out, "Machine", n + " redstone parts", x / n, y / n, z / n, UiGlyph.of("piston"));
             }
         }
 
@@ -1469,7 +1475,7 @@ public final class FinderModules {
                 class_2338 p = l.get(n);
                 String what = l.size() - n == 1 ? BaseSense.words(BaseFinder.id(this.world.method_8320(p).method_26204())) : (l.size() - n) + " placed blocks";
                 this.news(BaseFinder.key(cd.cx, cd.cz), what + " at " + xyz(p));
-                out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.7, p.method_10260() + 0.5, what, "", this.color.getArgb(), class_1802.field_28866));
+                out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 1.7, p.method_10260() + 0.5, what, "", this.color.getArgb(), UiGlyph.of("ore")));
             }
             this.show = l;
         }
