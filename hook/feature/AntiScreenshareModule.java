@@ -24,6 +24,8 @@ import org.lwjgl.system.windows.User32;
  */
 public final class AntiScreenshareModule extends Module {
     static AntiScreenshareModule instance;
+    public static final boolean TEST = "stream".equals(System.getProperty("hook.carttest.only"));
+    static { if (TEST) StreamProofTest.leaveRealMouseAlone(); }
     /** True while the clean (capture) frame is being drawn: client visuals must stay off. */
     public static volatile boolean CLEAN_PASS = false;
     /** True while the normal frame is drawn with the module on; CLIENT_DREW records whether anything of the client showed up in it. */
@@ -76,6 +78,9 @@ public final class AntiScreenshareModule extends Module {
     final hook.module.setting.BooleanSetting hideCursor = new hook.module.setting.BooleanSetting(EncryptedString.of("Hide Mouse In Menus"), true);
     private static final int CURSOR = 0x33001, CURSOR_NORMAL = 0x34001, CURSOR_HIDDEN = 0x34002;
     private boolean cursorHidden;
+    /** The pointer has a window of its own; otherwise it is drawn into the game picture. */
+    private boolean ownPointer;
+    private int caught;
     private int errors;
     private long lastError;
 
@@ -538,7 +543,8 @@ public final class AntiScreenshareModule extends Module {
 
     /** Checks once (from the game's own thread) that a click on the overlay really lands on the game window. */
     private void checkClickThrough(long mainHwnd) {
-        if (--this.hitCheckIn != 0) return;
+        if (--this.hitCheckIn > 0) return;
+        this.hitCheckIn = 600; // and again every few seconds
         try (org.lwjgl.system.MemoryStack st = org.lwjgl.system.MemoryStack.stackPush()) {
             int[] x = new int[1], y = new int[1], w = new int[1], h = new int[1];
             GLFW.glfwGetWindowPos(this.overlay, x, y);
@@ -597,6 +603,7 @@ public final class AntiScreenshareModule extends Module {
         this.keepBorderless(main);
         if (this.overlay == 0L) this.create();
         this.checkHidden();
+        this.freeMouse();
         this.cursor(main, CLIENT_SCREEN && this.hideCursor.getValue());
         // follow the game window's client area exactly
         int[] x = new int[1], y = new int[1], w = new int[1], h = new int[1];
@@ -622,6 +629,7 @@ public final class AntiScreenshareModule extends Module {
     /** The second window: a normal one behind the game, as big as the game, that OBS and Discord can pick. */
     private void presentStream(long main, int tex, int texW, int texH) {
         this.cursor(main, false);
+        this.freeMouse();
         if (this.overlay == 0L) this.create();
         if (GLFW.glfwWindowShouldClose(this.overlay)) {
             this.destroy();
@@ -641,9 +649,35 @@ public final class AntiScreenshareModule extends Module {
             GLFW.glfwSetWindowPos(this.overlay, x[0] + 24, y[0] + 24);
             GLFW.glfwShowWindow(this.overlay);
             // behind the game, without taking the focus
-            User32.SetWindowPos(this.overlayHwnd, GLFWNativeWin32.glfwGetWin32Window(main), 0, 0, 0, 0, User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
+            this.behind(GLFWNativeWin32.glfwGetWin32Window(main));
         }
+        this.stayBehind(main);
         this.blit(main, tex, texW, texH);
+    }
+
+    private void behind(long mainHwnd) {
+        User32.SetWindowPos(this.overlayHwnd, mainHwnd, 0, 0, 0, 0, User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
+    }
+
+    private long nextOrder;
+    /** Leaving fullscreen can bring the second window in front of the game, it would take the mouse. While you play it stays behind. */
+    private void stayBehind(long main) {
+        long now = System.nanoTime();
+        if (now < this.nextOrder || GLFW.glfwGetWindowAttrib(main, GLFW.GLFW_FOCUSED) == GLFW.GLFW_FALSE) return;
+        this.nextOrder = now + 100_000_000L;
+        long fn = User32.getLibrary().getFunctionAddress("GetWindow"), mainHwnd = GLFWNativeWin32.glfwGetWin32Window(main);
+        if (fn == 0L) return;
+        long above = mainHwnd;
+        for (int i = 0; i < 500 && (above = JNI.callPP(above, 3, fn)) != 0L; i++) {
+            if (above == this.overlayHwnd) { this.behind(mainHwnd); return; }
+        }
+    }
+
+    /** A menu is open, so the mouse has to be free. Whatever left it caught, it is let go again. */
+    private void freeMouse() {
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1755 == null || !mc.field_1729.method_1613()) this.caught = 0;
+        else if (++this.caught > 5) { this.caught = 0; mc.field_1729.method_1610(); }
     }
 
     /** Draws a picture of the game into the second window. */
@@ -664,9 +698,24 @@ public final class AntiScreenshareModule extends Module {
             GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, tex, 0);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, 0);
             GL11.glViewport(0, 0, fw[0], fh[0]);
-            GL30.glBlitFramebuffer(0, 0, texW, texH, 0, 0, fw[0], fh[0], GL11.GL_COLOR_BUFFER_BIT, texW == fw[0] && texH == fh[0] ? GL11.GL_NEAREST : GL11.GL_LINEAR);
-            if (!this.streaming && this.preview.getValue()) this.drawPreview(fw[0], fh[0]);
-            if (this.cursorHidden) this.drawCursor(main, fw[0], fh[0]);
+            int filter = texW == fw[0] && texH == fh[0] ? GL11.GL_NEAREST : GL11.GL_LINEAR;
+            var small = this.cleanCache;
+            if (!this.streaming && this.preview.getValue() && small != null && !small.isClosed() && small instanceof net.minecraft.class_10868) {
+                // the game goes around the small picture, never under it: there is only one buffer, painting twice flickers
+                int bw = Math.max(1, fh[0] / 540), pw = fw[0] / 4 + 2 * bw, ph = fh[0] / 4 + 2 * bw, px = fw[0] - pw - 12 + bw, py = fh[0] - ph - 12 + bw;
+                int[][] parts = {{0, 0, px, fh[0]}, {px, 0, fw[0] - px, py}, {px, py + ph, fw[0] - px, fh[0] - py - ph}, {px + pw, py, fw[0] - px - pw, ph}};
+                GL11.glEnable(GL11.GL_SCISSOR_TEST);
+                for (int[] p : parts) {
+                    if (p[2] <= 0 || p[3] <= 0) continue;
+                    GL11.glScissor(p[0], p[1], p[2], p[3]);
+                    GL30.glBlitFramebuffer(0, 0, texW, texH, 0, 0, fw[0], fh[0], GL11.GL_COLOR_BUFFER_BIT, filter);
+                }
+                GL11.glDisable(GL11.GL_SCISSOR_TEST);
+                this.drawPreview(fw[0], fh[0]);
+            } else {
+                GL30.glBlitFramebuffer(0, 0, texW, texH, 0, 0, fw[0], fh[0], GL11.GL_COLOR_BUFFER_BIT, filter);
+            }
+            if (this.cursorHidden && !this.ownPointer) this.drawCursor(main, fw[0], fh[0]);
             if (AntiScreenshareLeakTest.ON) AntiScreenshareLeakTest.window(fw[0], fh[0]);
             if (AntiScreenshareTest.ENABLED) AntiScreenshareTest.overlayProbe(fw[0], fh[0]);
             GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, 0, 0);
@@ -689,12 +738,24 @@ public final class AntiScreenshareModule extends Module {
         if (c == null || c.isClosed() || !(c instanceof net.minecraft.class_10868 gl)) return;
         int w = fw / 4, h = fh / 4, x = fw - w - 12, y = fh - h - 12, b = Math.max(1, fh / 540);
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(x - b, y - b, w + 2 * b, h + 2 * b);
         GL11.glClearColor(0.9f, 0.25f, 0.25f, 1.0f);
-        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        for (int[] e : new int[][]{{x - b, y - b, w + 2 * b, b}, {x - b, y + h, w + 2 * b, b}, {x - b, y, b, h}, {x + w, y, b, h}}) {
+            GL11.glScissor(e[0], e[1], e[2], e[3]);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        }
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
         GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.method_68427(), 0);
         GL30.glBlitFramebuffer(0, 0, c.getWidth(0), c.getHeight(0), x, y, x + w, y + h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
+    }
+
+    /** While the viewers' picture is drawn the open client menu is put aside. What would change menus or the mouse then waits. */
+    public static boolean SCREEN_AWAY = false;
+    private static final java.util.ArrayDeque<Runnable> LATER = new java.util.ArrayDeque<>();
+    public static void later(Runnable r) { LATER.add(r); }
+    public static void runLater() {
+        for (Runnable r; (r = LATER.poll()) != null; ) {
+            try { r.run(); } catch (Throwable t) { System.err.println("[Stream Proof] " + t); }
+        }
     }
 
     /** A client screen is open this frame (recordings see the game without it). */
@@ -703,18 +764,28 @@ public final class AntiScreenshareModule extends Module {
     /** Hides the real mouse pointer over the game while a client menu is open (our own one is drawn in the overlay). */
     private void cursor(long main, boolean hide) {
         int mode = GLFW.glfwGetInputMode(main, CURSOR);
+        // only while you are in the game: with another program in front the mouse is that program's business
+        if (hide && GLFW.glfwGetWindowAttrib(main, GLFW.GLFW_FOCUSED) == GLFW.GLFW_FALSE) hide = false;
         if (hide && mode == CURSOR_NORMAL) GLFW.glfwSetInputMode(main, CURSOR, CURSOR_HIDDEN);
         else if (!hide && this.cursorHidden && mode == CURSOR_HIDDEN) GLFW.glfwSetInputMode(main, CURSOR, CURSOR_NORMAL);
         this.cursorHidden = hide && (mode == CURSOR_NORMAL || mode == CURSOR_HIDDEN);
+        if (this.cursorHidden) {
+            float[] sx = new float[1], sy = new float[1];
+            GLFW.glfwGetWindowContentScale(main, sx, sy);
+            this.ownPointer = StreamPointer.show(GLFWNativeWin32.glfwGetWin32Window(main), this.overlayHwnd, sx[0]);
+        } else {
+            StreamPointer.hide();
+            this.ownPointer = false;
+        }
     }
 
-    // the usual Windows arrow: X = black, o = white
-    private static final String[] ARROW = {
-        "X", "XX", "XoX", "XooX", "XoooX", "XooooX", "XoooooX", "XooooooX", "XoooooooX", "XooooooooX", "XoooooooooX", "XooooooXXXXX",
-        "XoooXooX", "XooX XooX", "XoX  XooX", "XX    XooX", "X     XooX", "       XX"};
+    static long window2() { return instance.overlayHwnd; }
+    static boolean drawsPointer() { return instance.cursorHidden && (StreamPointer.shown || System.nanoTime() - instance.pointerDrawn < 150_000_000L); }
+    private long pointerDrawn;
 
     private void drawCursor(long main, int fw, int fh) {
         double[] cx = new double[1], cy = new double[1];
+        this.pointerDrawn = System.nanoTime();
         GLFW.glfwGetCursorPos(main, cx, cy);
         if (cx[0] < 0 || cy[0] < 0 || cx[0] >= this.ow || cy[0] >= this.oh) return;
         float[] sx = new float[1], sy = new float[1];
@@ -722,8 +793,8 @@ public final class AntiScreenshareModule extends Module {
         float s = Math.max(1.0f, sx[0]);
         int px = (int) (cx[0] * fw / Math.max(1, this.ow)), py = (int) (cy[0] * fh / Math.max(1, this.oh));
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        for (int r = 0; r < ARROW.length; r++) {
-            String row = ARROW[r];
+        for (int r = 0; r < StreamPointer.ARROW.length; r++) {
+            String row = StreamPointer.ARROW[r];
             int y0 = Math.round(r * s), y1 = Math.round((r + 1) * s);
             for (int a = 0; a < row.length(); ) {
                 char c = row.charAt(a);

@@ -62,6 +62,7 @@ public final class CartTest {
         if ("autominer".equals(ONLY)) { autominer(mc, p); return; }
         if ("esp".equals(ONLY)) { esp(mc, p); return; }
         if (AntiScreenshareLeakTest.ON) { AntiScreenshareLeakTest.tick(mc, p); return; }
+        if ("stream".equals(ONLY)) { StreamProofTest.start(mc, p); return; }
         if ("killfx".equals(ONLY)) { hook.killfx.KillFxTest.tick(mc, p); return; }
         if ("visuals".equals(ONLY)) { hook.killfx.VisualsTest.tick(mc, p); return; }
         if ("totem".equals(ONLY)) { TotemTest.tick(mc, p); return; }

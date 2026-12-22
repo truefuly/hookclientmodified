@@ -9,6 +9,8 @@ import net.minecraft.class_437;
 import net.minecraft.class_757;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Stream Proof: after the normal frame is drawn, it is shown in the capture-excluded overlay window, then the
@@ -20,6 +22,7 @@ public abstract class AntiScreenshareMixin {
     @WrapOperation(method = "method_1523", at = @At(value = "INVOKE", target = "Lnet/minecraft/class_757;method_3192(Lnet/minecraft/class_9779;Z)V"))
     private void hook$antiScreenshare(class_757 renderer, net.minecraft.class_9779 delta, boolean renderLevel, Operation<Void> original) {
         long t0 = System.nanoTime();
+        if (hook.feature.AntiScreenshareModule.TEST) hook.feature.StreamProofTest.frame();
         try {
             this.hook$asFrame(renderer, delta, renderLevel, original);
         } finally {
@@ -117,7 +120,8 @@ public abstract class AntiScreenshareMixin {
         if (hook.feature.AntiScreenshareTest.ENABLED) hook.feature.AntiScreenshareTest.cleanPass(guiOnly);
         AntiScreenshareModule.CLEAN_PASS = true;
         try {
-            if (hideScreen) mc.field_1755 = null;
+            if (hideScreen) { mc.field_1755 = null; AntiScreenshareModule.SCREEN_AWAY = true; }
+            if (AntiScreenshareModule.TEST) hook.feature.StreamProofTest.inClean(mc);
             if (guiOnly) {
                 AntiScreenshareModule.GUI_ONLY = true;
             } else {
@@ -127,9 +131,26 @@ public abstract class AntiScreenshareMixin {
         } finally {
             if (hook.feature.AntiScreenshareLeakTest.ON) hook.feature.AntiScreenshareLeakTest.cleanDone();
             if (hideScreen) mc.field_1755 = screen;
+            AntiScreenshareModule.SCREEN_AWAY = false;
             AntiScreenshareModule.CLEAN_PASS = false;
             AntiScreenshareModule.GUI_ONLY = false;
+            AntiScreenshareModule.runLater();
         }
+    }
+
+    /** The menu is only put aside for the viewers' picture: nothing may take that for "no menu open". */
+    @Inject(method = "method_1507", at = @At("HEAD"), cancellable = true)
+    private void hook$screenLater(class_437 screen, CallbackInfo ci) {
+        if (!AntiScreenshareModule.SCREEN_AWAY) return;
+        ci.cancel();
+        class_310 mc = (class_310) (Object) this;
+        AntiScreenshareModule.later(() -> mc.method_1507(screen));
+    }
+
+    /** "Pause when the window is left" was already decided in the normal frame. */
+    @Inject(method = "method_20539", at = @At("HEAD"), cancellable = true)
+    private void hook$noPauseInClean(boolean pause, CallbackInfo ci) {
+        if (AntiScreenshareModule.CLEAN_PASS) ci.cancel();
     }
 
     private static boolean isClientScreen(class_437 screen) {
