@@ -65,6 +65,7 @@ final class SettingTiles {
 
     /** Replaces the plain settings of a page by topics. Pictures, previews and their headings stay where they are. */
     static List<Object> arrange(Module m, List<Object> items, java.util.function.Predicate<Object> own) {
+        if (m instanceof CorzBots.Bot b) items = b.sections(items);
         List<Object> out = new ArrayList<>();
         List<Setting> run = new ArrayList<>();
         String title = null;
@@ -202,6 +203,7 @@ final class SettingTiles {
     private static boolean many(List<String> l) { return l.size() > 14; }
 
     private static int rank(Setting s) {
+        if (s instanceof ButtonSetting && nameOf(s).startsWith("Open ") && !nameOf(s).equals("Open Folder")) return -1; // the way into a screen comes first
         if (s instanceof StorageBlocksSetting || s instanceof ItemSetting) return 0;
         if (s instanceof ModeSetting || s instanceof ChoiceSetting) return 1;
         if (s instanceof StringSetting) return 2;

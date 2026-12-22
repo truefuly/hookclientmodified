@@ -1,0 +1,261 @@
+package hook.feature;
+
+import ai.auth.Module;
+import ai.auth.ModuleRegistry;
+import com.corz.client.categories.bots.AutoBuilder;
+import com.corz.client.config.ConfigSetting;
+import com.google.gson.JsonParser;
+import hook.feature.HookClickGuiScreen;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import net.minecraft.class_1297;
+import net.minecraft.class_1309;
+import net.minecraft.class_1657;
+import net.minecraft.class_1792;
+import net.minecraft.class_2338;
+import net.minecraft.class_310;
+import net.minecraft.class_318;
+import net.minecraft.class_746;
+import net.minecraft.class_7923;
+
+/** Only with -Dhook.carttest.only=bots: tries every bot in a hidden single player world and prints CORZ lines. */
+final class CorzBotsTest {
+    public static final boolean ON = Boolean.getBoolean("corzbots.test");
+    private static final String RUNS = System.getProperty("hook.bots.runs", "").replace('_', ' ');
+    private static class_310 mc;
+    private static int clock, run, at, ok, done;
+    private static float foeStart;
+    private static boolean died;
+    private static final List<String> SENT = new ArrayList<>();
+
+    private record Run(String label, String bot, int most, String[] scene, String[][] settings, BooleanSupplier good) {
+    }
+
+    private static final String ARMOR = "item replace entity @s armor.head with netherite_helmet[enchantments={protection:4}]|item replace entity @s armor.chest with netherite_chestplate[enchantments={protection:4}]|item replace entity @s armor.legs with netherite_leggings[enchantments={protection:4}]|item replace entity @s armor.feet with netherite_boots[enchantments={protection:4}]";
+    private static final String FOE = "difficulty normal|tp SlamBot 0.5 200 12.5 180 0|attribute SlamBot max_health base set 1024|effect give SlamBot instant_health 1 20";
+
+    private static final Run[] ALL = {
+        new Run("sword", "SwordPvpBot", 500, s(FOE, ARMOR, "item replace entity @s hotbar.0 with diamond_sword"), null, () -> hurt() > 50),
+        new Run("crystal", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s hotbar.3 with ender_pearl 16", "item replace entity @s hotbar.4 with golden_apple 32", "item replace entity @s hotbar.5 with respawn_anchor 16", "item replace entity @s hotbar.6 with glowstone 64", "item replace entity @s hotbar.7 with totem_of_undying", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying"), null, () -> hurt() > 60),
+        new Run("miner", "AutoAreaMiner", 2600, s("fill -2 200 4 2 202 8 stone", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cobblestone 64"), new String[][]{{"Corner 1", "\"-2 200 4\""}, {"Corner 2", "\"2 202 8\""}}, () -> solid(-2, 200, 4, 2, 202, 8) == 0),
+        new Run("builder", "AutoBuilder", 1500, s("item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
+        new Run("villager", "VillagerTradeBot", 900, s("summon villager 0.5 200 3.5 {NoAI:1b,VillagerData:{profession:farmer,level:2,type:plains},Offers:{Recipes:[{buy:{id:wheat,count:20},sell:{id:emerald,count:1},maxUses:16,uses:0,rewardExp:1b,xp:1,priceMultiplier:0.05f}]}}", "item replace entity @s inventory.0 with wheat 64", "item replace entity @s inventory.1 with wheat 64", "TRADE"), null, () -> have("emerald") > 0),
+        new Run("spawner", "SpawnerProtect", 500, s("setblock 0 200 3 spawner", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={silk_touch:1,efficiency:5}]", "tp SlamBot 0.5 200 14.5 180 0"), null, () -> solid(0, 200, 3, 0, 200, 3) == 0),
+        new Run("pilot", "AutoElytraPilot", 2400, s("spreadplayers 60 60 0 5 false @s", "item replace entity @s armor.chest with elytra", "item replace entity @s hotbar.0 with firework_rocket 64", "item replace entity @s hotbar.1 with firework_rocket 64"), new String[][]{{"Destination", "\"700 0\""}, {"Auto Buy Rockets", "false"}, {"Auto Mending", "false"}, {"Auto Buy XP Bottles", "false"}, {"Log Off On Arrival", "false"}}, () -> Math.hypot(mc.field_1724.method_23317() - 700, mc.field_1724.method_23321()) < 25 && mc.field_1724.method_24828()),
+        new Run("tpa", "AutoTpaHere", 500, s("tp SlamBot 0.5 200 14.5 180 0"), null, () -> sent("home") || sent("tpahere")),
+        new Run("rtp", "RtpBaseAlert", 400, s(), null, () -> sent("rtp")),
+        new Run("anchor", "AnchorHunter", 900, s("setblock 3 200 6 respawn_anchor", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cooked_beef 32", "tp SlamBot 0.5 200 400"), null, () -> sent("rtp") || have("respawn_anchor") > 0),
+        new Run("flipper", "AutoAuctionFlipper", 400, s("tp SlamBot 0.5 200 400"), null, () -> sent("ah")),
+        new Run("finder", "AutoElytraFinder", 900, s("END", "item replace entity @s armor.chest with elytra", "item replace entity @s hotbar.0 with firework_rocket 64", "item replace entity @s hotbar.1 with firework_rocket 64", "item replace entity @s hotbar.2 with netherite_pickaxe"), new String[][]{{"Auto Mending", "false"}}, () -> mc.field_1724.method_6128() && Math.hypot(mc.field_1724.method_23317() - 1500, mc.field_1724.method_23321() - 1500) > 150),
+    };
+
+    private CorzBotsTest() {
+    }
+
+    private static String[] s(String... parts) {
+        List<String> out = new ArrayList<>();
+        for (String p : parts) for (String c : p.split("\\|")) out.add(c);
+        return out.toArray(new String[0]);
+    }
+
+    private static boolean sent(String word) {
+        for (String c : SENT) if (c.equals(word) || c.startsWith(word + " ")) return true;
+        return false;
+    }
+
+    private static void say(String t) {
+        System.out.println("CARTTEST BOT " + t);
+    }
+
+    private static boolean own;
+
+    private static void cmd(String c) {
+        own = true;
+        if (mc.method_1562() != null) mc.method_1562().method_45730(c);
+        own = false;
+    }
+
+    private static class_1309 foe() {
+        for (class_1657 p : mc.field_1687.method_18456()) if (p != mc.field_1724) return p;
+        return null;
+    }
+
+    private static float hurt() {
+        class_1309 f = foe();
+        return f == null ? -1 : foeStart - f.method_6032();
+    }
+
+    private static int solid(int x, int y, int z, int a, int b, int c) {
+        int n = 0;
+        for (class_2338 p : class_2338.method_10094(x, y, z, a, b, c)) if (!mc.field_1687.method_8320(p).method_26215()) n++;
+        return n;
+    }
+
+    private static int have(String id) {
+        int n = 0;
+        for (int i = 0; i < 36; i++) {
+            var st = mc.field_1724.method_31548().method_5438(i);
+            if (class_7923.field_41178.method_10221((class_1792) st.method_7909()).method_12832().equals(id)) n += st.method_7947();
+        }
+        return n;
+    }
+
+    private static Module bot(String name) {
+        for (Module m : ModuleRegistry.getModules()) if (m.getClass().getSimpleName().equals(name)) return m;
+        return null;
+    }
+
+    private static CorzBots.Bot wrapper(Module m) {
+        for (CorzBots.Bot w : CorzBots.BOTS) if (w.bot == m) return w;
+        return null;
+    }
+
+    private static String state(Module m) {
+        try {
+            for (String n : new String[]{"getStatusSnapshot", "getStateDescription", "getCachedStatusText"}) {
+                for (var x : m.getClass().getDeclaredMethods()) if (x.getName().equals(n) && x.getParameterCount() == 0) {
+                    x.setAccessible(true);
+                    return String.valueOf(x.invoke(m));
+                }
+            }
+            for (String n : new String[]{"flightState", "state", "phase", "elytraStatus", "startErrorText", "endNeedText", "statusDetail"}) {
+                try {
+                    var f = m.getClass().getDeclaredField(n);
+                    f.setAccessible(true);
+                    return n + "=" + f.get(m);
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+        } catch (Throwable t) {
+            return t.toString();
+        }
+        return "";
+    }
+
+    private static void shot(String name) {
+        class_318.method_22690(mc.field_1697, name + ".png", mc.method_1522(), 1, msg -> { });
+    }
+
+    static void tick(class_310 client) {
+        mc = client;
+        class_746 p = mc.field_1724;
+        if (p == null || mc.field_1687 == null) return;
+        if (clock == 0) net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(c -> { if (!own) { SENT.add(c); say("  bot sends /" + c); } });
+        clock++;
+        try {
+            step(p);
+        } catch (Throwable t) {
+            t.printStackTrace();
+            say("FAIL test error " + t);
+            at = 0;
+            run++;
+        }
+    }
+
+    private static void step(class_746 p) throws Exception {
+        if (clock == 40) for (String c : s("gamemode creative|difficulty peaceful|time set day|gamerule spawn_mobs false|effect clear @s|tp @s 0.5 202 0.5 0 0")) cmd(c);
+        if (clock == 80) for (String c : s("fill -20 199 -20 20 199 45 smooth_stone|playerspawn SlamBot at 0.5 200 40.5")) cmd(c);
+        if (clock == 120) cmd("gamemode survival SlamBot");
+        if (clock < 140) return;
+        if (foe() == null && run < ALL.length && at == 0 && warm++ < 900) return; // the other player joins late on a slow start
+        while (at == 0 && run < ALL.length && !ALL[run].label.matches(RUNS)) run++;
+        if (run >= ALL.length) {
+            if (run == 999) return;
+            if (RUNS.contains("menu") && !menu()) return;
+            System.out.println("CARTTEST DONE bots ok=" + ok + "/" + done);
+            cmd("execute in overworld run tp @s 0.5 202 0.5");
+            cmd("kill @e[type=!player]");
+            run = 999;
+            mc.method_1592();
+            return;
+        }
+        Run r = ALL[run];
+        Module m = bot(r.bot);
+        CorzBots.Bot w = wrapper(m);
+        at++;
+        boolean end = r.scene.length > 0 && r.scene[0].equals("END");
+        if (at == 1) {
+            if (!p.method_5805()) p.method_7331();
+            for (String c : s("execute in overworld run tp @s 0.5 200 0.5 0 0|gamemode survival|gamemode survival SlamBot|difficulty peaceful|kill @e[type=!player]|clear @s|clear SlamBot|effect clear @s|effect give @s instant_health 1 20|effect give @s saturation 1 20|tp SlamBot 0.5 200 40.5 180 0")) cmd(c);
+        }
+        if (at == 4) for (String c : s("fill -20 195 -20 20 198 45 air|fill -20 199 -20 20 199 45 smooth_stone|fill -20 200 -20 20 207 12 air|fill -20 200 13 20 207 45 air|kill @e[type=item]")) cmd(c);
+        mc.field_1690.field_1837 = false;
+        if (at < 40 && mc.field_1755 instanceof net.minecraft.class_433) { mc.method_1507(null); at = 0; }
+        if (at == 10) {
+            SENT.clear();
+            for (String c : r.scene) {
+                if (c.equals("END")) for (String e : s("gamemode creative|execute in the_end run tp @s 1500.5 120 1500.5")) cmd(e);
+                else if (c.equals("BUILD")) {
+                    Path dir = com.corz.client.config.SchematicLoader.getSchematicsDir();
+                    Files.createDirectories(dir);
+                    Files.copy(Path.of(System.getProperty("hook.bots.house", "house.litematic")), dir.resolve("house.litematic"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    ((AutoBuilder) m).schematicBuilder.refreshFolderList();
+                    ((AutoBuilder) m).schematicBuilder.loadSchematicAsync("house.litematic");
+                } else if (c.equals("TRADE")) ((com.corz.client.categories.bots.VillagerTradeBot) m).addTargetIfAbsent(com.corz.client.config.VillagerTradeRule.createSellItemRule("Farmer", "Wheat", 60));
+                else cmd(c);
+            }
+        }
+        if (end && at == 100) for (String e : s("fill 1497 119 1497 1503 119 1503 end_stone|tp @s 1500.5 120 1500.5|gamemode survival")) cmd(e);
+        int start = end ? 130 : 50;
+        if (at < start) return;
+        if (at == start) {
+            if (r.settings != null) for (String[] v : r.settings) for (ConfigSetting c : m.getSettings()) if (c.getSettingName().equals(v[0])) say("  set " + v[0] + " " + c.applyJsonValue(JsonParser.parseString(v[1])));
+            class_1309 f = foe();
+            foeStart = f == null ? 0 : f.method_6032();
+            died = false;
+            say("start " + r.label);
+            w.toggle();
+            return;
+        }
+        mc.field_1690.field_1837 = false;
+        int t = at - start;
+        String behind = System.getProperty("hook.bots.screen", "");
+        if (behind.isEmpty() && mc.field_1755 instanceof net.minecraft.class_433) mc.method_1507(null); // the hidden window pauses itself
+        // tries the bots while the player is in the chat or has pressed Esc
+        if (t > 5 && mc.field_1755 == null && behind.equals("chat")) mc.method_1507(new net.minecraft.class_408("hello", false));
+        if (t > 5 && mc.field_1755 == null && behind.equals("pause")) mc.method_1507(new net.minecraft.class_433(true));
+        if (!p.method_5805()) died = true;
+        if (t % 40 == 5) say("  " + r.label + " " + t + " on=" + m.isEnabled() + (mc.field_1755 == null ? "" : " [" + mc.field_1755.getClass().getSimpleName() + "]") + String.format(Locale.ROOT, " at %.1f %.1f %.1f hp %.0f foe %.0f | ", p.method_23317(), p.method_23318(), p.method_23321(), p.method_6032(), hurt()) + state(m));
+        if (t == 60 || t == 300) shot("corz_" + r.label + "_" + t);
+        boolean good = t > 20 && r.good.getAsBoolean();
+        if (!good && t < r.most && !died && (m.isEnabled() || t < 60)) return;
+        say((good ? "ok   " : "FAIL ") + r.label + " after " + t / 20.0 + " s" + (died ? " DIED" : "") + ", on=" + m.isEnabled() + ", foe lost " + Math.round(hurt()) + ", " + state(m));
+        done++;
+        if (good) ok++;
+        if (m.isEnabled()) w.toggle();
+        if (mc.field_1755 != null) mc.method_1507(null);
+        at = 0;
+        run++;
+    }
+
+    private static int ui, warm;
+
+    private static boolean menu() {
+        ui++;
+        if (ui == 1) mc.method_1507(new HookClickGuiScreen());
+        if (ui == 5 && mc.field_1755 instanceof HookClickGuiScreen g) g.testTab(hook.module.Category.BOTS);
+        if (ui == 40) shot("corz_menu");
+        for (int i = 0; i < CorzBots.BOTS.size(); i++) {
+            if (ui == 50 + i * 30 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(CorzBots.BOTS.get(i));
+            if (ui == 75 + i * 30 && CorzBots.BOTS.get(i).bot.getClass().getSimpleName().matches("AutoAreaMiner|AutoBuilder|VillagerTradeBot|AutoAuctionFlipper")) {
+                shot("corz_top_" + CorzBots.BOTS.get(i).bot.getClass().getSimpleName());
+                for (int n = 0; n < 6; n++) mc.field_1755.method_25401(mc.field_1755.field_22789 / 2.0, mc.field_1755.field_22790 / 2.0, 0, -1);
+            }
+            if (ui == 79 + i * 30) shot("corz_page_" + CorzBots.BOTS.get(i).bot.getClass().getSimpleName());
+        }
+        int k = ui - 60 - 30 * CorzBots.BOTS.size();
+        if (k == 0) com.corz.client.gui.SideNudgeSchematic.handleScreenInstance((AutoBuilder) bot("AutoBuilder"));
+        if (k == 40) shot("corz_screen_builder");
+        if (k == 45) {
+            mc.method_1507(null);
+            com.corz.client.inventory.VillagerTrader.handleScreenInstance((com.corz.client.categories.bots.VillagerTradeBot) bot("VillagerTradeBot"));
+        }
+        if (k == 85) shot("corz_screen_trader");
+        if (k == 95) mc.method_1507(null);
+        return k > 100;
+    }
+}

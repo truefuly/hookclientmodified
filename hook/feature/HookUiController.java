@@ -868,15 +868,14 @@ public final class HookUiController {
 
     /** A running bot says what it is doing right now. */
     private static String describe(Module m) {
-        if (m instanceof Bot b && b.live() != null) return b.live();
+        if (m instanceof CorzBots.Bot b && b.live() != null) return b.live();
         return m.getDescription() == null ? "" : m.getDescription().toString();
     }
 
     /** The item that stands for a bot, null for every other module. */
     private static Object botTile(Module m) {
-        if (m instanceof Bot b) return b.tile;
-        if (m.getCategory() != Category.BOTS) return null;
-        return m instanceof SchematicBuilderModule ? net.minecraft.class_1802.field_20390 : net.minecraft.class_1802.field_8449;
+        if (m instanceof CorzBots.Bot b) return b.tile;
+        return null;
     }
 
     void toggle(UiRenderer var1, float var2, float var3, float var4, float var5, float var6, float var7) {

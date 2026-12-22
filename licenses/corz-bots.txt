@@ -1,0 +1,1 @@
+The bots in libs/corz-bots.jar are from Corz Client by a36c, used with permission.

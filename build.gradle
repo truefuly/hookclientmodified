@@ -14,6 +14,7 @@ dependencies {
     compileOnly files('libs/versefall-runtime.jar')
     compileOnly files('libs/swordcore-runtime.jar')
     compileOnly files('libs/hook-phone.jar')
+    compileOnly files('libs/corz-bots.jar')
 }
 
 sourceSets.main.java.srcDirs = ['.']
@@ -50,6 +51,9 @@ jar {
     }
     from(zipTree(file('libs/hook-phone.jar'))) {
         exclude 'fabric.mod.json', 'META-INF/**'
+    }
+    from(zipTree(file('libs/corz-bots.jar'))) {
+        exclude 'fabric.mod.json', 'META-INF/MANIFEST.MF'
     }
     exclude 'build/**', '.gradle/**', 'gradle/**'
     exclude 'third_party/**'

@@ -42,13 +42,13 @@ public final class ModuleLayout {
         tab(Category.MISC, "Staying Alive", "Auto Eat", "Auto Respawn", "Auto Breed");
 
         // Utility: small helpers
-        tab(Category.AUTOMATION, "Server", "Auto Reconnect", "XP Shop", "Crate Opener");
+        tab(Category.AUTOMATION, "Server", "Auto Reconnect", "Auto Tpa", "XP Shop", "Crate Opener");
         tab(Category.AUTOMATION, "Privacy", "Name Protect", "Skin Protect", "Resource Blocker");
-        tab(Category.AUTOMATION, "Tools", "Phone", "Quick Utilities");
+        tab(Category.AUTOMATION, "Tools", "Schematic Builder", "Phone", "Quick Utilities");
 
-        tab(Category.BOTS, "Work", "Schematic Builder", "Area Miner", "Ore Miner", "Tree Farmer", "Villager Trader", "Auto Tpa");
-        tab(Category.BOTS, "Scout", "Elytra Finder", "Elytra Pilot", "Base Alert", "Anchor Hunter");
-        tab(Category.BOTS, "Fight", "Crystal Bot", "Sword Bot", "Mace Bot", "UHC Bot", "SMP Bot");
+        tab(Category.BOTS, "Work", "Auto Builder", "Auto Area Miner", "Auto Villager Trade", "Auto Auction Flipper", "Spawner Protect", "Auto TPA Here");
+        tab(Category.BOTS, "Scout", "Auto Elytra Finder", "Auto Elytra Pilot", "RTP Base Alert", "Anchor Hunter");
+        tab(Category.BOTS, "Fight", "Crystal PvP Bot", "Sword PvP Bot");
 
         // Visuals: how the game and you look
         tab(Category.VISUALS, "Clear View", "Fullbright", "No Fog", "No Particles", "No Render", "Force Render");

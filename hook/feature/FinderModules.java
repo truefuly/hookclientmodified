@@ -48,11 +48,15 @@ public final class FinderModules {
     private FinderModules() {
     }
 
-    static NumberSetting num(String name, double min, double max, double value, double step, String text) { return Bot.num(name, min, max, value, step, text); }
+    static NumberSetting num(String name, double min, double max, double value, double step, String text) {
+        NumberSetting n = new NumberSetting(hook.utils.EncryptedString.of(name), min, max, value, step);
+        n.setDescription(hook.utils.EncryptedString.of(text));
+        return n;
+    }
 
-    static BooleanSetting flag(String name, boolean on, String text) { return Bot.flag(name, on, text); }
+    static BooleanSetting flag(String name, boolean on, String text) { return new BooleanSetting(hook.utils.EncryptedString.of(name), on).setDescription(hook.utils.EncryptedString.of(text)); }
 
-    static String xyz(class_2338 p) { return Bot.xyz(p); }
+    static String xyz(class_2338 p) { return p.method_10263() + " " + p.method_10264() + " " + p.method_10260(); }
 
     /** One find on the screen. */
     record Mark(double px, double py, double pz, String title, String note, int argb, class_1792 tile) {

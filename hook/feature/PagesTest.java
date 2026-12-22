@@ -5,7 +5,7 @@ import net.minecraft.class_746;
 
 /** Test only (-Dhook.carttest.only=pages): draws the settings page of every module and takes pictures of some. */
 final class PagesTest {
-    private static final String[] SHOW = System.getProperty("hook.pages", "Kill Aura,Storage ESP,Block ESP,Area Miner,Nametags,Player ESP,Activity Finder,Schematic Builder,Mob ESP,Custom Skys,Visuals,HookVisuals").replace('+', ' ').split(",");
+    private static final String[] SHOW = System.getProperty("hook.pages", "Kill Aura,Storage ESP,Block ESP,Auto Area Miner,Nametags,Player ESP,Activity Finder,Schematic Builder,Mob ESP,Custom Skys,Visuals,HookVisuals").replace('+', ' ').split(",");
     private static final String[] PICK = {"Block ESP", "Mob ESP", "Auto Miner"};
     private static int clock;
 
