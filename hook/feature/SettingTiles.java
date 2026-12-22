@@ -140,7 +140,7 @@ final class SettingTiles {
     // ------------------------------------------------------------------ pictures
 
     private static final String[][] ART = {
-        {"trapped chest", "trapped_chest"}, {"ender chest", "ender_chest"}, {"shulker", "shulker_box"}, {"chest|stash|container|storage", "chest"}, {"barrel", "barrel"}, {"hopper", "hopper"}, {"furnace|smelt", "furnace"},
+        {"^boss|dragon", "dragon_head"}, {"^mob kills", "netherite_sword"}, {"trapped chest", "trapped_chest"}, {"ender chest", "ender_chest"}, {"shulker", "shulker_box"}, {"chest|stash|container|storage", "chest"}, {"barrel", "barrel"}, {"hopper", "hopper"}, {"furnace|smelt", "furnace"},
         {"spawner", "spawner"}, {"shield", "shield"}, {"totem", "totem_of_undying"}, {"workstation|anvil", "anvil"}, {"glow", "glowstone_dust"}, {"crystal", "end_crystal"}, {"anchor", "respawn_anchor"}, {"obsidian", "obsidian"}, {"pearl", "ender_pearl"}, {"wind", "wind_charge"},
         {"mace|smash", "mace"}, {"trident", "trident"}, {"spear", "diamond_spear"}, {"\\baxes?\\b", "diamond_axe"}, {"sword|weapon", "diamond_sword"}, {"crit", "netherite_sword"}, {"crossbow|xbow", "crossbow"}, {"\\bbow\\b|arrow", "bow"},
         {"golden head|heads|skull", "player_head"}, {"golden apple|gapple|health|heal|heart", "golden_apple"}, {"potion|effect", "splash_potion"}, {"friend", "poppy"}, {"villager|trade|emerald|price|sell|buy", "emerald"},

@@ -1096,12 +1096,14 @@ public final class HookUiController {
     private List<Object> pageItems(Module var1) {
         ArrayList<Object> var2 = new ArrayList<Object>();
         if (var1 instanceof hook.killfx.KillAnimationModule kill) {
+            var2.add("Mob Kill Animations");
+            for (Setting st : kill.mobSettings()) if (SettingVisibility.visible(st)) var2.add(st);
             var2.add("Big Kill Animations");
             var2.add(killCards(kill, true));
             var2.add("Simple Kill Animations");
             var2.add(killCards(kill, false));
             var2.add("Settings");
-            for (Setting st : var1.getSettings()) if (!hook.killfx.KillAnimationModule.isEffect(st) && SettingVisibility.visible(st)) var2.add(st);
+            for (Setting st : var1.getSettings()) if (!kill.mobSettings().contains(st) && !hook.killfx.KillAnimationModule.isEffect(st) && SettingVisibility.visible(st)) var2.add(st);
             return var2;
         }
         if (var1 instanceof CustomSkysModule m) {

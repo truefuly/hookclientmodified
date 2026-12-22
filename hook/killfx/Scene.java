@@ -502,26 +502,36 @@ abstract class Scene {
 
     /** A real explosion: flash, pressure wave, fire that turns into black smoke, burning pieces. */
     final void fireball(float x, float y, float z, float s) {
-        part(Fx.GLOW, true).at(x, y, z).size(s * 4f, s * 2f).life(0.2f).color(0xFFFFFFFF, 0x80FFB060).fadeIn(0.01f);
-        part(Fx.FLARE, true).at(x, y, z).size(s * 3.2f, s * 4.5f).life(0.16f).spin(rr(0f, 3f), 2f).color(0xFFFFFFFF, 0x40FFC070).fadeIn(0.01f);
-        lamp(x, y + 0.5f, z, 0xFFB066, 2.6f, 6f + 5f * s, 0.55f);
-        lamp(x, y + 1f, z, 0xFF6A20, 1.2f, 5f + 4f * s, 1.3f);
+        fireball(x, y, z, s, 0xFFB066, 0xFF6A20, 0xFFEBB0, 0xFF3404, 0x4A4440, 1);
+    }
+
+    /** The same blast out of any colour. */
+    final void fireball(float x, float y, float z, float s, int rgb) {
+        int dark = Fx.mix(rgb, 0x100C14, 0.55f);
+        fireball(x, y, z, s, Fx.mix(rgb, 0xFFFFFF, 0.35f), rgb, Fx.mix(rgb, 0xFFFFFF, 0.75f), dark, Fx.mix(rgb, 0x141218, 0.82f), 2);
+    }
+
+    private void fireball(float x, float y, float z, float s, int warm, int rgb, int hot, int cold, int soot, int trail) {
+        part(Fx.GLOW, true).at(x, y, z).size(s * 4f, s * 2f).life(0.2f).color(0xFFFFFFFF, Fx.a(0.5f, warm)).fadeIn(0.01f);
+        part(Fx.FLARE, true).at(x, y, z).size(s * 3.2f, s * 4.5f).life(0.16f).spin(rr(0f, 3f), 2f).color(0xFFFFFFFF, Fx.a(0.25f, warm)).fadeIn(0.01f);
+        lamp(x, y + 0.5f, z, warm, 2.6f, 6f + 5f * s, 0.55f);
+        lamp(x, y + 1f, z, rgb, 1.2f, 5f + 4f * s, 1.3f);
         shock(x, y, z, 5f + 4f * s, 0.045f, 0.5f);
-        wave(x, 0f, z, s, 5f * s + 2f, 0.55f, Fx.SHOCK, 0xFFC080, true);
+        wave(x, 0f, z, s, 5f * s + 2f, 0.55f, Fx.SHOCK, warm, true);
         shake(0.45f + 0.25f * s);
         for (int i = burst(Math.round(34 + 22 * s)); i > 0; i--) {
             float a = rr(0f, TAU), e = rr(-0.2f, 1.45f), v = rr(1.5f, 8f) * (0.5f + 0.5f * s), c = cos(e);
-            part(Fx.FLAME, true).at(x, y, z).vel(cos(a) * c * v, sin(e) * v, sin(a) * c * v).drag(3.6f).size(s * rr(0.35f, 0.7f), s * rr(0.7f, 1.2f)).spin(rr(0f, 6f), rr(-2.5f, 2.5f)).life(rr(0.3f, 0.75f)).color(0xFFFFEBB0, 0x60FF3404).fadeIn(0.02f);
+            part(Fx.FLAME, true).at(x, y, z).vel(cos(a) * c * v, sin(e) * v, sin(a) * c * v).drag(3.6f).size(s * rr(0.35f, 0.7f), s * rr(0.7f, 1.2f)).spin(rr(0f, 6f), rr(-2.5f, 2.5f)).life(rr(0.3f, 0.75f)).color(Fx.a(1f, hot), Fx.a(0.38f, cold)).fadeIn(0.02f);
         }
         for (int i = burst(Math.round(20 + 16 * s)); i > 0; i--) {
             float a = rr(0f, TAU), e = rr(-0.1f, 1.45f), v = rr(1f, 6.5f) * (0.5f + 0.5f * s), c = cos(e);
-            smoke(x, y + 0.2f, z).vel(cos(a) * c * v, sin(e) * v + 1.6f, sin(a) * c * v).drag(2.1f).fall(-1.2f).size(s * 0.5f, s * rr(1.2f, 2.3f)).life(rr(1f, 2.1f)).color(0xE04A4440, 0x00181616).fadeIn(0.1f);
+            smoke(x, y + 0.2f, z).vel(cos(a) * c * v, sin(e) * v + 1.6f, sin(a) * c * v).drag(2.1f).fall(-1.2f).size(s * 0.5f, s * rr(1.2f, 2.3f)).life(rr(1f, 2.1f)).color(Fx.a(0.88f, soot), 0x00181616).fadeIn(0.1f);
         }
-        sparks(x, y, z, Math.round(30 + 20 * s), 9f + 4f * s, 0xFFFFF2C0, 0xFFFF5A10);
+        sparks(x, y, z, Math.round(30 + 20 * s), 9f + 4f * s, Fx.a(1f, hot), Fx.a(1f, rgb));
         for (int i = burst(Math.round(5 + 3 * s)); i > 0; i--) {
             float a = rr(0f, TAU), v = rr(3f, 8f);
             Bit b = bit(Bit.CUBE, x, y + 0.2f, z, cos(a) * v, rr(5f, 11f), sin(a) * v, rr(0.08f, 0.18f), 0x2A2018, rr(1.1f, 1.8f));
-            b.trail = 1;
+            b.trail = trail;
         }
     }
 

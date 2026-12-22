@@ -242,7 +242,7 @@ public final class KillFxTest {
             CartTest.cmd("kill @e[type=husk]");
         }
         if (wait == 185) {
-            check("mob, Mobs Too off (" + before + " seen)", m, 0);
+            check("mob, Mob Kills off (" + before + " seen)", m, 0);
             m.testMobs(true);
             CartTest.cmd("summon husk 0.5 151 1.5 {NoAI:1b,Health:1f,Tags:[\"kf\"]}");
         }
@@ -251,7 +251,7 @@ public final class KillFxTest {
             CartTest.cmd("kill @e[tag=kf]");
         }
         if (wait == 215) {
-            check("mob, Mobs Too on", m, 1);
+            check("mob, Mob Kills on", m, 1);
             m.testMobs(false);
         }
         if (wait == 226) shot(mc, "kill_mob");

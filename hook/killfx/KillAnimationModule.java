@@ -68,7 +68,10 @@ public final class KillAnimationModule extends Module {
         effect("Lightning Strike", "thunder", false, Quick.Thunder::new)};
     private final ModeSetting<Order> order = new ModeSetting<Order>(EncryptedString.of("Order"), Order.Random, Order.class);
     private final ModeSetting<Kills> kills = new ModeSetting<Kills>(EncryptedString.of("Whose Kills"), Kills.Mine, Kills.class);
-    private final BooleanSetting mobs = new BooleanSetting(EncryptedString.of("Mobs Too"), false);
+    private final BooleanSetting mobs = new BooleanSetting(EncryptedString.of("Mob Kills"), false).setDescription(EncryptedString.of("Every mob gets its own kill animation, the harder it is to kill the bigger"));
+    private final BooleanSetting animals = new BooleanSetting(EncryptedString.of("Animals"), true).setDescription(EncryptedString.of("Small and simple ones for cows, sheep, villagers and other peaceful mobs"));
+    private final BooleanSetting monsters = new BooleanSetting(EncryptedString.of("Monsters"), true).setDescription(EncryptedString.of("Zombies, creepers, endermen, golems, ravagers and all other fighters"));
+    private final BooleanSetting bosses = new BooleanSetting(EncryptedString.of("Bosses"), true).setDescription(EncryptedString.of("Ender Dragon, Wither, Warden and Elder Guardian get a whole finale"));
     private final NumberSetting volume = new NumberSetting(EncryptedString.of("Volume"), 0.0, 100.0, 80.0, 5.0);
     /** Only for tests: how it looks without the detailed models. */
     private static final boolean PLAIN = Boolean.getBoolean("hook.killfx.plain");
@@ -114,10 +117,11 @@ public final class KillAnimationModule extends Module {
     private final ConcurrentLinkedQueue<Object> packets = new ConcurrentLinkedQueue<>();
 
     public KillAnimationModule() {
-        super(EncryptedString.of("Kill Animation"), EncryptedString.of("Plays a cool animation where a player you killed was standing"), -1, Category.VISUALS);
+        super(EncryptedString.of("Kill Animation"), EncryptedString.of("Plays a cool animation where a player or mob you killed was standing"), -1, Category.VISUALS);
         for (Effect e : this.effects) this.addSettings(e.on);
-        this.addSettings(this.order, this.kills, this.mobs, this.volume, this.detail, this.shake, this.hideBody, this.preview);
+        this.addSettings(this.order, this.kills, this.mobs, this.animals, this.monsters, this.bosses, this.volume, this.detail, this.shake, this.hideBody, this.preview);
         this.moreSettings(this.detail, this.shake, this.hideBody);
+        for (BooleanSetting b : new BooleanSetting[]{this.animals, this.monsters, this.bosses}) hook.module.setting.SettingVisibility.set(b, this.mobs::getValue);
         instance = this;
     }
 
@@ -149,6 +153,8 @@ public final class KillAnimationModule extends Module {
     /** The local player attacks an entity. */
     public static void onAttack(class_1297 target) {
         KillAnimationModule m = instance;
+        // you hit a wing or the head of the dragon, never the dragon itself
+        if (target instanceof net.minecraft.class_1508 part) target = part.field_7007;
         if (m == null || !m.isEnabled() || m.mc.field_1724 == null || !(target instanceof class_1309 who)) return;
         m.hurt.put(target.method_5628(), new Hurt(who, m.mc.field_1724.method_5628(), System.currentTimeMillis()));
     }
@@ -210,7 +216,7 @@ public final class KillAnimationModule extends Module {
         List<class_1309> gone = new ArrayList<>(0);
         for (Iterator<Map.Entry<Integer, Hurt>> it = this.hurt.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<Integer, Hurt> e = it.next();
-            if (now - e.getValue().when > MEMORY) it.remove();
+            if (now - e.getValue().when > memory(e.getValue())) it.remove();
             else if (!this.done.containsKey(e.getKey()) && (e.getValue().who.method_29504() || takenAway(e.getKey(), e.getValue(), w, now))) {
                 gone.add(e.getValue().who);
             }
@@ -228,20 +234,35 @@ public final class KillAnimationModule extends Module {
         this.previewDown = down;
     }
 
+    /** The dragon first flies back to its portal before it dies, that can take a while. */
+    private static long memory(Hurt h) {
+        return h.who instanceof net.minecraft.class_1510 ? 90000L : MEMORY;
+    }
+
+    /** The switches for mobs, a part of their own on the page. */
+    public java.util.List<hook.module.setting.Setting> mobSettings() {
+        return java.util.List.of(this.mobs, this.animals, this.monsters, this.bosses);
+    }
+
     private void died(class_1309 who, long now) {
         Hurt h = this.hurt.get(who.method_5628());
         var me = this.mc.field_1724;
-        boolean mine = h != null && h.by == me.method_5628() && now - h.when < MEMORY;
+        boolean mine = h != null && h.by == me.method_5628() && now - h.when < memory(h);
         died(who, mine, h == null ? null : this.mc.field_1687.method_8469(h.by), now);
     }
 
     private void died(class_1309 who, boolean mine, class_1297 by, long now) {
         var me = this.mc.field_1724;
         if (who == me || this.done.containsKey(who.method_5628())) return;
-        if (!(who instanceof class_1657) && !this.mobs.getValue()) return;
+        boolean mob = !(who instanceof class_1657);
+        if (mob && !wants(MobKill.lookOf(who).rank())) return;
         if (!mine && this.kills.getValue() == Kills.Mine) return;
         this.done.put(who.method_5628(), now + 4000L);
         this.hurt.remove(who.method_5628());
+        if (mob) {
+            startMob(who, !mine && by instanceof class_1309 k ? k : me, now);
+            return;
+        }
         Seen s = this.seen.remove(who.method_5628());
         start(next(), who, s == null ? Body.of(who) : s.body, !mine && by instanceof class_1309 k ? k : me, now);
     }
@@ -400,6 +421,31 @@ public final class KillAnimationModule extends Module {
         return this.last = pick;
     }
 
+    private boolean wants(MobKill.Rank r) {
+        return this.mobs.getValue() && (r == MobKill.Rank.ANIMAL ? this.animals : r == MobKill.Rank.BOSS ? this.bosses : this.monsters).getValue();
+    }
+
+    private void startMob(class_1309 victim, class_1309 killer, long now) {
+        MobKill.Look look = MobKill.lookOf(victim);
+        double x = victim.method_23317(), y = victim.method_23318(), z = victim.method_23321();
+        if (!look.air()) y = floor(x, y, z);
+        MobKill s = playMob(look, MobKill.idOf(victim), x, y, z, (float) Math.atan2(x - killer.method_23317(), z - killer.method_23321()), victim.method_17681(), victim.method_17682());
+        // the dragon keeps its own way of falling apart, the light joins it
+        if (this.hideBody.getValue() && !MobKill.idOf(victim).equals("ender_dragon")) this.hidden.put(victim.method_5628(), now + 5000L);
+    }
+
+    MobKill playMob(MobKill.Look look, String id, double x, double y, double z, float yaw, float wide, float high) {
+        MobKill s = new MobKill(new Scene.Place(x, y, z, yaw, null, null), look, id, wide, high);
+        int busy = 0;
+        for (Scene o : this.scenes) if (o instanceof MobKill) busy++;
+        // a whole farm at once: fewer pieces each, and never more than ten
+        s.detail = (this.detail.getValue() == Detail.Low ? 0.4f : this.detail.getValue() == Detail.Medium ? 0.7f : 1f) / (look.rank() == MobKill.Rank.BOSS ? 1f : 1f + busy * 0.3f);
+        s.volume = (float) (this.volume.getValue() / 100.0) / (1f + busy * 0.4f);
+        if (busy >= 10) for (int i = 0; i < this.scenes.size(); i++) if (this.scenes.get(i) instanceof MobKill m && m.length < 4f) { this.scenes.remove(i).over = true; break; }
+        this.scenes.add(s);
+        return s;
+    }
+
     private void start(int effect, class_1309 victim, Body body, class_1309 killer, long now) {
         if (effect < 0) return;
         double dx = victim.method_23317() - killer.method_23317(), dz = victim.method_23321() - killer.method_23321();
@@ -426,7 +472,9 @@ public final class KillAnimationModule extends Module {
         Scene s = this.effects[effect].make.apply(p);
         s.detail = this.detail.getValue() == Detail.Low ? 0.4f : this.detail.getValue() == Detail.Medium ? 0.7f : 1f;
         s.volume = (float) (this.volume.getValue() / 100.0);
-        if (this.scenes.size() >= MAX_SCENES) this.scenes.remove(0).over = true;
+        int big = 0;
+        for (Scene o : this.scenes) if (!(o instanceof MobKill)) big++;
+        if (big >= MAX_SCENES) for (int i = 0; i < this.scenes.size(); i++) if (!(this.scenes.get(i) instanceof MobKill)) { this.scenes.remove(i).over = true; break; }
         this.scenes.add(s);
         return s;
     }
@@ -456,6 +504,10 @@ public final class KillAnimationModule extends Module {
         m.tremor[0] = a * (float) (Math.sin(t * 71) * 0.6 + Math.sin(t * 113 + 1) * 0.4);
         m.tremor[1] = a * (float) (Math.sin(t * 83 + 2) * 0.6 + Math.sin(t * 127 + 4) * 0.4);
         return m.tremor;
+    }
+
+    void testAnimals(boolean on) {
+        this.animals.setValue(on);
     }
 
     void testMobs(boolean on) {

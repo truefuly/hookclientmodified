@@ -5,7 +5,7 @@ import net.minecraft.class_746;
 
 /** Test only (-Dhook.carttest.only=pages): draws the settings page of every module and takes pictures of some. */
 final class PagesTest {
-    private static final String[] SHOW = System.getProperty("hook.pages", "Kill Aura,Storage ESP,Block ESP,Area Miner,Nametags,Player ESP,Activity Finder,Schematic Builder,Mob ESP,Custom Skys,Visuals,HookVisuals").split(",");
+    private static final String[] SHOW = System.getProperty("hook.pages", "Kill Aura,Storage ESP,Block ESP,Area Miner,Nametags,Player ESP,Activity Finder,Schematic Builder,Mob ESP,Custom Skys,Visuals,HookVisuals").replace('+', ' ').split(",");
     private static final String[] PICK = {"Block ESP", "Mob ESP", "Auto Miner"};
     private static int clock;
 
@@ -29,9 +29,12 @@ final class PagesTest {
         if (clock < 90 || !(mc.field_1755 instanceof HookClickGuiScreen g)) return;
         int t = clock - 90, n = t / 30;
         if (n < SHOW.length) {
-            hook.module.Module m = by(SHOW[n]);
+            boolean end = SHOW[n].endsWith("!");
+            hook.module.Module m = by(SHOW[n].replace("!", ""));
+            if (end && m != null && t % 30 == 0) for (var s : m.getSettings()) if ("Mob Kills".equals(String.valueOf(s.getName()))) ((hook.module.setting.BooleanSetting) s).setValue(true);
+            
             if (t % 30 == 0 && m != null) g.testPage(m);
-            if (t % 30 == 27 && m != null) CartTest.shot(mc, "page_" + SHOW[n].replace(' ', '_'));
+            if (t % 30 == 27 && m != null) CartTest.shot(mc, "page_" + SHOW[n].replace(' ', '_').replace("!", ""));
             return;
         }
         t -= SHOW.length * 30;

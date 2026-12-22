@@ -68,6 +68,7 @@ public final class CartTest {
         if ("tripletap".equals(ONLY)) { TripleTapTest.tick(mc, p); return; }
         if ("fly".equals(ONLY)) { FlyTest.tick(mc, p); return; }
         if ("finder".equals(ONLY)) { FinderTest.tick(mc, p); return; }
+        if ("mobkill".equals(ONLY)) { hook.killfx.MobKillTest.tick(mc, p); return; }
         if ("pages".equals(ONLY)) { PagesTest.tick(mc, p); return; }
         if ("bots".equals(ONLY)) { BotTest.tick(mc, p); return; }
         if ("aura".equals(ONLY)) { AuraTest.tick(mc, p); return; }
