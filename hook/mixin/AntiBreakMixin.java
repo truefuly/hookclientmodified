@@ -30,4 +30,15 @@ public abstract class AntiBreakMixin {
     private void hook$settleBotView(net.minecraft.class_1657 player, net.minecraft.class_1268 hand, CallbackInfoReturnable<net.minecraft.class_1269> cir) {
         if (player instanceof net.minecraft.class_746 p && hook.feature.CorzBots.anyOn()) hook.utils.MouseTurn.settle(p);
     }
+
+    /** A bot that clicks keeps the view it aimed with for the rest of the tick. */
+    @Inject(method = {"method_2919", "method_2896", "method_2905", "method_2917", "method_2910"}, at = @At("HEAD"), remap = false, require = 5)
+    private void hook$botClick(CallbackInfoReturnable<?> cir) {
+        hook.utils.MouseTurn.clicked();
+    }
+
+    @Inject(method = "method_2918", at = @At("HEAD"), remap = false)
+    private void hook$botHit(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        hook.utils.MouseTurn.clicked();
+    }
 }

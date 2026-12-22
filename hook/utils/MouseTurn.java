@@ -148,9 +148,103 @@ public final class MouseTurn {
         if (Math.abs(offX) > 0.01 && Math.abs(p.method_36455()) < 90.0f) p.method_36457(class_3532.method_15363(p.method_36455() + (float) (offX * g), -90.0f, 90.0f));
     }
 
+    // ------------------------------------------------------------------ bots
+
+    private static final java.util.Random RANDOM = new java.util.Random();
+    /** A bot clicked in this tick: its view has to stay where it aimed. */
+    private static boolean clicked;
+    private static int botAge = Integer.MIN_VALUE;
+    /** Size of the bot's last turn, what the slow start still owes, pace and slant of the hand, and how far it strayed. */
+    private static double lastWant, owed, pace, slant, strayYaw, strayPitch;
+    private static long lastX, lastY;
+
+    public static void clicked() {
+        if (WATCH) {
+            class_746 p = class_310.method_1551().field_1724;
+            if (p != null) System.out.println("CARTTEST CLICK " + p.field_6012 + " slot " + p.method_31548().method_67532() + " turned " + Math.round(Math.hypot(class_3532.method_15393(p.method_36454() - seenYaw), p.method_36455() - seenPitch) * 10) / 10.0);
+        }
+        clicked = true;
+    }
+
+    /**
+     * Bots turn in straight lines with steady steps. This makes the turn of the tick one of a hand on a mouse: it gets going
+     * instead of jumping to full speed, bends a little, is never quite even and makes up for the slow start, so it takes as
+     * long as before. The last degrees and every turn with a click stay exact.
+     */
+    public static void bot(class_746 p) {
+        boolean follows = botAge == p.field_6012 - 1;
+        botAge = p.field_6012;
+        double yaw = class_3532.method_15393(p.method_36454() - seenYaw), pitch = p.method_36455() - seenPitch, want = Math.hypot(yaw, pitch);
+        if (!follows) lastWant = owed = pace = slant = strayYaw = strayPitch = 0.0;
+        // a teleport is no turn
+        if (!follows || clicked || hook.feature.CorzBots.ownHand(p) || want > 75.0) {
+            lastWant = clicked ? want : 0.0;
+            owed = 0.0;
+            settle(p);
+            return;
+        }
+        double g = step(), baseYaw = yaw, basePitch = pitch;
+        if (want > 1.0) {
+            double much = Math.min(1.0, (want - 1.0) / 3.0);
+            if (lastWant < 0.5) {
+                slant = (RANDOM.nextBoolean() ? 1 : -1) * (0.05 + 0.09 * RANDOM.nextDouble());
+                pace = 0.0;
+                owed = 0.0;
+            }
+            pace = Math.max(-0.14, Math.min(0.14, pace * 0.7 + RANDOM.nextGaussian() * 0.045));
+            slant = Math.max(-0.2, Math.min(0.2, slant * 0.88 + RANDOM.nextGaussian() * 0.03));
+            double k = 1.0 + pace * much;
+            if (lastWant < 0.5) {
+                double start = 1.0 - much * (0.3 + 0.2 * RANDOM.nextDouble());
+                k *= start;
+                owed = want * (1.0 - start);
+            } else if (owed > 0.0 && want > lastWant * 0.9 && want < lastWant * 1.1) {
+                // still far from the target at full speed
+                double more = Math.min(owed, want * 0.22);
+                k += more / want;
+                owed -= more;
+            } else owed = 0.0;
+            double side = slant * much, y = yaw * k - pitch * side, x = pitch * k + yaw * side;
+            yaw = y;
+            pitch = x;
+            strayYaw -= basePitch * side;
+            strayPitch += baseYaw * side;
+        } else owed = 0.0;
+        // a bot that steers only one axis would never take the bend back by itself
+        strayYaw = back(strayYaw, baseYaw);
+        strayPitch = back(strayPitch, basePitch);
+        if (baseYaw == 0.0 && Math.abs(strayYaw) > g) {
+            yaw -= strayYaw * 0.3;
+            strayYaw *= 0.7;
+        }
+        if (basePitch == 0.0 && Math.abs(strayPitch) > g) {
+            pitch -= strayPitch * 0.3;
+            strayPitch *= 0.7;
+        }
+        lastWant = want;
+        long x = Math.round(yaw / g), y = Math.round(pitch / g);
+        if (x == lastX && y == lastY && Math.abs(x) + Math.abs(y) > 12) {
+            if (Math.abs(x) > Math.abs(y)) x += RANDOM.nextBoolean() ? 1 : -1;
+            else y += RANDOM.nextBoolean() ? 1 : -1;
+        }
+        lastX = x;
+        lastY = y;
+        if (x != 0) p.method_36456(seenYaw + (float) (x * raw()) * 0.15f);
+        else p.method_36456(seenYaw);
+        p.method_36457(class_3532.method_15363(seenPitch + (float) (y * raw()) * 0.15f, -90.0f, 90.0f));
+    }
+
+    /** What the bot itself takes back of the stray. */
+    private static double back(double stray, double turn) {
+        if (stray * turn >= 0.0) return stray;
+        return Math.abs(turn) >= Math.abs(stray) ? 0.0 : stray + turn;
+    }
+
     /** The movement of this tick went out with this view. */
     public static void sent(class_746 p) {
         if (WATCH) watch(p);
+        if (hook.feature.CorzBots.anyOn()) corzbots.BotView.sent(p, seenYaw, seenPitch);
+        clicked = false;
         seenYaw = p.method_36454();
         seenPitch = p.method_36455();
     }
@@ -163,7 +257,7 @@ public final class MouseTurn {
             boolean ok = Math.abs(y - Math.round(y)) < 0.02 && (edge || Math.abs(x - Math.round(x)) < 0.02);
             if (ok) good++;
             else bad++;
-            System.out.println("CARTTEST MOUSE " + (ok ? "ok" : "OFF") + " " + String.format(java.util.Locale.ROOT, "%.3f %.3f", y, x) + " speed " + Math.round(Math.hypot(y, x) * g * 20.0) + " good " + good + " off " + bad);
+            System.out.println("CARTTEST MOUSE " + (ok ? "ok" : "OFF") + " " + String.format(java.util.Locale.ROOT, "%.3f %.3f", y, x) + " speed " + Math.round(Math.hypot(y, x) * g * 20.0) + " good " + good + " off " + bad + " tick " + p.field_6012);
         }
     }
 }

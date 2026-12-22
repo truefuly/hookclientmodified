@@ -213,6 +213,13 @@ public final class CorzBots {
         return false;
     }
 
+    /** The fighting bots and the gliding elytra finder have a hand of their own, built into their aim. */
+    public static boolean ownHand(net.minecraft.class_746 p) {
+        for (Bot b : BOTS) if (b.bot.isEnabled() && (b.bot instanceof com.corz.client.categories.bots.SwordPvpBot || b.bot instanceof com.corz.client.categories.bots.CrystalPvpBot
+            || p.method_6128() && b.bot instanceof com.corz.client.categories.bots.AutoElytraFinder)) return true;
+        return false;
+    }
+
     /** The crystal bot handles its totems itself, so the totem modules leave them alone. */
     static boolean totemsTaken() {
         for (Bot b : BOTS) if (b.bot instanceof com.corz.client.categories.bots.CrystalPvpBot) return b.bot.isEnabled();

@@ -74,11 +74,23 @@ final class CorzBotsTest {
         return true;
     }
 
+    /** A real fight against another player, equal gear. */
+    private static Run duel(String style) {
+        String gear = "", sword = "diamond_sword[enchantments={sharpness:5,unbreaking:3}]";
+        for (String who : new String[]{"@s", "SlamBot"}) {
+            for (String[] a : new String[][]{{"head", "helmet"}, {"chest", "chestplate"}, {"legs", "leggings"}, {"feet", "boots"}}) gear += "item replace entity " + who + " armor." + a[0] + " with diamond_" + a[1] + "[enchantments={protection:4},unbreakable={}]|";
+            gear += "item replace entity " + who + " hotbar.0 with " + sword + "|attribute " + who + " max_health base set 1024|effect give " + who + " instant_health 1 20|";
+        }
+        return new Run(style, "SwordPvpBot", 3000, s("difficulty normal|gamerule natural_health_regeneration false|forceload add -48 -48 48 48|fill -45 199 -45 45 199 45 smooth_stone|fill -45 200 -45 -45 205 45 barrier|fill 45 200 -45 45 205 45 barrier|fill -45 200 -45 45 205 -45 barrier|fill -45 200 45 45 205 45 barrier|tp SlamBot 0.5 200 9.5 180 0", gear.substring(0, gear.length() - 1)), null, SparringTest::done);
+    }
+
     private static final Run[] ALL = {
         new Run("sword", "SwordPvpBot", 500, s(FOE, ARMOR, "item replace entity @s hotbar.0 with diamond_sword"), null, () -> hurt() > 50),
+        new Run("duelcrystal", "CrystalPvpBot", 3000, s(FOE, ARMOR, ARMOR.replace("@s", "SlamBot"), "gamerule natural_health_regeneration false|attribute @s max_health base set 1024|effect give @s instant_health 1 20|item replace entity SlamBot hotbar.0 with diamond_sword[enchantments={sharpness:5},unbreakable={}]", "forceload add -48 -48 48 48", "fill -45 199 -45 45 199 45 bedrock", "fill -45 200 -45 -45 219 45 barrier", "fill 45 200 -45 45 219 45 barrier", "fill -45 200 -45 45 219 -45 barrier", "fill -45 200 45 45 219 45 barrier", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s hotbar.3 with ender_pearl 16", "item replace entity @s hotbar.4 with golden_apple 32", "item replace entity @s hotbar.5 with respawn_anchor 16", "item replace entity @s hotbar.6 with glowstone 64", "item replace entity @s hotbar.7 with totem_of_undying", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying"), null, SparringTest::done),
+        duel("duelrush"), duel("duelcrit"), duel("duelspace"), duel("duelmixed"),
         new Run("crystal", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s hotbar.3 with ender_pearl 16", "item replace entity @s hotbar.4 with golden_apple 32", "item replace entity @s hotbar.5 with respawn_anchor 16", "item replace entity @s hotbar.6 with glowstone 64", "item replace entity @s hotbar.7 with totem_of_undying", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying"), null, () -> hurt() > 60),
         new Run("totem", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s hotbar.8 with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying", "item replace entity @s inventory.1 with totem_of_undying", "item replace entity @s inventory.2 with totem_of_undying", "item replace entity @s inventory.3 with totem_of_undying", "item replace entity @s inventory.4 with totem_of_undying", "item replace entity @s inventory.5 with totem_of_undying"), null, () -> pops >= 6 && gap < 0),
-        new Run("miner", "AutoAreaMiner", 2600, s("fill -2 200 4 2 202 8 stone", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cobblestone 64"), new String[][]{{"Corner 1", "\"-2 200 4\""}, {"Corner 2", "\"2 202 8\""}}, () -> solid(-2, 200, 4, 2, 202, 8) == 0),
+        new Run("miner", "AutoAreaMiner", 2600, s("fill -2 200 4 2 202 8 stone", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cobblestone 64"), new String[][]{{"Pickaxe", "\"Normal Pickaxe\""}, {"Corner 1", "\"-2 200 4\""}, {"Corner 2", "\"2 202 8\""}}, () -> solid(-2, 200, 4, 2, 202, 8) == 0),
         new Run("dighand", "AutoAreaMiner", 2600, s(DIG), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"Normal Pickaxe\""}}, CorzBotsTest::dug),
         new Run("digthree", "AutoAreaMiner", 1700, s(DIG + "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"3x3 Drill\",enchantments={efficiency:5}]"), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"3x3 Drill\""}}, CorzBotsTest::dug),
         new Run("digfive", "AutoAreaMiner", 1700, s(DIG + "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"5x5 Drill\",enchantments={efficiency:5}]"), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"5x5 Drill\""}}, CorzBotsTest::dug),
@@ -278,6 +290,7 @@ final class CorzBotsTest {
             foeStart = f == null ? 0 : f.method_6032();
             died = false;
             say("start " + r.label);
+            if (r.label.startsWith("duel")) SparringTest.start(r.label);
             w.toggle();
             return;
         }
@@ -290,12 +303,20 @@ final class CorzBotsTest {
         if (t > 5 && mc.field_1755 == null && behind.equals("pause")) mc.method_1507(new net.minecraft.class_433(true));
         if (!p.method_5805()) died = true;
         watch(p, r, t);
+        if (r.label.startsWith("duel")) {
+            SparringTest.look(p);
+            SparringTest.foe();
+        }
         if (t % 40 == 5) say("  " + r.label + " " + t + " on=" + m.isEnabled() + (mc.field_1755 == null ? "" : " [" + mc.field_1755.getClass().getSimpleName() + "]") + String.format(Locale.ROOT, " at %.1f %.1f %.1f hp %.0f foe %.0f | ", p.method_23317(), p.method_23318(), p.method_23321(), p.method_6032(), hurt()) + state(m));
         if (r.label.startsWith("dig") && t % 10 == 5) digLog(m);
         if (t == 60 || t == 300) shot("corz_" + r.label + "_" + t);
         boolean good = t > 20 && r.good.getAsBoolean();
         if (!good && t < r.most && !died && (m.isEnabled() || t < 60)) return;
         say((good ? "ok   " : "FAIL ") + r.label + " after " + t / 20.0 + " s" + (died ? " DIED" : "") + ", on=" + m.isEnabled() + ", foe lost " + Math.round(hurt()) + ", " + state(m));
+        if (r.label.startsWith("duel")) {
+            say((SparringTest.won() ? "WON  " : "LOST ") + SparringTest.result());
+            SparringTest.stop();
+        }
         done++;
         if (good) ok++;
         if (m.isEnabled()) w.toggle();
