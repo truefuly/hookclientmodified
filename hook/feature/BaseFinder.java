@@ -28,7 +28,7 @@ import net.minecraft.class_746;
 import net.minecraft.class_7923;
 
 /**
- * Shared chunk scanner for the Base Finder modules. Every loaded chunk around you is read once (and again when blocks
+ * Shared chunk scanner for the Base Finder tab (FinderModules). Every loaded chunk around you is read once (and again when blocks
  * in it change), block by block, and sorted into kinds. The modules only read the results, so all of them cost one scan.
  *
  * <p>Natural generation is filtered out:
@@ -50,7 +50,7 @@ public final class BaseFinder {
     // ------------------------------------------------------------------ kinds
     static final int BASE = 0, BASE_W = 1, STORAGE = 2, STORAGE_W = 3, LIGHT = 4, LIGHT_W = 5, PORTAL = 6, SIGN = 7,
             KELP_GROWN = 8, KELP = 9, AMETHYST_FULL = 10, AMETHYST_BUD = 11, BERRY_PICKED = 12, BERRY = 13, TUNNEL = 14,
-            LIT_CAVE = 15, NATURAL_LIGHT = 16, STRUCT = 17, KINDS = 18;
+            LIT_CAVE = 15, NATURAL_LIGHT = 16, STRUCT = 17, TURNED = 18, KINDS = 19;
 
     /** Blocks that look player-made. Whether one is "weak" depends on {@link #IN_STRUCTURES}. */
     private static final Set<String> PLAYER_BLOCKS = Set.of(
@@ -554,11 +554,13 @@ public final class BaseFinder {
             boolean underground = air && (nether || (overworld() && by < 56));
             // above y 56 only lit enclosed air is looked for (caves in mountains, bases dug into hills), sampled sparser
             boolean litHigh = lit && !underground && overworld();
-            if (!interesting && !underground && !litHigh) continue;
+            boolean lying = overworld() && sec.method_19523(st -> turned((class_2680) st));
+            if (!interesting && !underground && !litHigh && !lying) continue;
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         class_2680 st = sec.method_12254(x, y, z);
+                        if (lying && turned(st)) d.hits[TURNED].add(new class_2338(bx + x, by + y, bz + z));
                         int bits = interesting ? kindOf(st.method_26204()) : 0;
                         if (bits != 0) add(d, st, bits, bx + x, by + y, bz + z, zoneCounts);
                         else if (underground && ((x + z) & 1) == 0 && st.method_26215()) caveAir(d, bx + x, by + y, bz + z, nether);
@@ -574,6 +576,19 @@ public final class BaseFinder {
         // lava lakes: lit spots near them are checked through a spatial index, so only true floods give up
         if (d.hits[NATURAL_LIGHT].size() > 20000) { d.naturalFlood = true; d.hits[NATURAL_LIGHT].subList(20000, d.hits[NATURAL_LIGHT].size()).clear(); }
         return d;
+    }
+
+    private static final Map<class_2680, Boolean> TURN = new IdentityHashMap<>();
+
+    /** Deepslate on its side: the generator only sets it upright. */
+    private static boolean turned(class_2680 st) {
+        Boolean b = TURN.get(st);
+        if (b == null) {
+            b = false;
+            if (id(st.method_26204()).equals("deepslate")) for (class_2769<?> p : st.method_28501()) if (p.method_11899().equals("axis")) b = !"y".equals(String.valueOf(st.method_11654(p)));
+            TURN.put(st, b);
+        }
+        return b;
     }
 
     private static void add(ChunkData d, class_2680 st, int bits, int x, int y, int z, Map<String, Integer> zoneCounts) {

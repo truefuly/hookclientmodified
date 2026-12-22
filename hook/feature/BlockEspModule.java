@@ -54,7 +54,7 @@ import net.minecraft.class_7923;
 public class BlockEspModule
 extends Module {
     private static final int MAX_RENDERED_BLOCKS = 4096;
-    private final hook.utils.EspStyle style = new hook.utils.EspStyle(this instanceof DeepslateRotationEspModule ? hook.utils.EspStyle.Shape.MergedEdges : hook.utils.EspStyle.Shape.Merged, 45, 0xFF5AC8FF).newLook();
+    private final hook.utils.EspStyle style = new hook.utils.EspStyle(hook.utils.EspStyle.Shape.Merged, 45, 0xFF5AC8FF).newLook();
     private final NumberSetting boxSize = new NumberSetting(EncryptedString.of("Box Size"), 50.0, 100.0, 96.0, 1.0).getValue(EncryptedString.of("Size of the box in percent of a full block"));
     private final StorageBlocksSetting blocks = BlockEspModule.createBlockPalette();
     private final boolean rotatedOnly;

@@ -53,8 +53,6 @@ public final class CartTest {
         clock++;
         if ("slime".equals(ONLY)) { slime(mc, p); return; }
         if ("creative".equals(ONLY)) { creative(mc, p); return; }
-        if ("basefinder".equals(ONLY)) { basefinder(mc, p); return; }
-        if ("basehunt".equals(ONLY)) { basehunt(mc, p); return; }
         if ("fog".equals(ONLY)) { fog(mc, p); return; }
         if ("hud".equals(ONLY)) { hud(mc, p); return; }
         if ("armor".equals(ONLY)) { armor(mc, p); return; }
@@ -69,16 +67,14 @@ public final class CartTest {
         if ("totem".equals(ONLY)) { TotemTest.tick(mc, p); return; }
         if ("tripletap".equals(ONLY)) { TripleTapTest.tick(mc, p); return; }
         if ("fly".equals(ONLY)) { FlyTest.tick(mc, p); return; }
+        if ("finder".equals(ONLY)) { FinderTest.tick(mc, p); return; }
         if ("bots".equals(ONLY)) { BotTest.tick(mc, p); return; }
         if ("aura".equals(ONLY)) { AuraTest.tick(mc, p); return; }
         if ("pvp".equals(ONLY)) { PvpTest.tick(mc, p); return; }
         if ("stunslam".equals(ONLY)) { StunSlamTest.tick(mc, p); return; }
         if ("hitbox".equals(ONLY)) { HitboxTest.tick(mc, p); return; }
-        if ("esplook".equals(ONLY)) { espLook(mc, p); return; }
         if ("xbowhl".equals(ONLY)) { xbowHighlight(mc, p); return; }
         if ("blockesp".equals(ONLY)) { blockEsp(mc, p); return; }
-        if ("lightesp".equals(ONLY)) { lightEsp(mc, p); return; }
-        if ("lightspot".equals(ONLY)) { lightSpot(mc, p); return; }
         if ("phone".equals(ONLY)) { hook.manager.HookUsers.start(); phone(mc, p); return; }
         if ("guiscroll".equals(ONLY)) { guiScroll(mc, p); return; }
         if ("aim".equals(ONLY)) { aim(mc, p); return; }
@@ -90,7 +86,6 @@ public final class CartTest {
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
         if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
-        if ("newchunks".equals(ONLY)) { newChunks(mc, p); return; }
         if ("builder".equals(ONLY)) { builder(mc, p); return; }
         if ("ownsb".equals(ONLY)) { if (SbOwnTest.tick(mc, p, clock)) phase = 99; return; }
         if ("seedcracker".equals(ONLY)) { seedcracker(mc, p); return; }
@@ -297,187 +292,10 @@ public final class CartTest {
         {"desert_pyramid", "130", "130"}, {"swamp_hut", "-110", "130"}, {"pillager_outpost", "20", "150"}, {"jungle_pyramid", "-110", "-110"},
         {"shipwreck", "130", "-110"}, {"ruined_portal", "150", "-20"}, {"mineshaft", "-150", "-20"}, {"village_desert", "-20", "-170"}};
 
-    private static void basefinder(class_310 mc, net.minecraft.class_746 p) {
-        if (clock == 100) {
-            cmd("gamemode creative");
-            cmd("time set day");
-            cmd("kill @e[type=!player]");
-            for (String[] st : STRUCTS) cmd("place structure minecraft:" + st[0] + " " + st[1] + " 70 " + st[2]);
-            // kelp: 6 grown (age 25) in one chunk, 6 fresh (age 21) in another
-            cmd("fill -40 40 -40 -1 61 -25 stone");
-            cmd("fill -39 41 -39 -2 61 -26 water");
-            for (int i = 0; i < 6; i++) {
-                cmd("fill " + (-38 + i) + " 41 -30 " + (-38 + i) + " 54 -30 kelp_plant");
-                cmd("setblock " + (-38 + i) + " 55 -30 kelp[age=25]");
-                cmd("fill " + (-14 + i) + " 41 -30 " + (-14 + i) + " 54 -30 kelp_plant");
-                cmd("setblock " + (-14 + i) + " 55 -30 kelp[age=21]");
-            }
-            // amethyst: grown geode (8 clusters, 1 bud) and a fresh one (2 clusters, 6 buds)
-            cmd("fill 58 28 -42 100 28 -38 amethyst_block");
-            for (int i = 0; i < 8; i++) cmd("setblock " + (58 + i) + " 29 -40 amethyst_cluster[facing=up]");
-            cmd("setblock 66 29 -40 small_amethyst_bud[facing=up]");
-            for (int i = 0; i < 8; i++) cmd("setblock " + (90 + i) + " 29 -40 " + (i < 2 ? "amethyst_cluster" : "medium_amethyst_bud") + "[facing=up]");
-            cmd("fill 30 0 30 45 40 45 stone");
-            cmd("fill 31 20 38 44 21 38 air"); // straight 1x2 tunnel, 14 long
-            cmd("fill 34 25 34 38 27 36 air");
-            cmd("setblock 36 25 35 torch");
-            cmd("setblock 35 25 35 torch");
-            cmd("setblock 37 25 35 torch");
-            cmd("fill 40 151 40 46 151 46 oak_planks");
-            cmd("setblock 40 152 40 crafting_table");
-            cmd("setblock 41 152 40 furnace");
-            cmd("setblock 42 152 40 red_bed[part=foot,facing=north]");
-            cmd("setblock 42 152 39 red_bed[part=head,facing=north]");
-            cmd("setblock 43 152 40 anvil");
-            cmd("setblock 44 152 40 enchanting_table");
-            for (int i = 0; i < 6; i++) cmd("setblock " + (40 + i) + " 152 42 chest");
-            cmd("setblock 40 152 44 shulker_box");
-            cmd("setblock 41 152 44 barrel");
-            cmd("setblock 45 152 45 oak_sign{front_text:{messages:['\"Base of\"','\"Tester\"','\"\"','\"\"']}}");
-            cmd("fill 50 152 40 50 156 43 obsidian");
-            cmd("fill 50 153 41 50 155 42 nether_portal[axis=z]");
-            for (int i = 0; i < 12; i++) cmd("summon cow " + (60 + (i % 4)) + " 152 " + (40 + i / 4));
-            cmd("summon item_frame 45 153 46 {Facing:2}");
-            cmd("summon wolf 44 152 44 {Owner:[I;0,0,0,1]}");
-            cmd("tp @s 20 160 20 -45 30");
-            for (Class<?> c : new Class<?>[]{BaseHuntModules.SusChunks.class, BaseHuntModules.BlockEntityEsp.class, BaseFinderModules.NewChunks.class,
-                    BaseFinderModules.KelpEsp.class, BaseFinderModules.AmethystEsp.class, BaseFinderModules.Growth.class, BaseFinderModules.Light.class, BaseFinderModules.Portals.class, 
-                    BaseFinderModules.EntityClues.class, BaseHuntModules.TunnelBases.class, NoFogModule.class}) {
-                @SuppressWarnings("unchecked") hook.module.Module m = hook.Hook.INSTANCE.getModuleManager().getModuleByClass((Class) c);
-                if (m != null && !m.isEnabled()) m.setEnabled(true);
-            }
-        }
-        if (clock == 460) {
-            hook.module.ModuleManager mm = hook.Hook.INSTANCE.getModuleManager();
-            BaseFinderModules.KelpEsp kelp = (BaseFinderModules.KelpEsp) mm.getModuleByClass(BaseFinderModules.KelpEsp.class);
-            BaseFinderModules.AmethystEsp ame = (BaseFinderModules.AmethystEsp) mm.getModuleByClass(BaseFinderModules.AmethystEsp.class);
-            int chunks = 0, settled = 0;
-            StringBuilder bases = new StringBuilder(), kelps = new StringBuilder(), ames = new StringBuilder(), tunnels = new StringBuilder(), stor = new StringBuilder(), lights = new StringBuilder(), signs = new StringBuilder();
-            for (BaseFinder.ChunkData cd : BaseFinder.all()) {
-                chunks++;
-                if (BaseFinder.settled(cd)) settled++;
-                if (BaseFinder.settled(cd) && BaseFinder.baseScore(cd) >= 10) {
-                    java.util.TreeMap<String, Integer> types = new java.util.TreeMap<>();
-                    for (int k : new int[]{BaseFinder.BASE, BaseFinder.STORAGE, BaseFinder.LIGHT})
-                        for (net.minecraft.class_2338 q : cd.hits[k]) types.merge(BaseFinder.id(mc.field_1687.method_8320(q).method_26204()), 1, Integer::sum);
-                    bases.append(cd.cx).append(',').append(cd.cz).append("(score ").append(cd.score).append(' ').append(types).append(" zone=").append(BaseFinder.naturalZone(cd.cx, cd.cz)).append(") ");
-                }
-                if (kelp.grown(cd)) kelps.append(cd.cx).append(',').append(cd.cz).append(' ');
-                if (ame.grown(cd)) ames.append(cd.cx).append(',').append(cd.cz).append(' ');
-                if (cd.count(BaseFinder.TUNNEL) >= 4 && BaseFinder.settled(cd) && !BaseFinder.natural(cd)) tunnels.append(cd.cx).append(',').append(cd.cz).append(' ');
-                int sc = BaseFinder.finds(cd, BaseFinder.STORAGE, BaseFinder.STORAGE_W).size();
-                if (sc > 0) stor.append(cd.cx).append(',').append(cd.cz).append('=').append(sc).append(' ');
-                int lc = BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W).size();
-                if (lc > 0) lights.append(cd.cx).append(',').append(cd.cz).append('=').append(lc).append(' ');
-                if (cd.count(BaseFinder.SIGN) > 0 && BaseFinder.settled(cd) && !BaseFinder.natural(cd)) signs.append(cd.cx).append(',').append(cd.cz).append(' ');
-            }
-            System.out.println("CARTTEST BASEFINDER chunks=" + chunks + " settled=" + settled);
-            System.out.println("CARTTEST BASEFINDER bases: " + bases + " (expect 2,2)");
-            System.out.println("CARTTEST BASEFINDER storage: " + stor);
-            System.out.println("CARTTEST BASEFINDER light: " + lights);
-            System.out.println("CARTTEST BASEFINDER signs: " + signs);
-            System.out.println("CARTTEST BASEFINDER kelp: " + kelps + " (expect -3,-2)");
-            System.out.println("CARTTEST BASEFINDER amethyst: " + ames + " (expect 3,-3)");
-            System.out.println("CARTTEST BASEFINDER tunnels: " + tunnels + " (expect 2,2)");
-            for (String[] st : STRUCTS) {
-                int cx = Integer.parseInt(st[1]) >> 4, cz = Integer.parseInt(st[2]) >> 4;
-                int raw = 0;
-                for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
-                    BaseFinder.ChunkData n = BaseFinder.get(cx + dx, cz + dz);
-                    if (n != null) raw += n.count(BaseFinder.BASE_W) + n.count(BaseFinder.STORAGE_W) + n.count(BaseFinder.LIGHT_W) + n.count(BaseFinder.BASE) + n.count(BaseFinder.STORAGE);
-                }
-                System.out.println("CARTTEST BASEFINDER struct " + st[0] + " zone=" + BaseFinder.naturalZone(cx, cz) + " scanned=" + (BaseFinder.get(cx, cz) != null) + " playerLookingBlocksAround=" + raw);
-            }
-        }
-        if (clock == 465) net.minecraft.class_318.method_22690(mc.field_1697, "basefinder.png", mc.method_1522(), 1, msg -> {});
-        if (clock == 480) { System.out.println("CARTTEST DONE ok=1/1"); mc.method_1592(); phase = 99; }
-    }
 
     private static int huntFrames;
     private static long huntSince;
 
-    /** -Dhook.carttest.only=basehunt: the area finders against a hidden base, a furnished room, dug shafts and real structures. */
-    private static void basehunt(class_310 mc, net.minecraft.class_746 p) {
-        hook.module.ModuleManager mm = hook.Hook.INSTANCE.getModuleManager();
-        Class<?>[] all = {BaseHuntModules.SusChunks.class, BaseHuntModules.CaveAnalyzer.class, BaseHuntModules.BlockEntityEsp.class, BaseHuntModules.ClusterEsp.class, BaseHuntModules.TunnelBases.class,
-            BaseHuntModules.MediaBases.class, BaseHuntModules.HoleEsp.class, BaseHuntModules.SpawnerBeam.class, BaseHuntModules.Radar.class};
-        if (clock == 100) {
-            cmd("gamemode creative");
-            cmd("time set day");
-            cmd("kill @e[type=!player]");
-            for (String[] st : STRUCTS) cmd("place structure minecraft:" + st[0] + " " + st[1] + " 70 " + st[2]);
-            // underground: a 24 long tunnel into a room with a hidden base
-            for (int y = 0; y < 46; y += 12) cmd("fill 24 " + y + " 24 79 " + Math.min(45, y + 11) + " 47 stone");
-            cmd("fill 26 20 30 50 21 30 air");
-            cmd("fill 51 20 27 58 23 34 air");
-            for (int i = 0; i < 5; i++) cmd("setblock " + (52 + i) + " 20 27 chest");
-            cmd("setblock 52 20 34 furnace");
-            cmd("setblock 53 20 34 enchanting_table");
-            cmd("setblock 54 20 34 anvil");
-            cmd("setblock 57 20 34 torch");
-            cmd("setblock 57 20 28 torch");
-            // a 1x1 shaft, 15 deep, and a staircase with 10 steps
-            cmd("fill 70 31 40 70 45 40 air");
-            for (int i = 0; i < 10; i++) cmd("fill " + (62 + i) + " " + (40 - i) + " 26 " + (62 + i) + " " + (42 - i) + " 26 air");
-            // a furnished room up high
-            cmd("fill 84 150 50 94 150 56 oak_planks");
-            cmd("setblock 86 151 51 jukebox");
-            cmd("setblock 87 151 51 note_block");
-            cmd("setblock 88 151 51 bookshelf");
-            cmd("setblock 89 151 51 lectern");
-            cmd("setblock 90 151 51 flower_pot");
-            cmd("setblock 86 151 54 white_banner");
-            for (int i = 0; i < 3; i++) cmd("setblock " + (-60 + i) + " 151 60 spawner{SpawnData:{entity:{id:\"minecraft:skeleton\"}}}");
-            cmd("tp @s 10 165 10 -60 35");
-            cmd("effect give @s night_vision infinite 0 true");
-            for (Class<?> c : new Class<?>[]{BaseFinderModules.NewChunks.class, BaseFinderModules.KelpEsp.class, BaseFinderModules.AmethystEsp.class,
-                    BaseFinderModules.Growth.class, BaseFinderModules.Light.class, BaseFinderModules.Portals.class, BaseFinderModules.EntityClues.class}) {
-                @SuppressWarnings("unchecked") hook.module.Module m = mm.getModuleByClass((Class) c);
-                if (m != null && m.isEnabled()) m.setEnabled(false);
-            }
-        }
-        if (clock == 300 || clock == 500 || clock == 700) huntSince = System.nanoTime();
-        if (clock == 400) System.out.println("CARTTEST HUNT fps without=" + mc.method_47599());
-        if (clock == 401) for (Class<?> c : all) {
-            @SuppressWarnings("unchecked") hook.module.Module m = mm.getModuleByClass((Class) c);
-            if (m == null) System.out.println("CARTTEST HUNT MISSING " + c);
-            else if (!m.isEnabled()) m.setEnabled(true);
-        }
-        if (clock == 900) {
-            BaseHuntModules.SusChunks sus = (BaseHuntModules.SusChunks) mm.getModuleByClass(BaseHuntModules.SusChunks.class);
-            BaseHuntModules.CaveAnalyzer cave = (BaseHuntModules.CaveAnalyzer) mm.getModuleByClass(BaseHuntModules.CaveAnalyzer.class);
-            BaseHuntModules.ClusterEsp clu = (BaseHuntModules.ClusterEsp) mm.getModuleByClass(BaseHuntModules.ClusterEsp.class);
-            StringBuilder a = new StringBuilder(), b = new StringBuilder(), c = new StringBuilder();
-            for (java.util.Map.Entry<Long, Integer> e : sus.testFound().entrySet()) {
-                int cx = net.minecraft.class_1923.method_8325(e.getKey()), cz = net.minecraft.class_1923.method_8332(e.getKey());
-                a.append(cx).append(',').append(cz).append('=').append(e.getValue()).append(" (").append(BaseHuntModules.chunkRating(cx, cz).why()).append(") ");
-            }
-            for (BaseFinder.ChunkData cd : BaseFinder.all()) if (cave.shown(cd)) b.append(cd.cx).append(',').append(cd.cz).append(cave.base(cd) ? " BASE " : " visited ").append(BaseHuntModules.caveRating(cd.cx, cd.cz)).append("; ");
-            for (double[] d : clu.testFound()) c.append((int) d[6]).append(" at ").append((int) d[0]).append(',').append((int) d[1]).append(',').append((int) d[2]).append("; ");
-            System.out.println("CARTTEST HUNT fps with all=" + mc.method_47599());
-            System.out.println("CARTTEST HUNT sus: " + a);
-            System.out.println("CARTTEST HUNT cave: " + b + " (expect 3,1)");
-            System.out.println("CARTTEST HUNT clusters: " + c);
-            System.out.println("CARTTEST HUNT entities: " + ((BaseHuntModules.BlockEntityEsp) mm.getModuleByClass(BaseHuntModules.BlockEntityEsp.class)).count());
-            System.out.println("CARTTEST HUNT tunnel bases: " + ((BaseHuntModules.TunnelBases) mm.getModuleByClass(BaseHuntModules.TunnelBases.class)).testFound() + " (expect around 52,20,27)");
-            System.out.println("CARTTEST HUNT media: " + ((BaseHuntModules.MediaBases) mm.getModuleByClass(BaseHuntModules.MediaBases.class)).testFound() + " (expect around 86,151,51)");
-            System.out.println("CARTTEST HUNT holes: " + ((BaseHuntModules.HoleEsp) mm.getModuleByClass(BaseHuntModules.HoleEsp.class)).testFound() + " (expect shaft 70,31,40 x15 and stairs 62,40,26 x10)");
-            System.out.println("CARTTEST HUNT spawners: " + ((BaseHuntModules.SpawnerBeam) mm.getModuleByClass(BaseHuntModules.SpawnerBeam.class)).labels + " (expect 3x Skeleton Spawner at -60,151,60)");
-            shot(mc, "hunt_base");
-        }
-        if (clock == 905) { cmd("tp @s 78 156 46 -50 25"); }
-        if (clock == 925) shot(mc, "hunt_room");
-        if (clock == 927) { cmd("tp @s 45 60 30 -60 60"); }
-        if (clock == 960) shot(mc, "hunt_down");
-        if (clock == 965) { HookClickGuiScreen g = new HookClickGuiScreen(); mc.method_1507(g); g.testTab(hook.module.Category.DONUT); }
-        if (clock == 1000) shot(mc, "hunt_gui");
-        if (clock == 1005) {
-            for (Class<?> c : all) { @SuppressWarnings("unchecked") hook.module.Module m = mm.getModuleByClass((Class) c); if (m != null) m.setEnabled(false); }
-            System.out.println("CARTTEST DONE ok=1/1");
-            mc.method_1592();
-            phase = 99;
-        }
-    }
 
     /** -Dhook.carttest.only=fog: under water and in lava, No Fog off/on with the user's "Custom 0%/10%" config. */
     private static void fog(class_310 mc, net.minecraft.class_746 p) {
@@ -938,40 +756,6 @@ public final class CartTest {
      * -Dhook.carttest.only=lightesp: three sealed rooms. A: torch (player) -> lit. B: lava only (natural) -> not lit.
      * C: tuff bricks + lit copper bulbs (trial chamber look) -> structure, ignored.
      */
-    private static void lightEsp(class_310 mc, net.minecraft.class_746 p) {
-        if (clock == 100) {
-            cmd("gamemode creative");
-            // far from the test world's village and dungeons
-            cmd("tp @s 8000 170 8000");
-            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
-                if (m instanceof BaseFinderModules.Light && !m.isEnabled()) m.setEnabled(true);
-                if (m instanceof SchematicBuilderModule && m.isEnabled()) m.setEnabled(false);
-            }
-        }
-        if (clock == 180) {
-            // A at chunk (502,500), B at chunk (505,500), C at chunk (494,500)
-            cmd("fill 8034 140 8002 8042 146 8010 stone hollow");
-            cmd("setblock 8038 141 8006 torch");
-            cmd("fill 8082 140 8002 8090 146 8010 stone hollow");
-            cmd("setblock 8086 141 8006 lava");
-            cmd("fill 7904 140 8002 7912 146 8010 tuff_bricks hollow");
-            cmd("setblock 7908 141 8006 waxed_copper_bulb[lit=true]");
-            cmd("setblock 7908 145 8006 waxed_copper_bulb[lit=true]");
-        }
-        if (clock == 400) {
-            int[][] cs = {{502, 500}, {505, 500}, {494, 500}};
-            String[] names = {"torchRoom", "lavaRoom", "trialRoom"};
-            for (int i = 0; i < 3; i++) {
-                BaseFinder.ChunkData cd = BaseFinder.get(cs[i][0], cs[i][1]);
-                if (cd == null) { System.out.println("CARTTEST LIGHT " + names[i] + " no data"); continue; }
-                boolean lit = BaseFinder.litByPlayer(cd, 6, 8);
-                System.out.println("CARTTEST LIGHT " + names[i] + " litSpotsRaw=" + cd.hits[BaseFinder.LIT_CAVE].size() + " lit=" + lit + " unexplained=" + cd.litSpots.size()
-                    + " peak=" + (cd.litPeak == null ? "-" : cd.litPeak.method_10263() + "," + cd.litPeak.method_10264() + "," + cd.litPeak.method_10260() + " L" + cd.litPeakLevel)
-                    + " natural=" + BaseFinder.naturalZone(cd.cx, cd.cz) + " lights=" + BaseFinder.finds(cd, BaseFinder.LIGHT, BaseFinder.LIGHT_W).size());
-            }
-        }
-        if (clock == 405) { System.out.println("CARTTEST DONE lightesp"); mc.method_1592(); phase = 99; }
-    }
 
     /** -Dhook.carttest.only=phone -Dhookphone.selftest=folder: goes through the whole phone by itself, saves pictures and quits. */
     private static void phone(class_310 mc, net.minecraft.class_746 p) {
@@ -983,87 +767,7 @@ public final class CartTest {
         hook.phone.PhoneModule.selfTest(mc);
     }
 
-    /** -Dhook.carttest.only=lightspot: Light ESP spawn spots + numbers in a dark room with one torch, and Spawner Beam. */
-    private static void lightSpot(class_310 mc, net.minecraft.class_746 p) {
-        if (clock == 100) {
-            cmd("gamemode creative");
-            cmd("tp @s 9000 170 9000");
-            cmd("time set midnight");
-            cmd("weather clear");
-            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
-                if ((m instanceof BaseFinderModules.Light || m instanceof BaseHuntModules.SpawnerBeam) && !m.isEnabled()) m.setEnabled(true);
-                if (m instanceof SchematicBuilderModule && m.isEnabled()) m.setEnabled(false);
-            }
-        }
-        if (clock == 170) {
-            cmd("fill 8985 150 8985 9015 150 9015 stone");
-            cmd("fill 8985 151 8985 9015 160 9015 air");
-            cmd("fill 8992 151 8992 9002 155 9002 stone hollow");
-            cmd("setblock 8994 152 8994 torch");
-            cmd("setblock 9040 151 9000 spawner{Delay:300}");
-            cmd("setblock 9040 151 9010 spawner");
-            cmd("tp @s 8999.5 152 8999.5 135 40");
-        }
-        if (clock == 260) {
-            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
-                if (m instanceof BaseFinderModules.Light l) System.out.println("CARTTEST LIGHTSPOT room " + l.testSpots());
-                if (m instanceof BaseHuntModules.SpawnerBeam sp) System.out.println("CARTTEST SPAWNERS " + sp.testSeen());
-            }
-            shot(mc, "light_room");
-        }
-        if (clock == 280) cmd("tp @s 9000.5 151 8987.5 0 30");
-        if (clock == 350) {
-            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c())
-                if (m instanceof BaseFinderModules.Light l) System.out.println("CARTTEST LIGHTSPOT outside " + l.testSpots());
-            shot(mc, "light_outside");
-        }
-        if (clock == 365) { System.out.println("CARTTEST DONE lightspot"); mc.method_1592(); phase = 99; }
-    }
 
-    /** -Dhook.carttest.only=esplook: the new ESP looks (glow players + mobs, item frames, soft storage, merged blocks). */
-    private static void espLook(class_310 mc, net.minecraft.class_746 p) {
-        if (clock == 100) {
-            cmd("gamemode creative");
-            cmd("time set noon");
-            cmd("weather clear");
-            cmd("fill -12 150 -4 12 150 24 grass_block");
-            cmd("fill -12 151 -4 12 162 24 air");
-            cmd("fill -3 151 6 3 152 6 stone");
-            cmd("fill 4 151 9 6 151 9 stone");
-            cmd("setblock 5 152 9 stone");
-            cmd("setblock -5 151 5 chest[facing=south,type=right]");
-            cmd("setblock -4 151 5 chest[facing=south,type=left]");
-            cmd("setblock -7 151 7 barrel");
-            cmd("summon zombie -1 151 10 {NoAI:1b,PersistenceRequired:1b}");
-            cmd("summon cow 2 151 12 {NoAI:1b,PersistenceRequired:1b}");
-            cmd("summon item 1 151 3 {Item:{id:\"minecraft:diamond\",count:3},PickupDelay:32767}");
-            cmd("summon item -2 151 4 {Item:{id:\"minecraft:gold_ingot\",count:12},PickupDelay:32767}");
-            cmd("summon item 3 151 5 {Item:{id:\"minecraft:emerald\",count:1},PickupDelay:32767}");
-            for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
-                boolean on = m instanceof PlayerEspModule || m instanceof MobEspModule || m instanceof ItemEspModule || m instanceof TunnelEspModule || m instanceof BaseHuntModules.BlockEntityEsp;
-                if (on && !m.isEnabled()) m.setEnabled(true);
-                if (m instanceof SchematicBuilderModule && m.isEnabled()) m.setEnabled(false);
-                // the test world's chests count as "natural" (weak finds); show them anyway
-                if (m instanceof BaseHuntModules.BlockEntityEsp) for (hook.module.setting.Setting st : m.getSettings()) if (st instanceof hook.module.setting.BooleanSetting b && "Show Natural".contentEquals(st.getName())) b.setValue(true);
-            }
-        }
-        if (clock == 120) {
-            PlayerEspModule.testBots = true;
-            net.minecraft.class_745 fake = new net.minecraft.class_745(mc.field_1687, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "EspTest"));
-            fake.method_5808(0.5, 151.0, 8.0, 180.0f, 0.0f);
-            mc.field_1687.method_53875(fake);
-        }
-        if (clock == 130) cmd("tp @s 0.5 152.5 -2 0 25");
-        if (clock == 199 || clock == 330) {
-            BaseFinder.ChunkData cd = BaseFinder.get(-1, 0);
-            System.out.println("CARTTEST STORAGE t=" + clock + " cd=" + (cd != null) + (cd == null ? "" : " hits=" + cd.hits[BaseFinder.STORAGE].size() + "/" + cd.hits[BaseFinder.STORAGE_W].size() + " settled=" + BaseFinder.settled(cd)));
-        }
-        if (clock == 200) shot(mc, "look_all");
-        if (clock == 201) for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) if (m instanceof TunnelEspModule && m.isEnabled()) m.setEnabled(false);
-        if (clock == 210) shot(mc, "look_ents");
-        if (clock == 335) shot(mc, "look_late");
-        if (clock == 340) { System.out.println("CARTTEST DONE esplook"); mc.method_1592(); phase = 99; }
-    }
 
     /** -Dhook.carttest.only=xbowhl: Xbow Cart's outline while holding a loaded crossbow and looking at the ground. */
     private static void xbowHighlight(class_310 mc, net.minecraft.class_746 p) {
@@ -1443,37 +1147,7 @@ public final class CartTest {
     private static int ncX;
     private static int sbMenuDone;
 
-    /** -Dhook.carttest.only=newchunks: fly into never-generated land (should be red), then back home (green). */
-    private static void newChunks(class_310 mc, net.minecraft.class_746 p) {
-        BaseFinderModules.NewChunks nc = (BaseFinderModules.NewChunks) hook.Hook.INSTANCE.getModuleManager().getModuleByClass(BaseFinderModules.NewChunks.class);
-        if (clock == 100) {
-            cmd("gamemode spectator");
-            cmd("time set noon");
-            cmd("weather clear");
-            if (nc != null && !nc.isEnabled()) nc.setEnabled(true);
-            ncX = 200_000 + (int) (System.currentTimeMillis() % 500_000L);
-            cmd("tp @s " + ncX + " -25 0 0 35");
-        }
-        // the test world is superflat (no natural liquid): pour water in 8 chunks of the just-generated land
-        if (clock == 200) for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (i != 0 || j != 0)
-            cmd("setblock " + (ncX + i * 64 + 8) + " -60 " + (j * 64 + 8) + " water");
-        if (clock == 700) { ncReport(mc, nc, "fresh"); shot(mc, "nc_fresh"); }
-        if (clock == 710) cmd("tp @s 0 -25 0 0 35");
-        if (clock == 1300) { ncReport(mc, nc, "home"); shot(mc, "nc_home"); }
-        if (clock == 1310) cmd("tp @s " + ncX + " -25 0 0 35");
-        if (clock == 1900) { ncReport(mc, nc, "revisit"); shot(mc, "nc_revisit"); }
-        if (clock == 1920) { System.out.println("CARTTEST DONE ok=1/1"); mc.method_1592(); phase = 99; }
-    }
 
-    private static void ncReport(class_310 mc, BaseFinderModules.NewChunks nc, String tag) {
-        int pcx = (int) Math.floor(mc.field_1724.method_23317()) >> 4, pcz = (int) Math.floor(mc.field_1724.method_23321()) >> 4;
-        int n = 0, o = 0, u = 0;
-        for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) {
-            Boolean b = nc.stateOf(pcx + x, pcz + z);
-            if (b == null) u++; else if (b) n++; else o++;
-        }
-        System.out.println("CARTTEST NC " + tag + " near(17x17): new=" + n + " old=" + o + " unknown=" + u + " | total new=" + nc.count(true) + " old=" + nc.count(false));
-    }
 
     private static java.util.Map<String, float[]> hudSnap = new java.util.HashMap<>();
 
