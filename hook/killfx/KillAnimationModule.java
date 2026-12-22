@@ -68,7 +68,7 @@ public final class KillAnimationModule extends Module {
         effect("Lightning Strike", "thunder", false, Quick.Thunder::new)};
     private final ModeSetting<Order> order = new ModeSetting<Order>(EncryptedString.of("Order"), Order.Random, Order.class);
     private final ModeSetting<Kills> kills = new ModeSetting<Kills>(EncryptedString.of("Whose Kills"), Kills.Mine, Kills.class);
-    private final BooleanSetting mobs = new BooleanSetting(EncryptedString.of("Mob Kills"), false).setDescription(EncryptedString.of("Every mob gets its own kill animation, the harder it is to kill the bigger"));
+    private final BooleanSetting mobs = new BooleanSetting(EncryptedString.of("Mob Kills"), false).setDescription(EncryptedString.of("Every mob has its own quick kill animation, the rarer or harder it is the better"));
     private final BooleanSetting animals = new BooleanSetting(EncryptedString.of("Animals"), true).setDescription(EncryptedString.of("Small and simple ones for cows, sheep, villagers and other peaceful mobs"));
     private final BooleanSetting monsters = new BooleanSetting(EncryptedString.of("Monsters"), true).setDescription(EncryptedString.of("Zombies, creepers, endermen, golems, ravagers and all other fighters"));
     private final BooleanSetting bosses = new BooleanSetting(EncryptedString.of("Bosses"), true).setDescription(EncryptedString.of("Ender Dragon, Wither, Warden and Elder Guardian get a whole finale"));
@@ -145,6 +145,7 @@ public final class KillAnimationModule extends Module {
         hurtMe = 0L;
         done.clear();
         hidden.clear();
+        bodies.clear();
         packets.clear();
     }
 
@@ -162,9 +163,35 @@ public final class KillAnimationModule extends Module {
     /** True while the scene of this dead body plays. */
     public static boolean hides(class_1297 entity) {
         KillAnimationModule m = instance;
-        if (m == null || m.hidden.isEmpty() || !(entity instanceof class_1309 who) || !who.method_29504()) return false;
+        if (m == null || m.hidden.isEmpty() && m.bodies.isEmpty() || !(entity instanceof class_1309 who)) return false;
+        MobKill body = m.bodies.get(entity.method_5628());
+        if (!who.method_29504() && (body == null || !body.testing)) return false;
+        if (body != null) return body.bodyGone();
         Long until = m.hidden.get(entity.method_5628());
         return until != null && until > System.currentTimeMillis();
+    }
+
+    /** The real bodies of dead mobs while their scene plays, and how they are drawn right now. */
+    private final Map<Integer, MobKill> bodies = new HashMap<>();
+    private static final Map<net.minecraft.class_10042, MobKill> posed = new java.util.WeakHashMap<>();
+
+    /** Render step 1: a dying mob keeps its colours and does not just fall over. */
+    public static void bodyState(class_1309 who, net.minecraft.class_10042 state) {
+        KillAnimationModule m = instance;
+        if (!posed.isEmpty()) posed.remove(state);
+        if (m == null || m.bodies.isEmpty()) return;
+        MobKill k = m.bodies.get(who.method_5628());
+        if (k == null || !who.method_29504() && !k.testing) return;
+        state.field_53449 = 0f;
+        state.field_53460 = false;
+        posed.put(state, k);
+    }
+
+    /** Render step 2: its own way to go. */
+    public static void bodyPose(net.minecraft.class_10042 state, net.minecraft.class_4587 matrices) {
+        if (posed.isEmpty()) return;
+        MobKill k = posed.get(state);
+        if (k != null && !k.pose(matrices, state.field_53446)) matrices.method_22905(0f, 0f, 0f);
     }
 
     @EventListener
@@ -227,6 +254,8 @@ public final class KillAnimationModule extends Module {
         }
         this.done.values().removeIf(t -> t < now);
         this.hidden.values().removeIf(t -> t < now);
+        // a dead body can still be around for a moment after its scene
+        this.bodies.values().removeIf(k -> k.over && now - k.born > 14000L);
 
         int key = this.preview.getValue();
         boolean down = key > 0 && this.mc.field_1755 == null && class_3675.method_15987(this.mc.method_22683(), key);
@@ -422,7 +451,7 @@ public final class KillAnimationModule extends Module {
     }
 
     private boolean wants(MobKill.Rank r) {
-        return this.mobs.getValue() && (r == MobKill.Rank.ANIMAL ? this.animals : r == MobKill.Rank.BOSS ? this.bosses : this.monsters).getValue();
+        return this.mobs.getValue() && (r == MobKill.Rank.ANIMAL || r == MobKill.Rank.RARE ? this.animals : r == MobKill.Rank.BOSS ? this.bosses : this.monsters).getValue();
     }
 
     private void startMob(class_1309 victim, class_1309 killer, long now) {
@@ -430,8 +459,7 @@ public final class KillAnimationModule extends Module {
         double x = victim.method_23317(), y = victim.method_23318(), z = victim.method_23321();
         if (!look.air()) y = floor(x, y, z);
         MobKill s = playMob(look, MobKill.idOf(victim), x, y, z, (float) Math.atan2(x - killer.method_23317(), z - killer.method_23321()), victim.method_17681(), victim.method_17682());
-        // the dragon keeps its own way of falling apart, the light joins it
-        if (this.hideBody.getValue() && !MobKill.idOf(victim).equals("ender_dragon")) this.hidden.put(victim.method_5628(), now + 5000L);
+        if (this.hideBody.getValue()) this.bodies.put(victim.method_5628(), s);
     }
 
     MobKill playMob(MobKill.Look look, String id, double x, double y, double z, float yaw, float wide, float high) {
@@ -441,7 +469,7 @@ public final class KillAnimationModule extends Module {
         // a whole farm at once: fewer pieces each, and never more than ten
         s.detail = (this.detail.getValue() == Detail.Low ? 0.4f : this.detail.getValue() == Detail.Medium ? 0.7f : 1f) / (look.rank() == MobKill.Rank.BOSS ? 1f : 1f + busy * 0.3f);
         s.volume = (float) (this.volume.getValue() / 100.0) / (1f + busy * 0.4f);
-        if (busy >= 10) for (int i = 0; i < this.scenes.size(); i++) if (this.scenes.get(i) instanceof MobKill m && m.length < 4f) { this.scenes.remove(i).over = true; break; }
+        if (busy >= 10) for (int i = 0; i < this.scenes.size(); i++) if (this.scenes.get(i) instanceof MobKill m && m.length < 3f) { this.scenes.remove(i).over = true; break; }
         this.scenes.add(s);
         return s;
     }
@@ -508,6 +536,14 @@ public final class KillAnimationModule extends Module {
 
     void testAnimals(boolean on) {
         this.animals.setValue(on);
+    }
+
+    /** Tests only: plays it on a mob that still stands there. */
+    MobKill testMob(class_1309 who) {
+        startMob(who, this.mc.field_1724, System.currentTimeMillis());
+        MobKill k = (MobKill) this.scenes.get(this.scenes.size() - 1);
+        k.testing = true;
+        return k;
     }
 
     void testMobs(boolean on) {

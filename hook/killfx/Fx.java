@@ -430,8 +430,12 @@ public final class Fx {
     private static final float SX = 0.36f, SY = 0.84f, SZ = -0.41f;
 
     /** Colour of a surface point: daylight, lamps, a shiny spot and glow of its own. */
+    /** Least light on every side: thin pictures would else be black on their shady side. */
+    float even;
+
     int lit(int rgb, float nx, float ny, float nz, float px, float py, float pz, float shine, float glow) {
         float day = bright * (0.5f + 0.5f * Math.max(0f, nx * SX + ny * SY + nz * SZ) + 0.08f * ny);
+        day = Math.max(day, bright * even);
         float lr = day, lg = day, lb = day;
         for (int i = 0; i < lights.size(); i++) {
             float[] l = lights.get(i);
