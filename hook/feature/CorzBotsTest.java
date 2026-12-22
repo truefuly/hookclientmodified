@@ -39,11 +39,49 @@ final class CorzBotsTest {
     private static final String ARMOR = "item replace entity @s armor.head with netherite_helmet[enchantments={protection:4}]|item replace entity @s armor.chest with netherite_chestplate[enchantments={protection:4}]|item replace entity @s armor.legs with netherite_leggings[enchantments={protection:4}]|item replace entity @s armor.feet with netherite_boots[enchantments={protection:4}]";
     private static final String FOE = "difficulty normal|tp SlamBot 0.5 200 12.5 180 0|attribute SlamBot max_health base set 1024|effect give SlamBot instant_health 1 20";
 
+    // a block of stone between walls that must stay
+    private static final String DIG = "fill -6 200 4 5 204 14 smooth_stone|fill -5 200 4 4 204 13 stone|effect give @s haste 600 1|item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]|item replace entity @s hotbar.1 with cobblestone 64";
+    private static int drill, hits;
+
+    /** The test world has no drills, so what a server does is done here: the blocks around the broken one go too. */
+    private static void drilled(class_2338 at) {
+        hits++;
+        String name = mc.field_1724.method_6047().method_7964().getString();
+        drill = name.startsWith("3x3") ? 1 : name.startsWith("5x5") ? 2 : 0;
+        if (drill == 0 || !(mc.field_1765 instanceof net.minecraft.class_3965 h)) return;
+        var axis = h.method_17780().method_10166();
+        int x = axis == net.minecraft.class_2350.class_2351.field_11048 ? 0 : drill, y = axis == net.minecraft.class_2350.class_2351.field_11052 ? 0 : drill, z = axis == net.minecraft.class_2350.class_2351.field_11051 ? 0 : drill;
+        for (String b : new String[]{"stone", "smooth_stone"}) cmd("fill " + (at.method_10263() - x) + " " + (at.method_10264() - y) + " " + (at.method_10260() - z) + " " + (at.method_10263() + x) + " " + (at.method_10264() + y) + " " + (at.method_10260() + z) + " air replace " + b);
+    }
+
+    private static String digLast = "";
+
+    /** Tests: which blocks of the current row were left behind, and what the bot looks at. */
+    private static void digLog(Module m) {
+        class_746 p = mc.field_1724;
+        StringBuilder left = new StringBuilder();
+        int n = 0;
+        for (class_2338 b : class_2338.method_10094(-5, 200, 4, 4, 204, 13)) if (!mc.field_1687.method_8320(b).method_26215() && n++ < 12) left.append(b.method_23854().replace(" ", "")).append(' ');
+        String hit = mc.field_1765 instanceof net.minecraft.class_3965 h ? h.method_17783() + " " + h.method_17777().method_23854() : String.valueOf(mc.field_1765);
+        String now = "  dig left " + n + (n <= 12 ? " " + left : "") + "| look " + hit + " yaw " + Math.round(p.method_36454()) + " pitch " + Math.round(p.method_36455()) + " held " + p.method_6047() + " key " + mc.field_1690.field_1886.method_1434() + " screen " + mc.field_1755;
+        if (!now.equals(digLast)) say(now);
+        digLast = now;
+    }
+
+    private static boolean dug() {
+        if (solid(-5, 200, 4, 4, 204, 13) > 0) return false;
+        say("  dug with " + hits + " hits, walls missing " + (55 + 55 + 60 - solid(-6, 200, 4, -6, 204, 14) - solid(5, 200, 4, 5, 204, 14) - solid(-6, 200, 14, 5, 204, 14)) + ", floor missing " + (100 - solid(-5, 199, 4, 4, 199, 13)));
+        return true;
+    }
+
     private static final Run[] ALL = {
         new Run("sword", "SwordPvpBot", 500, s(FOE, ARMOR, "item replace entity @s hotbar.0 with diamond_sword"), null, () -> hurt() > 50),
         new Run("crystal", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s hotbar.3 with ender_pearl 16", "item replace entity @s hotbar.4 with golden_apple 32", "item replace entity @s hotbar.5 with respawn_anchor 16", "item replace entity @s hotbar.6 with glowstone 64", "item replace entity @s hotbar.7 with totem_of_undying", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying"), null, () -> hurt() > 60),
         new Run("totem", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s hotbar.8 with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying", "item replace entity @s inventory.1 with totem_of_undying", "item replace entity @s inventory.2 with totem_of_undying", "item replace entity @s inventory.3 with totem_of_undying", "item replace entity @s inventory.4 with totem_of_undying", "item replace entity @s inventory.5 with totem_of_undying"), null, () -> pops >= 6 && gap < 0),
         new Run("miner", "AutoAreaMiner", 2600, s("fill -2 200 4 2 202 8 stone", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cobblestone 64"), new String[][]{{"Corner 1", "\"-2 200 4\""}, {"Corner 2", "\"2 202 8\""}}, () -> solid(-2, 200, 4, 2, 202, 8) == 0),
+        new Run("dighand", "AutoAreaMiner", 2600, s(DIG), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"Normal Pickaxe\""}}, CorzBotsTest::dug),
+        new Run("digthree", "AutoAreaMiner", 1700, s(DIG + "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"3x3 Drill\",enchantments={efficiency:5}]"), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"3x3 Drill\""}}, CorzBotsTest::dug),
+        new Run("digfive", "AutoAreaMiner", 1700, s(DIG + "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"5x5 Drill\",enchantments={efficiency:5}]"), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"5x5 Drill\""}}, CorzBotsTest::dug),
         new Run("builder", "AutoBuilder", 1500, s("item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
         // nothing on the player, everything in two chests: how it works on servers without an auction house
         new Run("chests", "AutoBuilder", 2400, s("clear @s", "setblock 3 200 -12 chest", "setblock 6 200 -12 barrel", "item replace block 3 200 -12 container.0 with cobblestone 64", "item replace block 3 200 -12 container.5 with dirt 64", "item replace block 6 200 -12 container.3 with oak_planks 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
@@ -80,6 +118,7 @@ final class CorzBotsTest {
 
     /** Totem popped: how many ticks the off hand stays empty. Flying: how softly the view turns. */
     private static void watch(class_746 p, Run r, int t) {
+        if (t == 1) hits = 0;
         if (t == 1) { pops = 0; gap = -1; turns = still = 0; jerk = jerkSum = turn0 = 0; }
         if (r.label.equals("totem")) {
             boolean has = p.method_6079().method_31574(net.minecraft.class_1802.field_8288);
@@ -169,6 +208,7 @@ final class CorzBotsTest {
         class_746 p = mc.field_1724;
         if (p == null || mc.field_1687 == null) return;
         if (clock == 0) net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(c -> { if (!own) { SENT.add(c); say("  bot sends /" + c); } });
+        if (clock == 0) net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((w, pl, at, st) -> { if (run < ALL.length && ALL[run].label.startsWith("dig")) drilled(at); });
         if (clock == 0) corzbots.Server.mode = System.getProperty("hook.bots.server", corzbots.Server.AUTO).replace("_", " ");
         clock++;
         try {
@@ -251,6 +291,7 @@ final class CorzBotsTest {
         if (!p.method_5805()) died = true;
         watch(p, r, t);
         if (t % 40 == 5) say("  " + r.label + " " + t + " on=" + m.isEnabled() + (mc.field_1755 == null ? "" : " [" + mc.field_1755.getClass().getSimpleName() + "]") + String.format(Locale.ROOT, " at %.1f %.1f %.1f hp %.0f foe %.0f | ", p.method_23317(), p.method_23318(), p.method_23321(), p.method_6032(), hurt()) + state(m));
+        if (r.label.startsWith("dig") && t % 10 == 5) digLog(m);
         if (t == 60 || t == 300) shot("corz_" + r.label + "_" + t);
         boolean good = t > 20 && r.good.getAsBoolean();
         if (!good && t < r.most && !died && (m.isEnabled() || t < 60)) return;
@@ -267,7 +308,7 @@ final class CorzBotsTest {
 
     /** Pictures of the announcements and the arrival screen in some themes. */
     private static boolean look() {
-        UiPalette[] themes = {UiPalette.Black, UiPalette.Purple, UiPalette.Ocean, UiPalette.MatteWhite};
+        UiPalette[] themes = {UiPalette.Zinc, UiPalette.Royal, UiPalette.Ocean, UiPalette.Light};
         int k = ui++ / 60, t = ui % 60;
         if (k > 4) return true;
         if (k < 4) hook.module.modules.client.Hook.theme.setMode(themes[k]);

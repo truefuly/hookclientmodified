@@ -26,6 +26,30 @@ public final class AntiScreenshareLeakTest {
         want = null;
     }
 
+    private static String wantWindow;
+
+    /** Test only: a picture of what the second window holds (its context is current). */
+    static void window(int w, int h) {
+        if (wantWindow == null) return;
+        String name = wantWindow;
+        wantWindow = null;
+        java.nio.ByteBuffer b = org.lwjgl.system.MemoryUtil.memAlloc(w * h * 4);
+        try {
+            org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, 0);
+            org.lwjgl.opengl.GL11.glReadPixels(0, 0, w, h, org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, b);
+            BufferedImage d = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int i = (y * w + x) * 4;
+                d.setRGB(x, h - 1 - y, (b.get(i) & 255) << 16 | (b.get(i + 1) & 255) << 8 | b.get(i + 2) & 255);
+            }
+            javax.imageio.ImageIO.write(d, "png", new File(new File(class_310.method_1551().field_1697, "screenshots"), name + ".png"));
+        } catch (Throwable t) {
+            System.out.println("CARTTEST LEAK window " + t);
+        } finally {
+            org.lwjgl.system.MemoryUtil.memFree(b);
+        }
+    }
+
     private static void modules(boolean on) {
         for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
             if (m instanceof AntiScreenshareModule || m instanceof FreecamModule || m instanceof FreelookModule || m instanceof SeedCrackerModule) continue;
@@ -57,10 +81,13 @@ public final class AntiScreenshareLeakTest {
             modules(true);
             AntiScreenshareModule.instance.toggle(true);
         }
-        if (clock >= 226 && clock % 20 == 0) {
+        if (clock >= 226 && clock < 512 && clock % 20 == 0) {
             p.method_7353(net.minecraft.class_2561.method_43470("[Hook] client message " + clock), false);
             p.method_7353(net.minecraft.class_2561.method_43470("[Hook] action bar"), true);
         }
+        if (clock == 300) AntiScreenshareModule.instance.preview.setValue(true);
+        if (clock == 331) wantWindow = "leak_window";
+        if (clock == 366) wantWindow = "leak_windowgui";
         if (clock == 330) { want = "leak_play"; }
         if (clock == 333) wantFull = "leak_mine";
         if (clock == 335) mc.method_1507(hook.Hook.INSTANCE.GUI);
@@ -81,13 +108,25 @@ public final class AntiScreenshareLeakTest {
         if (clock == 431) for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) if (m instanceof FreecamModule) System.out.println("CARTTEST LEAK freecam later on=" + m.isEnabled());
         if (clock == 441) System.out.println("CARTTEST LEAK player z=" + p.method_23321() + " camera z=" + mc.field_1773.method_19418().method_71156().field_1350);
         if (clock == 445) { modules(false); AntiScreenshareModule.instance.toggle(false); for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) if (m instanceof FreecamModule) m.toggle(false); mc.field_1705.method_1743().method_1808(true); }
-        if (clock == 530) CartTest.shot(mc, "leak_base2");
-        if (clock == 560) {
+        if (clock == 450) {
+            modules(true);
+            AntiScreenshareModule.instance.mode.setMode(AntiScreenshareModule.Mode.Window);
+            AntiScreenshareModule.instance.toggle(true);
+        }
+        if (clock == 500) want = "leak_stream";
+        if (clock == 503) wantWindow = "leak_streamwindow";
+        if (clock == 505) CartTest.shot(mc, "leak_streamgame");
+        if (clock == 510) System.out.println("CARTTEST LEAK stream status=" + AntiScreenshareModule.status + " missed=" + wantWindow + " fps=" + mc.method_47599());
+        if (clock == 512) { modules(false); AntiScreenshareModule.instance.toggle(false); AntiScreenshareModule.instance.mode.setMode(AntiScreenshareModule.Mode.Overlay); mc.field_1705.method_1743().method_1808(true); }
+        if (clock == 600) CartTest.shot(mc, "leak_base2");
+        if (clock == 630) {
             System.out.println("CARTTEST LEAK status=" + AntiScreenshareModule.status + " active=" + AntiScreenshareModule.active() + " missed=" + want + " fps=" + mc.method_47599());
             compare(mc, "leak_base", "leak_play");
             compare(mc, "leak_base", "leak_gui");
             compare(mc, "leak_base3", "leak_third");
             compare(mc, "leak_base2", "leak_freecam");
+            compare(mc, "leak_base2", "leak_stream");
+            compare(mc, "leak_base2", "leak_streamwindow");
             compare(mc, "leak_base", "leak_mine");
             System.out.println("CARTTEST DONE leak");
             mc.method_1592();

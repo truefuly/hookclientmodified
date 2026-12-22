@@ -155,6 +155,14 @@ public final class CorzBots {
                 sync();
                 com.corz.client.render.MatrixEspUtils.updateFlagTime();
             };
+            CorzClient.mayDraw = () -> {
+                if (AntiScreenshareModule.CLEAN_PASS) return false;
+                if (AntiScreenshareModule.FULL_PASS) for (Bot b : BOTS) if (b.isEnabled()) {
+                    AntiScreenshareModule.drew(true);
+                    break;
+                }
+                return true;
+            };
             // announcements, arrival screen and card colors in the look of HookVisuals
             com.corz.client.render.MatrixEspUtils.accent = CorzBots::cardColor;
             com.corz.client.render.MatrixEspUtils.panel = CorzBots::windowColor;
@@ -197,6 +205,12 @@ public final class CorzBots {
         int o = 0;
         for (int s = 16; s >= 0; s -= 8) o |= Math.round((a >> s & 255) + ((b >> s & 255) - (a >> s & 255)) * t) << s;
         return o;
+    }
+
+    /** Is a bot at work? */
+    public static boolean anyOn() {
+        for (Bot b : BOTS) if (b.bot.isEnabled()) return true;
+        return false;
     }
 
     /** The crystal bot handles its totems itself, so the totem modules leave them alone. */

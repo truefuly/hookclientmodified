@@ -22,7 +22,7 @@ public final class HookBadgeMixins {
             if (!(entity instanceof net.minecraft.class_1657)) return;
             net.minecraft.class_310 mc = net.minecraft.class_310.method_1551();
             // own name tag in third person, so you see your own HK badge too
-            if (state.field_53337 == null && entity == mc.field_1724 && HookUsers.enabled() && mc.field_1690.method_31044() != net.minecraft.class_5498.field_26664 && !entity.method_5767() && hook.phone.PhoneScreen.selfieDistance() <= 0.0f) { // not in front of your face in a phone selfie
+            if (state.field_53337 == null && entity == mc.field_1724 && HookUsers.enabled() && !mc.field_1690.field_1842 && mc.field_1690.method_31044() != net.minecraft.class_5498.field_26664 && !entity.method_5767() && hook.phone.PhoneScreen.selfieDistance() <= 0.0f) { // not in front of your face in a phone selfie
                 state.field_53337 = entity.method_5476();
                 state.field_53338 = entity.method_56072().method_55679(net.minecraft.class_9064.field_47745, 0, entity.method_5705(tickDelta));
             }

@@ -213,9 +213,11 @@ implements HookUiController.UiDataSource {
                 var1.method_51448().scale(1.0f / var8, 1.0f / var8);
                 try {
                     float var13 = (float)(hook.module.modules.client.Hook.guiSize.getValue() / 100.0);
+                    UiPalette.menu(true);
                     this.ui.render(new MinecraftUiRenderer(var1, var8), var6, var7, var9, var11, var13);
                 }
                 finally {
+                    UiPalette.menu(false);
                     var1.method_51448().popMatrix();
                 }
                 if (this.finishPending) {

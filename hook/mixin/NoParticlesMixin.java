@@ -35,11 +35,11 @@ public abstract class NoParticlesMixin {
 
     @Inject(method = "method_3051(Lnet/minecraft/class_1297;Lnet/minecraft/class_2394;I)V", at = @At("HEAD"), cancellable = true, remap = false)
     private void hook$noEmitter(class_1297 entity, class_2394 effect, int ticks, CallbackInfo ci) {
-        if (hook.killfx.VisualsModule.crit(entity, effect) || NoParticlesModule.hides(effect)) ci.cancel();
+        if (NoParticlesModule.hides(effect)) ci.cancel();
     }
 
     @Inject(method = "method_3061(Lnet/minecraft/class_1297;Lnet/minecraft/class_2394;)V", at = @At("HEAD"), cancellable = true, remap = false)
     private void hook$noEmitterShort(class_1297 entity, class_2394 effect, CallbackInfo ci) {
-        if (hook.killfx.VisualsModule.crit(entity, effect) || NoParticlesModule.hides(effect)) ci.cancel();
+        if (NoParticlesModule.hides(effect)) ci.cancel();
     }
 }

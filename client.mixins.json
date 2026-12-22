@@ -125,6 +125,11 @@
     "NoRenderEntityRendererMixin",
     "NoRenderTickMixin",
     "BowCartReleaseMixin",
+    "AntiScreenshareTextMixins$Chat",
+    "AntiScreenshareTextMixins$ActionBar",
+    "AntiScreenshareMixin",
+    "AntiScreenshareGameRendererMixin",
+    "AntiScreenshareLevelMixin",
     "ClientLevelPredictionAccessor"
   ],
   "injectors": {

@@ -31,7 +31,7 @@ final class UiTheme {
         ui.gradient(-pad, -pad, sw + 2 * pad, sh + 2 * pad, UiPalette.bgTop(0.2f), UiPalette.bgBottom(0.5f));
         float big = Math.max(sw, sh);
         float light = UiPalette.lightAmount();
-        float mt = UiPalette.matte();
+        float mt = 0.0f;
         if (mt > 0.001f) ui.rect(-pad, -pad, sw + 2 * pad, sh + 2 * pad, UiPalette.matteColor(mt));
         float k = (1.0f - 0.55f * UiPalette.clear()) * (1.0f - mt);
         ui.glow(sw * (0.28f + 0.16f * (float) Math.sin(t * 0.031)), sh * (0.3f + 0.14f * (float) Math.cos(t * 0.026)), big * 0.62f, UiPalette.light(0.05f * light * k));

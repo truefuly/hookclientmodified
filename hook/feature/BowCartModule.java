@@ -96,7 +96,7 @@ public final class BowCartModule extends Module {
         this.quickDraw.setDescription(EncryptedString.of("Shots drawn less than this (quick taps) put rail + cart where the arrow will land instead of the crosshair."));
         this.swapDelay.setDescription(EncryptedString.of("Stays on the minecart slot this many ticks before going back to the bow, like a real player."));
         hook.module.setting.SettingVisibility.set(this.swapDelay, this.swapBack::getValue);
-        this.humanize.setDescription(EncryptedString.of("Places like a player: one real mouse-like look at the spot (no extra rotation packets), click points on that view line instead of the exact centre, one arm swing per placement, random swap-back pause. Off = rotation packets only."));
+        this.humanize.setDescription(EncryptedString.of("Shoots, looks down smoothly, places the rail and a moment later the cart while the arrow is in the air. If the arrow is there almost at once, both go down right after the shot. Off = everything at once"));
         this.lookBack.setDescription(EncryptedString.of("After placing, the head flicks smoothly back to where you were aiming. Stops the moment you move the mouse yourself."));
         hook.module.setting.SettingVisibility.set(this.lookBack, this.humanize::getValue);
         this.cooldown.follow(this.speed, 2, 30);
@@ -128,6 +128,7 @@ public final class BowCartModule extends Module {
         this.turner.stop();
         this.lookBackAt = -1;
         this.delayed = null;
+        this.flow = null;
         super.onDisable();
     }
 
@@ -177,7 +178,87 @@ public final class BowCartModule extends Module {
             m.delayedAt = p.field_6012 + m.placeDelay;
             return;
         }
+        if (m.startFlow(p, plan)) return;
         m.placeNow(p, plan);
+    }
+
+    // ---------------------------------------------------------------- step by step while the arrow is in the air
+
+    private CartPlanner.Plan flow;
+    private int flowStep, flowAt, flowEnd, flowSlot;
+    private float flowYaw, flowPitch;
+
+    /**
+     * When the arrow is in the air long enough: shoot, look down, rail, then the cart - one thing per tick like a quick
+     * player. An arrow that is there almost at once leaves no time for that, then both go down right after the shot.
+     */
+    private boolean startFlow(class_746 p, CartPlanner.Plan plan) {
+        if (!this.humanize.getValue() || plan.rampBlockClick != null || plan.upperClick != null || plan.slope || this.launchStart == null) return false;
+        int hit = CartPlanner.trace(this.launchStart, this.launchVel, CartPlanner.cartBox(plan.rail)).segs.size();
+        // the cart has to be there before the arrow's move number "hit"; one tick to spare for an uneven connection
+        int spare = hit - 2;
+        if (spare < 2) return false;
+        this.flow = plan;
+        if (CartTest.ENABLED) CartTest.planInfo = "FLOW hit=" + hit + " " + CartTest.planInfo;
+        this.flowStep = plan.railClick == null ? 1 : 0;
+        this.flowSlot = p.method_31548().method_67532();
+        this.flowYaw = p.method_36454();
+        this.flowPitch = p.method_36455();
+        this.flowEnd = p.field_6012 + Math.min(spare, 6);
+        // a short moment to react, longer when there is time for it
+        this.flowAt = p.field_6012 + (spare > 3 ? CartHuman.ticks(1.4, 0.5, 1) : 1);
+        this.lookBackAt = -1;
+        this.lookBackEnd = this.flowEnd + 1;
+        if (!looksInto(p.method_33571(), CartPlanner.dir(p.method_36454(), p.method_36455()), plan.rail)) {
+            float[] r = CartPlanner.aimAt(p.method_33571(), this.railPoint(p, plan.rail));
+            this.turner.aim(p, r[0], r[1], 135.0, false);
+        }
+        return true;
+    }
+
+    /** The point of the rail nearest to where you look, a third of the way to its middle. */
+    private class_243 railPoint(class_746 p, class_2338 r) {
+        double y = r.method_10264() + 0.125;
+        return CartHuman.nearestOnTop(p.method_33571(), CartPlanner.dir(p.method_36454(), p.method_36455()), r, y, 0.2)
+            .method_35590(new class_243(r.method_10263() + 0.5, y, r.method_10260() + 0.5), 0.33);
+    }
+
+    private void runFlow(class_746 p) {
+        CartPlanner.Plan plan = this.flow;
+        if (plan == null || p.field_6012 < this.flowAt) return;
+        class_2338 r = plan.rail;
+        if (this.mc.field_1755 != null || !p.method_5805()) { this.flow = null; this.turner.stop(); return; }
+        boolean last = p.field_6012 >= this.flowEnd - (this.flowStep == 0 ? 1 : 0);
+        class_243 eye = p.method_33571(), dir = CartPlanner.dir(p.method_36454(), p.method_36455());
+        if (!looksInto(eye, dir, r)) {
+            if (!last) return; // the head is still on its way
+            CartHuman.turnTo(p, CartPlanner.aimAt(eye, this.railPoint(p, r)));
+            dir = CartPlanner.dir(p.method_36454(), p.method_36455());
+        }
+        if (this.flowStep == 0) {
+            InventoryUtil.swap(CartPlanner.railSlot());
+            boolean floor = plan.railClick.method_17780() == class_2350.field_11036 && plan.railClick.method_17777().equals(r.method_10074());
+            CartPlanner.REAL_ROTATE = true;
+            try {
+                CartPlanner.useOn(floor ? new net.minecraft.class_3965(onLine(eye, dir, r, r.method_10264()), class_2350.field_11036, r.method_10074(), false) : plan.railClick);
+            } finally {
+                CartPlanner.REAL_ROTATE = false;
+            }
+            this.flowStep = 1;
+            // the second click follows a tick later, now and then two
+            this.flowAt = p.field_6012 + (this.flowEnd - p.field_6012 > 2 && CartHuman.RNG.nextInt(3) == 0 ? 2 : 1);
+            return;
+        }
+        this.flow = null;
+        if (CartTest.ENABLED) CartTest.stepLog = "cart+" + (p.field_6012 - this.shotTick) + "t of " + (this.flowEnd - this.shotTick) + (last ? " last" : "");
+        InventoryUtil.swap(CartPlanner.cartSlot());
+        CartPlanner.REAL_ROTATE = true;
+        try {
+            CartPlanner.useOn(new net.minecraft.class_3965(onLine(eye, dir, r, r.method_10264() + 0.125), class_2350.field_11036, r, false));
+        } finally {
+            CartPlanner.REAL_ROTATE = false;
+        }
+        this.placed(p, plan, this.flowSlot, this.flowYaw, this.flowPitch, true);
     }
 
     private static void log(String msg) {
@@ -230,6 +311,13 @@ public final class BowCartModule extends Module {
         } finally {
             CartPlanner.REAL_ROTATE = false;
         }
+        m.placed(p, plan, slot, yaw0, pitch0, turned);
+    }
+
+    /** Rail and cart are down: look back, watch what happens, back to the bow. */
+    private void placed(class_746 p, CartPlanner.Plan plan, int slot, float yaw0, float pitch0, boolean turned) {
+        BowCartModule m = this;
+        boolean human = m.humanize.getValue();
         if (human && m.lookBack.getValue() && turned && CartHuman.angle(p, yaw0, pitch0) > 1.0) {
             // look back up to where you aimed, a moment later and not perfectly exact
             // the clicks are already out with this tick's rotation: the flick back starts on the very next frame,
@@ -322,12 +410,14 @@ public final class BowCartModule extends Module {
         }
         if (this.turner.active()) {
             this.turner.tickFallback(p);
-            if (p.field_6012 > this.lookBackEnd || this.turner.dist(p) < 0.2 || p.method_6115()) this.turner.stop();
+            if (this.flow != null) { /* on its way down to the rail */ }
+            else if (p.field_6012 > this.lookBackEnd || this.turner.dist(p) < 0.2 || p.method_6115()) this.turner.stop();
         }
         if (this.swapBackAt >= 0 && p.field_6012 >= this.swapBackAt) {
             if (!p.method_6115()) InventoryUtil.swap(this.swapBackSlot);
             this.swapBackAt = -1;
         }
+        this.runFlow(p);
         this.placeDelayed(p);
         this.watchShot(p);
         if (!this.highlight.getValue()) { this.preview = null; return; }

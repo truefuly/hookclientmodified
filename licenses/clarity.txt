@@ -1,0 +1,2 @@
+Wings, headwear, auras, target markers, jump circles, totem pops, trails and hit effects (hook/killfx/look and assets/hook/look)
+are based on Clarity, released under CC0-1.0.

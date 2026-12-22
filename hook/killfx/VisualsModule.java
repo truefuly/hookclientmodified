@@ -3,7 +3,31 @@ package hook.killfx;
 import hook.event.EventListener;
 import hook.event.events.Render3DEvent;
 import hook.event.events.TickEvent;
-import hook.halloween.HalloweenSky;
+import hook.killfx.look.Attach;
+import hook.killfx.look.Builder;
+import hook.killfx.look.Cosmetic;
+import hook.killfx.look.aura.AuraParams;
+import hook.killfx.look.aura.AuraReact;
+import hook.killfx.look.aura.CircleParams;
+import hook.killfx.look.aura.ElementParams;
+import hook.killfx.look.aura.ElementStyle;
+import hook.killfx.look.aura.EnergySphere;
+import hook.killfx.look.aura.LightningArcs;
+import hook.killfx.look.aura.LightningParams;
+import hook.killfx.look.aura.OrbitStyle;
+import hook.killfx.look.aura.RuneCircle;
+import hook.killfx.look.aura.SphereParams;
+import hook.killfx.look.fx.HitFx;
+import hook.killfx.look.fx.TotemFx;
+import hook.killfx.look.fx.TrailFx;
+import hook.killfx.look.fx.VertexSink;
+import hook.killfx.look.hats.ChinaHatCosmetic;
+import hook.killfx.look.hats.HatParams;
+import hook.killfx.look.hats.HatStyle;
+import hook.killfx.look.target.TargetParams;
+import hook.killfx.look.target.TargetStyle;
+import hook.killfx.look.wings.WingBuilder;
+import hook.killfx.look.wings.WingStyle;
 import hook.module.Category;
 import hook.module.Module;
 import hook.module.setting.BooleanSetting;
@@ -11,143 +35,173 @@ import hook.module.setting.ModeSetting;
 import hook.module.setting.NumberSetting;
 import hook.module.setting.RgbSetting;
 import hook.module.setting.Setting;
+import hook.module.setting.SettingVisibility;
 import hook.utils.EncryptedString;
 import hook.utils.RenderUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
+import java.util.Set;
 import net.minecraft.class_10055;
 import net.minecraft.class_1297;
 import net.minecraft.class_1304;
 import net.minecraft.class_1309;
 import net.minecraft.class_1657;
-import net.minecraft.class_1944;
-import net.minecraft.class_2338;
-import net.minecraft.class_2394;
-import net.minecraft.class_2398;
 import net.minecraft.class_243;
 import net.minecraft.class_310;
+import net.minecraft.class_4050;
 import net.minecraft.class_4587;
 import net.minecraft.class_5498;
 import net.minecraft.class_591;
 import net.minecraft.class_638;
 import org.joml.Matrix4f;
 
-/** Hats, crosshair, jump rings, hit particles and other things that only look nice. Only you see them. */
+/** Wings, headwear, auras, target markers, jump circles, totem pops, trails and hit effects. Only you see them. */
 public final class VisualsModule extends Module {
-    public enum Hat {
-        NONE(null, 0), TOP_HAT("tophat", 0x8A2BE2), CROWN("crown", 0xC4162C), COWBOY("cowboy", 0xB03A2E), PARTY_HAT("party", 0xFF4FA0), WIZARD("wizard", 0x3B3FB8),
-        PROPELLER_CAP("propeller", 0xE5342B), CHEF("chef", 0x2E7BE0), VIKING("viking", 0x8C2F1B), SOMBRERO("sombrero", 0xE8442E), RUBBER_DUCK("duck", 0xE5342B),
-        HALO("halo", 0xFFE27A), CAT_EARS("cat", 0x2B2B33), GLOW_CONE("cone", 0x8F7BFF),
-        FEDORA("fedora", 0x4A4038), BASEBALL_CAP("cap", 0x1F3A68), BEANIE("beanie", 0xB5343C), PIRATE("pirate", 0x1E1B1C),
-        SANTA("santa", 0xC4141F), STRAW_HAT("straw", 0xC22A2A);
+    // the order inside each list is saved in configs: add new ones only at the end
+    public enum Wing { NONE, ANGEL, DRAGON, BUTTERFLY, PHOENIX, CRYSTAL, CYBER, FAIRY }
 
-        public final String part;
-        final int color;
+    public enum Head { NONE, CONE_HAT, CAT_EARS, FOX_EARS, BUNNY_EARS, BEAR_EARS, DEMON_HORNS, STAG_ANTLERS, REINDEER_ANTLERS, UNICORN_HORN, VIKING_HORNS, CLASSIC_RING, DOUBLE_RING, THORN_HALO, ORBITING_ORBS, RUNIC_HALO,
+        ROYAL_CROWN, SPIKED_CROWN, LAUREL_WREATH, TIARA, FLAME_CROWN, ICE_CROWN, FLOATING_CROWN }
 
-        Hat(String part, int color) {
-            this.part = part;
-            this.color = color;
-        }
-    }
+    public enum Aura { NONE, SHARDS, SWORDS, ORBS, RUNES, RINGS, ENERGY_SPHERE, LIGHTNING, RUNE_CIRCLE, FLAME, FROST, VOID, SAKURA, STORM }
+
+    public enum Mark { NONE, CORNER_BRACKETS, HEX_SHIELD, ROTATING_DIAMOND, LOCK_ON, ORBITING_TRIANGLES, SPINNING_RING, LIGHT_PILLAR, HOLOGRAM_SCAN, SOUL_FLAME }
+
+    public enum Jump { NONE, RIPPLE, SHOCKWAVE, RUNE, BLOOM, CORONA, VORTEX, SPECTRUM }
+
+    public enum Totem { NONE, ASCENSION, SHOCKWAVE, HALO_BURST, RUNE_CIRCLE, SUPERNOVA, SOUL_SPIRAL }
+
+    public enum Trail { NONE, SMOKE, WIND, EMBERS, FROST, STARDUST, WISPS, FOOTPRINTS }
+
+    public enum Hit { NONE, SLASH, CROSS_SLASH, IMPACT_STAR, SHOCKWAVE, SHATTER, THUNDER, INK_SPLASH, CRIT_BURST }
 
     public enum Wearer { Me, Friends, Everyone }
 
-    public enum Who { Me, Everyone }
-
-    public enum Crits { SPARKS, STARS, CRYSTALS, HEARTS, BUBBLES }
+    /** The parts of the settings page. */
+    public enum Part { Wings, Headwear, Aura, Trail, Jump, Hit, Target, Totem }
 
     private static VisualsModule instance;
 
-    public final ModeSetting<Hat> hat = new ModeSetting<>(EncryptedString.of("Hat"), Hat.NONE, Hat.class);
-    private final ModeSetting<Wearer> wearer = new ModeSetting<>(EncryptedString.of("Who Wears It"), Wearer.Me, Wearer.class);
-    private final BooleanSetting ownColor = new BooleanSetting(EncryptedString.of("Own Hat Color"), false);
-    private final RgbSetting hatColor = new RgbSetting(EncryptedString.of("Hat Color"), 0xFF8F7BFF);
+    private final ModeSetting<Part> part = new ModeSetting<>(EncryptedString.of("Show Styles For"), Part.Wings, Part.class);
+    public final ModeSetting<Wing> wings = new ModeSetting<>(EncryptedString.of("Wings"), Wing.NONE, Wing.class);
+    public final ModeSetting<Head> headwear = new ModeSetting<>(EncryptedString.of("Headwear"), Head.NONE, Head.class);
+    public final ModeSetting<Aura> aura = new ModeSetting<>(EncryptedString.of("Aura"), Aura.NONE, Aura.class);
+    public final ModeSetting<Trail> trail = new ModeSetting<>(EncryptedString.of("Trail Style"), Trail.NONE, Trail.class);
+    public final ModeSetting<Jump> jump = new ModeSetting<>(EncryptedString.of("Jump Circle"), Jump.RIPPLE, Jump.class);
+    public final ModeSetting<Hit> hit = new ModeSetting<>(EncryptedString.of("Hit Effect"), Hit.IMPACT_STAR, Hit.class);
+    public final ModeSetting<Mark> mark = new ModeSetting<>(EncryptedString.of("Target Marker"), Mark.CORNER_BRACKETS, Mark.class);
+    public final ModeSetting<Totem> totem = new ModeSetting<>(EncryptedString.of("Totem Pop"), Totem.ASCENSION, Totem.class);
 
-    /** On from the start: it used to wait behind a second switch, so people turned the module on and saw nothing. */
-    public final BooleanSetting crosshair = new BooleanSetting(EncryptedString.of("Own Crosshair"), true);
-    public final ModeSetting<Crosshair.Style> crossStyle = new ModeSetting<>(EncryptedString.of("Crosshair Style"), Crosshair.Style.CROSS, Crosshair.Style.class);
-    final RgbSetting crossColor = new RgbSetting(EncryptedString.of("Crosshair Color"), 0xFFFFFFFF);
-    final NumberSetting crossSize = new NumberSetting(EncryptedString.of("Crosshair Size"), 1.0, 20.0, 6.0, 1.0);
-    final NumberSetting crossGap = new NumberSetting(EncryptedString.of("Crosshair Gap"), 0.0, 12.0, 3.0, 1.0);
-    final NumberSetting crossThick = new NumberSetting(EncryptedString.of("Crosshair Thickness"), 1.0, 8.0, 2.0, 1.0);
-    final BooleanSetting crossOutline = new BooleanSetting(EncryptedString.of("Crosshair Outline"), true);
-    final BooleanSetting crossDynamic = new BooleanSetting(EncryptedString.of("Moving Crosshair"), false);
-    final BooleanSetting crossTarget = new BooleanSetting(EncryptedString.of("Color On Target"), true);
-    final RgbSetting crossTargetColor = new RgbSetting(EncryptedString.of("Target Color"), 0xFFFF4D5E);
-    final BooleanSetting crossCooldown = new BooleanSetting(EncryptedString.of("Cooldown Bar"), true);
+    private final NumberSetting wingSize = size("Wing Size"), headSize = size("Headwear Size"), auraSize = size("Aura Size"), jumpSize = size("Circle Size"), hitSize = size("Hit Size"), totemSize = size("Totem Size");
+    private final NumberSetting flap = new NumberSetting(EncryptedString.of("Flap Speed"), 0.0, 3.0, 1.0, 0.1);
+    private final BooleanSetting auraFirst = new BooleanSetting(EncryptedString.of("Aura In First Person"), false);
+    private final NumberSetting trailTime = new NumberSetting(EncryptedString.of("Trail Time"), 0.3, 3.0, 1.0, 0.1), trailAmount = new NumberSetting(EncryptedString.of("Trail Amount"), 0.3, 2.0, 1.0, 0.1);
+    private final BooleanSetting landing = new BooleanSetting(EncryptedString.of("Also On Landing"), true), onlyCrits = new BooleanSetting(EncryptedString.of("Only Critical Hits"), false);
+    private final ModeSetting<Wearer> wearer = new ModeSetting<>(EncryptedString.of("Who Gets It"), Wearer.Me, Wearer.class);
 
-    private final BooleanSetting rings = new BooleanSetting(EncryptedString.of("Jump Rings"), true);
-    private final ModeSetting<Who> ringWho = new ModeSetting<>(EncryptedString.of("Rings For"), Who.Me, Who.class);
-    private final NumberSetting ringSize = new NumberSetting(EncryptedString.of("Ring Size"), 0.5, 2.5, 1.0, 0.1);
-    private final NumberSetting ringTime = new NumberSetting(EncryptedString.of("Ring Time"), 0.4, 2.5, 1.0, 0.1);
+    private final BooleanSetting natural = new BooleanSetting(EncryptedString.of("Natural Colors"), true), rainbow = new BooleanSetting(EncryptedString.of("Rainbow"), false);
+    private final RgbSetting first = new RgbSetting(EncryptedString.of("Main Color"), 0xFF8F7BFF), second = new RgbSetting(EncryptedString.of("Second Color"), 0xFF38D6FF);
+    private final NumberSetting opacity = new NumberSetting(EncryptedString.of("Opacity"), 20.0, 100.0, 100.0, 5.0);
 
-    private final BooleanSetting crits = new BooleanSetting(EncryptedString.of("Critical Particles"), true);
-    private final ModeSetting<Crits> critStyle = new ModeSetting<>(EncryptedString.of("Particle Style"), Crits.SPARKS, Crits.class);
-    private final NumberSetting critAmount = new NumberSetting(EncryptedString.of("Particle Amount"), 4.0, 40.0, 16.0, 1.0);
-    private final BooleanSetting everyHit = new BooleanSetting(EncryptedString.of("Every Hit"), false);
-
-    private final BooleanSetting trail = new BooleanSetting(EncryptedString.of("Trail"), false);
-    private final NumberSetting trailTime = new NumberSetting(EncryptedString.of("Trail Length"), 0.2, 2.0, 0.7, 0.1);
-    private final BooleanSetting target = new BooleanSetting(EncryptedString.of("Target Ring"), false);
-
-    private final RgbSetting first = new RgbSetting(EncryptedString.of("Main Color"), 0xFF8F7BFF);
-    private final RgbSetting second = new RgbSetting(EncryptedString.of("Second Color"), 0xFF38D6FF);
-    private final BooleanSetting rainbow = new BooleanSetting(EncryptedString.of("Rainbow"), false);
-
-    private final Fx fx = new Fx();
-    private final Random rnd = new Random();
+    private final LookFx fx = new LookFx();
     private class_638 world;
     private long frame;
-    private float clock, day = 1f, bright = 1f;
+    private double clock;
+
+    private static NumberSetting size(String name) {
+        return new NumberSetting(EncryptedString.of(name), 0.5, 2.0, 1.0, 0.1);
+    }
 
     public VisualsModule() {
-        super(EncryptedString.of("Visuals"), EncryptedString.of("Hats, crosshair, jump rings and hit particles"), -1, Category.VISUALS);
-        this.addSettings(this.hat, this.wearer, this.ownColor, this.hatColor, this.crosshair, this.crossStyle, this.crossColor, this.crossSize, this.crossGap, this.crossThick, this.crossOutline, this.crossDynamic,
-            this.crossTarget, this.crossTargetColor, this.crossCooldown, this.rings, this.ringWho, this.ringSize, this.ringTime, this.crits, this.critStyle, this.critAmount, this.everyHit,
-            this.trail, this.trailTime, this.target, this.first, this.second, this.rainbow);
-        show(() -> worn() != Hat.NONE, this.wearer, this.ownColor);
-        show(() -> worn() != Hat.NONE && this.ownColor.getValue(), this.hatColor);
-        show(this.crosshair::getValue, this.crossColor, this.crossSize, this.crossGap, this.crossThick, this.crossOutline, this.crossDynamic, this.crossTarget, this.crossCooldown);
-        show(() -> this.crosshair.getValue() && this.crossTarget.getValue(), this.crossTargetColor);
-        show(this.rings::getValue, this.ringWho, this.ringSize, this.ringTime);
-        show(this.crits::getValue, this.critStyle);
-        show(() -> this.crits.getValue() || this.everyHit.getValue(), this.critAmount);
-        show(this.trail::getValue, this.trailTime);
-        show(() -> !this.rainbow.getValue(), this.first, this.second);
+        super(EncryptedString.of("Visuals"), EncryptedString.of("Wings, headwear, auras, trails, jump circles and hit effects"), -1, Category.VISUALS);
+        this.addSettings(this.part, this.wings, this.wingSize, this.flap, this.headwear, this.headSize, this.aura, this.auraSize, this.auraFirst, this.trail, this.trailTime, this.trailAmount,
+            this.jump, this.jumpSize, this.landing, this.hit, this.hitSize, this.onlyCrits, this.mark, this.totem, this.totemSize, this.wearer, this.natural, this.rainbow, this.first, this.second, this.opacity);
+        show(this.wings, this.wingSize, this.flap);
+        show(this.headwear, this.headSize);
+        show(this.aura, this.auraSize, this.auraFirst);
+        show(this.trail, this.trailTime, this.trailAmount);
+        show(this.jump, this.jumpSize, this.landing);
+        show(this.hit, this.hitSize, this.onlyCrits);
+        show(this.totem, this.totemSize);
+        for (Setting s : new Setting[]{this.first, this.second}) SettingVisibility.set(s, () -> !this.rainbow.getValue());
         instance = this;
     }
 
-    private static void show(java.util.function.BooleanSupplier when, Setting... what) {
-        for (Setting s : what) hook.module.setting.SettingVisibility.set(s, when);
+    private static void show(ModeSetting<?> when, Setting... what) {
+        for (Setting s : what) SettingVisibility.set(s, () -> when.getModeIndex() > 0);
     }
 
-    /** The settings page, part by part: a headline followed by its settings. */
+    /** The style list a part of the page shows. */
+    private ModeSetting<?> styles(Part p) {
+        return switch (p) {
+            case Wings -> this.wings;
+            case Headwear -> this.headwear;
+            case Aura -> this.aura;
+            case Trail -> this.trail;
+            case Jump -> this.jump;
+            case Hit -> this.hit;
+            case Target -> this.mark;
+            case Totem -> this.totem;
+        };
+    }
+
+    /** The settings page: one part at a time, then what counts for all of them. */
     public List<Object> page() {
         List<Object> out = new ArrayList<>();
-        section(out, "Hats", this.hat, this.wearer, this.ownColor, this.hatColor);
-        section(out, "Crosshair", this.crosshair, this.crossStyle, this.crossColor, this.crossSize, this.crossGap, this.crossThick, this.crossOutline, this.crossDynamic, this.crossTarget, this.crossTargetColor, this.crossCooldown);
-        section(out, "Jump Rings", this.rings, this.ringWho, this.ringSize, this.ringTime);
-        section(out, "Hit Particles", this.crits, this.critStyle, this.everyHit, this.critAmount);
-        section(out, "Trail and Target", this.trail, this.trailTime, this.target);
-        section(out, "Colors", this.rainbow, this.first, this.second);
+        Part p = (Part) this.part.getValue();
+        out.add("Styles");
+        out.add(this.part);
+        out.add(styles(p));
+        Setting[] own = switch (p) {
+            case Wings -> new Setting[]{this.wingSize, this.flap, this.wearer};
+            case Headwear -> new Setting[]{this.headSize, this.wearer};
+            case Aura -> new Setting[]{this.auraSize, this.auraFirst, this.wearer};
+            case Trail -> new Setting[]{this.trailTime, this.trailAmount, this.wearer};
+            case Jump -> new Setting[]{this.jumpSize, this.landing, this.wearer};
+            case Hit -> new Setting[]{this.hitSize, this.onlyCrits};
+            case Target -> new Setting[0];
+            case Totem -> new Setting[]{this.totemSize};
+        };
+        if (own.length > 0 && styles(p).getModeIndex() > 0) {
+            out.add(p == Part.Hit ? "Hit Effect" : p == Part.Jump ? "Jump Circle" : p == Part.Totem ? "Totem Pop" : p.name());
+            for (Setting s : own) if (SettingVisibility.visible(s)) out.add(s);
+        }
+        out.add("Colors");
+        for (Setting s : new Setting[]{this.natural, this.rainbow, this.first, this.second, this.opacity}) if (SettingVisibility.visible(s)) out.add(s);
+        Set<Setting> known = new HashSet<>(List.of(this.part, this.wearer, this.wingSize, this.flap, this.headSize, this.auraSize, this.auraFirst, this.trailTime, this.trailAmount, this.jumpSize, this.landing, this.hitSize,
+            this.onlyCrits, this.totemSize, this.natural, this.rainbow, this.first, this.second, this.opacity));
+        for (Part q : Part.values()) known.add(styles(q));
         out.add("Key");
-        for (Setting s : this.getSettings()) if (!this.grouped.contains(s) && hook.module.setting.SettingVisibility.visible(s)) out.add(s);
+        for (Setting s : this.getSettings()) if (!known.contains(s) && SettingVisibility.visible(s)) out.add(s);
         return out;
     }
 
-    private final java.util.Set<Setting> grouped = new java.util.HashSet<>();
-
-    private void section(List<Object> out, String title, Setting... what) {
-        out.add(title);
-        this.grouped.addAll(List.of(what));
-        for (Setting s : what) if (hook.module.setting.SettingVisibility.visible(s)) out.add(s);
+    /** True when this setting is a list of styles that has a picture for each. */
+    public boolean pictured(Object s) {
+        for (Part p : Part.values()) if (styles(p) == s) return true;
+        return false;
     }
 
-    public Hat worn() {
-        return (Hat) this.hat.getValue();
+    /** Name of the picture of a style: part and name in small letters. */
+    public String picture(ModeSetting<?> list, int index) {
+        for (Part p : Part.values()) if (styles(p) == list) return "look/" + p.name().toLowerCase(java.util.Locale.ROOT) + "_" + String.valueOf(list.getPossibleValues().get(index)).toLowerCase(java.util.Locale.ROOT) + ".jpg";
+        return "";
+    }
+
+    /** A click on a style: takes it, or takes it off when it is on already. */
+    public void pick(ModeSetting<?> list, int index) {
+        list.setModeIndex(this.isEnabled() && list.getModeIndex() == index ? 0 : index);
+        if (list.getModeIndex() > 0) picked(list);
+    }
+
+    /** Somebody picks something on the settings page: then it has to be seen, so the module goes on. */
+    public static void picked(Setting s) {
+        VisualsModule v = instance;
+        if (v == null || v.isEnabled() || !v.getSettings().contains(s)) return;
+        v.toggle();
     }
 
     public static VisualsModule get() {
@@ -159,192 +213,240 @@ public final class VisualsModule extends Module {
     }
 
     @Override
-    public void onEnable() {
-        Fx.warmUp();
-        super.onEnable();
-    }
-
-    @Override
     public void onDisable() {
         clear();
         super.onDisable();
     }
 
     private void clear() {
-        ringList.clear();
-        dots.clear();
-        steps.clear();
-        wake.clear();
-        heads.clear();
-        hatLift.clear();
-        marked = null;
-        markFade = 0f;
+        this.mounts.clear();
+        this.moves.clear();
+        this.steps.clear();
+        this.circles.clear();
+        this.pops.clear();
+        this.hits.clear();
+        this.emitters.clear();
+        this.trails.clear();
+        this.marked = null;
+        this.markFade = 0f;
     }
 
     // ------------------------------------------------------------------ colours
 
-    /** The module's colour at a place of a pattern that repeats after 1. */
-    private int tone(float at) {
-        if (this.rainbow.getValue()) return Fx.hue(at + this.clock * 0.18f, 0.62f, 1f);
-        float k = 0.5f + 0.5f * (float) Math.sin((at + this.clock * 0.22f) * Math.PI * 2);
-        return Fx.mix(this.first.getArgb(), this.second.getArgb(), k) & 0xFFFFFF;
+    private int main() {
+        return this.rainbow.getValue() ? Fx.hue((float) (this.clock * 0.12 % 1.0), 0.62f, 1f) & 0xFFFFFF : this.first.getArgb() & 0xFFFFFF;
     }
 
-    private static float smooth(float t) {
-        t = t < 0f ? 0f : Math.min(t, 1f);
-        return t * t * (3f - 2f * t);
+    private int other() {
+        return this.rainbow.getValue() ? Fx.hue((float) ((this.clock * 0.12 + 0.28) % 1.0), 0.62f, 1f) & 0xFFFFFF : this.second.getArgb() & 0xFFFFFF;
     }
 
-    // ------------------------------------------------------------------ crosshair
-
-    /** True while the own crosshair takes the place of the normal one. */
-    public static boolean ownCrosshair() {
-        return on() && instance.crosshair.getValue() && class_310.method_1551().field_1724 != null;
+    private boolean own() {
+        return this.natural.getValue() && !this.rainbow.getValue();
     }
 
-    /**
-     * Draws the own crosshair after the whole HUD: no other mod that moves, hides or covers the normal one can take it
-     * away, and it is there in every camera view. Only F1 hides it, together with everything else.
-     */
-    public static void crosshair(net.minecraft.class_332 ctx) {
-        class_310 mc = class_310.method_1551();
-        if (!ownCrosshair() || mc.field_1690.field_1842 || mc.method_18506() != null) return;
-        ctx.method_71048();
-        Crosshair.draw(ctx, instance);
+    private static float[] rgb(int c) {
+        return new float[]{(c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f};
     }
 
-    /** Somebody picks something on the settings page: then it has to be seen, so the module goes on. */
-    public static void picked(Setting s) {
-        VisualsModule v = instance;
-        if (v == null || v.isEnabled() || !v.getSettings().contains(s)) return;
-        v.toggle();
+    private float strength() {
+        return (float) this.opacity.getValue() / 100f;
     }
 
-    /** For the menu: what a style looks like with the current size, and its colour. */
-    public List<Crosshair.Run> runs(Crosshair.Style style) {
-        return Crosshair.runs(style, this.crossSize.getIntValue(), this.crossGap.getIntValue(), this.crossThick.getIntValue(), this.crossOutline.getValue());
-    }
-
-    public int crossRgb() {
-        return this.crossColor.getArgb() & 0xFFFFFF;
-    }
-
-    // ------------------------------------------------------------------ hats
+    // ------------------------------------------------------------------ where heads and backs are
 
     /** True while the players of the world are being drawn (not the one in the inventory). */
     private static boolean collecting;
 
-    /** fit: 0 = a normal head, otherwise how wide the head of a 3D character is compared to one. */
-    private record Head(Matrix4f at, int id, boolean helmet, float fit) {
+    /** Where things sit on a player that was drawn this frame: head and back in camera space, back is null for 3D characters. */
+    private record Mount(Matrix4f head, Matrix4f back, int id, boolean helmet, float fit) {
     }
 
-    private final List<Head> heads = new ArrayList<>();
-    /** How far a hat is off the head (it lifts while you fall) and how fast that changes. */
-    private final Map<Integer, float[]> hatLift = new HashMap<>();
+    private final List<Mount> mounts = new ArrayList<>();
 
     public static void collect(boolean start) {
         collecting = start;
-        if (start && instance != null) instance.heads.clear();
+        if (start && instance != null) instance.mounts.clear();
     }
 
-    /** True when a hat is drawn for this player. */
+    /** True when this player gets wings or something on the head. */
     public static boolean wears(class_10055 state) {
         VisualsModule v = instance;
-        if (!collecting || v == null || !v.isEnabled() || v.worn() == Hat.NONE || state.field_53333 || v.mc.field_1687 == null || v.heads.size() >= 60) return false;
-        if (!(v.mc.field_1687.method_8469(state.field_53528) instanceof class_1657 who)) return false;
-        return who == v.mc.field_1724 || v.wearer.getValue() == Wearer.Everyone || v.wearer.getValue() == Wearer.Friends && hook.manager.Friends.is(who);
+        if (!collecting || v == null || !v.isEnabled() || v.wings.getModeIndex() <= 0 && v.headwear.getModeIndex() <= 0 || state.field_53333 || v.mc.field_1687 == null || v.mounts.size() >= 60) return false;
+        return v.mc.field_1687.method_8469(state.field_53528) instanceof class_1657 who && v.wants(who);
+    }
+
+    private boolean wants(class_1657 who) {
+        return who == this.mc.field_1724 || this.wearer.getValue() == Wearer.Everyone || this.wearer.getValue() == Wearer.Friends && hook.manager.Friends.is(who);
     }
 
     /** The same for somebody who wears a 3D character: the middle of the top of its head, y up, one block is one unit. */
     public static void head(class_10055 state, Matrix4f top, float fit) {
-        instance.heads.add(new Head(top, state.field_53528, false, fit));
+        instance.mounts.add(new Mount(top, null, state.field_53528, false, fit));
     }
 
-    /** A player gets drawn: remembers where the head is. */
+    /** A player gets drawn: remembers where head and back are. */
     public static void head(class_10055 state, class_591 model, class_4587 matrices) {
         VisualsModule v = instance;
         if (!wears(state)) return;
         class_1657 who = (class_1657) v.mc.field_1687.method_8469(state.field_53528);
-        matrices.method_22903();
         model.method_62110(state);
+        matrices.method_22903();
         model.method_63512().method_22703(matrices);
-        model.field_3398.method_22703(matrices);
-        v.heads.add(new Head(new Matrix4f(matrices.method_23760().method_23761()), state.field_53528, !who.method_6118(class_1304.field_6169).method_7960(), 0f));
+        matrices.method_22903();
+        model.field_3391.method_22703(matrices);
+        Matrix4f back = new Matrix4f(matrices.method_23760().method_23761());
         matrices.method_22909();
+        model.field_3398.method_22703(matrices);
+        Matrix4f head = new Matrix4f(matrices.method_23760().method_23761()).translate(0f, -0.5f, 0f).scale(1f, -1f, -1f);
+        matrices.method_22909();
+        v.mounts.add(new Mount(head, back, state.field_53528, !who.method_6118(class_1304.field_6169).method_7960(), 0f));
     }
 
-    private final Studio.Style hatStyle = new Studio.Style().dye();
+    /** The place of a matrix with y up and z to the front as a frame, without its size. */
+    private static Attach.Frame frame(Matrix4f m) {
+        double l = Math.max(1e-5, Math.sqrt(m.m00() * m.m00() + m.m01() * m.m01() + m.m02() * m.m02()));
+        return new Attach.Frame(m.m30(), m.m31(), m.m32(), -m.m00() / l, -m.m01() / l, -m.m02() / l, m.m10() / l, m.m11() / l, m.m12() / l, m.m20() / l, m.m21() / l, m.m22() / l);
+    }
 
-    private void hats(float dt) {
-        Hat h = worn();
-        for (Head head : this.heads) {
-            class_1297 who = this.mc.field_1687.method_8469(head.id);
-            float[] lift = this.hatLift.computeIfAbsent(head.id, k -> new float[3]);
-            if (who != null) {
-                float fall = who.method_24828() ? 0f : (float) Math.max(0.0, Math.min(0.2, (who.field_6036 - who.method_23318() - 0.25) * 0.22));
-                for (float left = dt; left > 0f; left -= 0.01f) {
-                    float d = Math.min(left, 0.01f);
-                    lift[1] += ((fall - lift[0]) * 190f - lift[1] * 17f) * d;
-                    lift[0] += lift[1] * d;
-                    if (lift[0] < 0f) {
-                        lift[0] = 0f;
-                        lift[1] *= -0.3f;
-                    }
-                }
-                double dx = who.method_23317() - who.field_6014, dz = who.method_23321() - who.field_5969;
-                lift[2] += dt * (2.5f + 60f * (float) Math.min(0.8, Math.sqrt(dx * dx + dz * dz)) + lift[0] * 160f);
-            }
-            // its own light from where you look, so the front is never dark
-            float hx = head.at.m30(), hy = head.at.m31(), hz = head.at.m32(), far = Math.max(0.5f, (float) Math.sqrt(hx * hx + hy * hy + hz * hz));
-            fx.scene(hx, hy, hz, 0f, this.bright, this.day);
-            fx.light(-hx / far * 1.5f, -hy / far * 1.5f + 0.9f, -hz / far * 1.5f, 0xFFF6E8, 1.15f * (0.35f + 0.65f * this.bright), 4.5f);
-            fx.push();
-            Matrix4f m = fx.m;
-            m.set(head.at);
-            if (head.fit == 0f) m.translate(0f, -0.5f, 0f).scale(1f, -1f, -1f);
-            float size = head.fit > 0f ? head.fit * 1.04f : head.helmet ? 1.18f : 1.06f;
-            m.translate(0f, (head.helmet ? 0.065f : h == Hat.RUBBER_DUCK ? 0.012f : 0.026f) + lift[0] * (h == Hat.CAT_EARS ? 0.2f : 1f), 0f).scale(size);
-            int color = this.ownColor.getValue() ? this.hatColor.getArgb() & 0xFFFFFF : h == Hat.GLOW_CONE ? -1 : h.color;
-            hatStyle.tint(color).glow(h == Hat.HALO ? 2.2f : 1f);
-            if (h == Hat.GLOW_CONE) cone(color);
-            else {
-                if (h == Hat.HALO) {
-                    m.translate(0f, 0.035f * (float) Math.sin(this.clock * 2.1f), 0f).rotateX(0.1f);
-                    fx.sprite(true, 0f, 0.2f, 0f, 0.46f, 0.46f, 0f, Fx.GLOW, Fx.a(0.28f, color), true);
-                } else if (h == Hat.RUBBER_DUCK) m.rotateZ((float) Math.sin(this.clock * 2.4f) * 0.04f);
-                fx.model(Studio.part("hats", h.part), hatStyle);
-                if (h == Hat.PROPELLER_CAP) {
-                    m.translate(0f, 0.262f, 0f).rotateY(lift[2] * 3f);
-                    fx.model(Studio.part("hats", "blades"), hatStyle);
-                }
-            }
-            fx.pop();
+    private static double length(Matrix4f m) {
+        return Math.sqrt(m.m00() * m.m00() + m.m01() * m.m01() + m.m02() * m.m02());
+    }
+
+    private static Attach.Subject subject(class_1657 p, float tick, class_243 cam) {
+        class_243 at = p.method_30950(tick);
+        class_4050 pose = p.method_18376();
+        return new Attach.Subject(at.field_1352 - cam.field_1352, at.field_1351 - cam.field_1351, at.field_1350 - cam.field_1350, p.field_6220 + (p.field_6283 - p.field_6220) * tick, p.method_5705(tick), p.method_5695(tick), p.method_17682(),
+            pose == class_4050.field_18081, pose == class_4050.field_18079, pose == class_4050.field_18077, 1.0);
+    }
+
+    // ------------------------------------------------------------------ headwear and wings
+
+    private void headwear(Mount m, float a) {
+        int style = this.headwear.getModeIndex();
+        if (m.fit == 0f && this.mc.field_1687.method_8469(m.id) == null) return;
+        double size = this.headSize.getValue() * (m.fit > 0f ? m.fit : length(m.head) / 0.9375) * (m.helmet ? 1.14 : 1.03);
+        Builder b = new Builder(this.fx, main(), other(), a, this.clock, true);
+        b.view = new double[3];
+        b.frame(frame(m.head).shifted(0, m.helmet ? 0.05 : 0.004, 0), size);
+        if (style == 1) {
+            int[] ring = this.rainbow.getValue() ? new int[6] : new int[]{main() | 0xFF000000, other() | 0xFF000000, main() | 0xFF000000, other() | 0xFF000000};
+            if (this.rainbow.getValue()) for (int i = 0; i < 6; i++) ring[i] = Fx.hue(i / 6f, 0.62f, 1f) | 0xFF000000;
+            new ChinaHatCosmetic(new HatParams(ring, 0.95 * a, 0.45 * a, -0.2, 0.15, m.helmet, true)).build(b);
+        } else HatStyle.values()[style - 2].create(new HatParams(new int[]{main() | 0xFF000000}, 1.0, 0.4, -0.2, 0.15, m.helmet, true)).build(b);
+    }
+
+    /** How somebody's wings and aura move right now. */
+    private static final class Motion {
+        double amp, phase, energy, turns, clock, x, z;
+        boolean seen;
+    }
+
+    private final Map<Integer, Motion> moves = new HashMap<>();
+
+    private void wings(Mount m, float a, float dt, float tick, class_243 cam) {
+        if (!(this.mc.field_1687.method_8469(m.id) instanceof class_1657 p)) return;
+        Motion w = this.moves.computeIfAbsent(p.method_5628(), k -> new Motion());
+        double moved = Math.hypot(p.method_23317() - p.field_6014, p.method_23321() - p.field_5969), speed = this.flap.getValue(), amp, freq;
+        boolean glide = p.method_18376() == class_4050.field_18077, swim = p.method_18376() == class_4050.field_18079, air = !p.method_24828();
+        if (glide) {
+            amp = 0.12 + Math.min(moved, 0.5) * 0.15;
+            freq = 0.4 + Math.min(moved, 0.5) * 1.2;
+        } else if (swim) {
+            amp = 0.2 + Math.min(moved, 0.3) * 0.25;
+            freq = 1.0 + Math.min(moved, 0.3) * 2.0;
+        } else {
+            amp = air ? 0.36 : 0.05 + Math.min(moved, 0.3) * 0.35;
+            freq = air ? 2.3 : 0.7 + Math.min(moved, 0.3) * 3.0;
         }
-        if (this.hatLift.size() > 80) this.hatLift.clear();
-    }
-
-    /** See-through cone in the module's colours with a fine bright edge. */
-    private void cone(int own) {
-        final int n = 48;
-        final float r = 0.56f, low = -0.07f, top = 0.27f;
-        for (int i = 0; i < n; i++) {
-            double a = i * Math.PI * 2 / n, b = (i + 1) * Math.PI * 2 / n;
-            int ca = own >= 0 ? own : tone(i / (float) n), cb = own >= 0 ? own : tone((i + 1) / (float) n);
-            float ax = (float) Math.cos(a) * r, az = (float) Math.sin(a) * r, bx = (float) Math.cos(b) * r, bz = (float) Math.sin(b) * r;
-            fx.four(false, ax, low, az, Fx.a(0.62f, ca), bx, low, bz, Fx.a(0.62f, cb), 0f, top, 0f, Fx.a(0.3f, cb), 0f, top, 0f, Fx.a(0.3f, ca));
-            float k = 0.975f;
-            fx.four(true, ax, low, az, Fx.a(0.9f, ca), bx, low, bz, Fx.a(0.9f, cb), bx * k, low + 0.009f, bz * k, Fx.a(0.5f, cb), ax * k, low + 0.009f, az * k, Fx.a(0.5f, ca));
+        w.amp += (amp - w.amp) * Math.min(1.0, dt * 6.0);
+        w.phase = (w.phase + dt * freq * speed * Math.PI * 2) % (Math.PI * 2000);
+        double wave = speed <= 0.0 ? 0.0 : Math.sin(w.phase), roll = 0.1 + w.amp * wave, fold = Math.max(0.0, 0.18 - w.amp * 0.35 * (0.5 + 0.5 * wave));
+        if (glide) {
+            fold = Math.max(fold, 0.05);
+            roll *= 0.6;
         }
+        Attach.Frame at;
+        double size = this.wingSize.getValue();
+        if (m.back != null) {
+            Matrix4f b = new Matrix4f(m.back).translate(0f, 0.3f, 0.155f).scale(1f, -1f, -1f);
+            at = frame(b);
+            size *= length(b) / 0.9375;
+        } else at = Attach.BACK.frame(subject(p, tick, cam)).shifted(0, 0, -0.06);
+        // the wings are built standing upright and then turned with the body
+        double rx = at.rx, rz = at.rz, l = Math.hypot(rx, rz);
+        if (l < 1e-4) {
+            rx = -at.fz;
+            rz = at.fx;
+            l = Math.max(1e-6, Math.hypot(rx, rz));
+        }
+        rx /= l;
+        rz /= l;
+        double fx = rz, fz = -rx;
+        double[] base = {at.ox, at.oy, at.oz};
+        double[][] real = {{at.rx, at.ux, at.fx}, {at.ry, at.uy, at.fy}, {at.rz, at.uz, at.fz}}, up = {{rx, 0, rz}, {0, 1, 0}, {fx, 0, fz}};
+        float[] turn = new float[9];
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) turn[i * 3 + j] = (float) (real[i][0] * up[0][j] + real[i][1] * up[1][j] + real[i][2] * up[2][j]);
+        this.fx.tilt(turn, base);
+        WingStyle style = WingStyle.values()[this.wings.getModeIndex() - 1];
+        WingBuilder b = new WingBuilder(this.fx, main(), other(), a, this.clock, true);
+        for (int side = 0; side < 2; side++) {
+            double s = side == 0 ? -1 : 1;
+            b.frame(base, s * rx, s * rz, fx, fz, size * style.unit, roll, fold, side);
+            style.build(b);
+        }
+        this.fx.tilt(null, null);
     }
 
-    // ------------------------------------------------------------------ jump rings
+    // ------------------------------------------------------------------ aura
 
-    private static final class Ring {
-        double x, y, z;
-        float age, life, size, strength, turn;
+    private void aura(class_1657 p, float a, float dt, float tick, class_243 cam) {
+        Motion w = this.moves.computeIfAbsent(p.method_5628(), k -> new Motion());
+        class_243 at = p.method_30950(tick);
+        if (w.seen && dt > 0f) {
+            double d = Math.hypot(at.field_1352 - w.x, at.field_1350 - w.z);
+            if (d < 10) w.energy = AuraReact.follow(w.energy, AuraReact.energyFor(d / dt), dt);
+        }
+        w.seen = true;
+        w.x = at.field_1352;
+        w.z = at.field_1350;
+        AuraReact.Reaction r = AuraReact.at(w.energy, 1.0);
+        w.turns = (w.turns + dt * 0.25 * r.turn()) % 1000.0;
+        w.clock = (w.clock + dt * r.clock()) % 3600.0;
+        Aura kind = (Aura) this.aura.getValue();
+        int c1 = main(), c2 = other();
+        ElementStyle element = switch (kind) {
+            case FLAME -> ElementStyle.FLAME;
+            case FROST -> ElementStyle.FROST;
+            case VOID -> ElementStyle.VOID;
+            case SAKURA -> ElementStyle.SAKURA;
+            case STORM -> ElementStyle.STORM;
+            default -> null;
+        };
+        if (element != null && own()) {
+            c1 = element.natural1;
+            c2 = element.natural2;
+        }
+        Attach.Subject who = subject(p, tick, cam);
+        Builder b = new Builder(this.fx, c1, c2, a, w.clock, true);
+        b.view = new double[3];
+        b.frame((element != null || kind == Aura.RUNE_CIRCLE ? Attach.FEET : Attach.CENTER).frame(who), this.auraSize.getValue());
+        Cosmetic look = element != null ? element.create(new ElementParams(r.radius(), p.method_17682())) : switch (kind) {
+            case SHARDS, SWORDS, ORBS, RUNES, RINGS -> OrbitStyle.values()[kind.ordinal() - 1].create(new AuraParams(5, r.radius(), w.turns, 0.25));
+            case ENERGY_SPHERE -> new EnergySphere(new SphereParams(1.2, 3, List.of()));
+            case LIGHTNING -> new LightningArcs(new LightningParams(6, 1.2 * r.reach(), 20.0, 600));
+            default -> new RuneCircle(new CircleParams(1.5 * r.radius(), w.turns));
+        };
+        look.build(b);
     }
 
-    private final List<Ring> ringList = new ArrayList<>();
+    // ------------------------------------------------------------------ jump circles
+
+    private record Circle(double x, double y, double z, double at, float seed, float size) {
+    }
+
+    private final List<Circle> circles = new ArrayList<>();
+    private int circleCount;
 
     /** What a player did on the last tick: on the ground, ticks in the air, highest point, last place. */
     private static final class Step {
@@ -356,18 +458,9 @@ public final class VisualsModule extends Module {
 
     private final Map<Integer, Step> steps = new HashMap<>();
 
-    private void ring(double x, double y, double z, float size, float strength, float late) {
-        if (this.ringList.size() > 60) this.ringList.remove(0);
-        Ring r = new Ring();
-        r.x = x;
-        r.y = y;
-        r.z = z;
-        r.size = size * (float) this.ringSize.getValue();
-        r.life = (float) this.ringTime.getValue() * (0.85f + 0.15f * size);
-        r.age = -late;
-        r.strength = strength;
-        r.turn = rnd.nextFloat();
-        this.ringList.add(r);
+    private void circle(double x, double y, double z, float size) {
+        if (this.circles.size() > 40) this.circles.remove(0);
+        this.circles.add(new Circle(x, y, z, this.clock, this.circleCount++ * 0.6180339f % 1f, size));
     }
 
     private void watch(class_1657 who, long now) {
@@ -376,21 +469,16 @@ public final class VisualsModule extends Module {
         boolean ground = who.method_24828(), free = who.method_5799() || who.method_5765() || who.method_7325() || who.method_6128() || who.method_6101() || who.method_31549().field_7479 || who.method_5767();
         if (s == null || free || Math.abs(x - s.x) + Math.abs(z - s.z) > 8 || now - s.seen > 1000L) {
             if (s == null) this.steps.put(who.method_5628(), s = new Step());
-            s.ground = true;
             s.air = 0;
             s.top = y;
             if (free) ground = true;
         } else {
-            if (s.ground && !ground && y - s.y > 0.15) ring(s.x, s.y, s.z, 0.95f, 0.85f, 0f);
+            if (s.ground && !ground && y - s.y > 0.15) circle(s.x, s.y, s.z, 1f);
             if (!ground) {
                 s.air++;
                 s.top = Math.max(s.top, y);
-            } else if (!s.ground && s.air > 2 && s.top - y > 0.3) {
-                float far = (float) Math.min(1.0, (s.top - y) / 12.0);
-                ring(x, y, z, 1.25f + 1.1f * far, 1f, 0f);
-                ring(x, y, z, 0.8f + 0.7f * far, 0.6f, 0.13f);
-            }
-            if (ground) {
+            } else {
+                if (!s.ground && s.air > 3 && s.top - y > 0.3 && this.landing.getValue()) circle(x, y, z, 1f + 0.8f * (float) Math.min(1.0, (s.top - y) / 12.0));
                 s.air = 0;
                 s.top = y;
             }
@@ -402,300 +490,151 @@ public final class VisualsModule extends Module {
         s.seen = now;
     }
 
-    private void drawRings(float dt, class_243 cam) {
-        for (int i = this.ringList.size() - 1; i >= 0; i--) {
-            Ring r = this.ringList.get(i);
-            r.age += dt;
-            if (r.age >= r.life) {
-                this.ringList.remove(i);
-                continue;
-            }
-            if (r.age <= 0f) continue;
-            float t = r.age / r.life, out = 1f - (float) Math.pow(1f - t, 3.2), rad = 0.22f + (0.95f * r.size - 0.22f) * out;
-            // comes in over a moment, leaves slowly
-            float a = r.strength * smooth(t / 0.16f) * (float) Math.pow(1f - smooth((t - 0.22f) / 0.78f), 1.15);
-            fx.scene(r.x - cam.field_1352, r.y - cam.field_1351 + 0.022, r.z - cam.field_1350, 0f, bright, day);
-            float w = 0.03f + 0.022f * r.size * (1f - t), soft = (0.2f + 0.34f * r.size) * (0.45f + 0.55f * out);
-            band(false, Math.max(0f, rad - soft), rad - w * 0.5f, 0f, 0.34f * a, r.turn, 1f);
-            band(false, rad - w, rad, 0f, 0.95f * a, r.turn, 1.15f);
-            band(false, rad, rad + w, 0.95f * a, 0f, r.turn, 1.15f);
-            band(true, rad - w * 2.2f, rad, 0f, 0.5f * a, r.turn, 1f);
-            band(true, rad, rad + w * 4f, 0.5f * a, 0f, r.turn, 1f);
+    private static final double CIRCLE_TIME = 0.9;
+
+    private void drawCircles(class_243 cam, float a) {
+        this.circles.removeIf(c -> age(c.at, CIRCLE_TIME) > CIRCLE_TIME);
+        VertexSink out = this.fx.effect(LookFx.JUMP);
+        float[] c = rgb(main());
+        for (Circle q : this.circles) {
+            float t = (float) (age(q.at, CIRCLE_TIME) / CIRCLE_TIME), x = (float) (q.x - cam.field_1352), y = (float) (q.y - cam.field_1351) + 0.02f, z = (float) (q.z - cam.field_1350), e = 1.25f, s = 1.5f * e * q.size * (float) this.jumpSize.getValue();
+            float[][] k = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
+            for (float[] i : k) out.v(x + i[0] * s, y, z + i[1] * s, i[0] * e, i[1] * e, c[0], c[1], c[2], a, t, q.seed);
         }
     }
 
-    /** Flat ring in the module's colours, with its own strength at both edges. */
-    private void band(boolean glow, float r0, float r1, float a0, float a1, float turn, float light) {
-        final int n = 72;
-        float px = 1f, pz = 0f;
-        int pc = shade(tone(turn), light);
-        for (int i = 1; i <= n; i++) {
-            float nx = (float) Math.cos(i * Math.PI * 2 / n), nz = (float) Math.sin(i * Math.PI * 2 / n);
-            int nc = shade(tone(turn + i / (float) n), light);
-            fx.four(glow, px * r0, 0f, pz * r0, Fx.a(a0, pc), nx * r0, 0f, nz * r0, Fx.a(a0, nc), nx * r1, 0f, nz * r1, Fx.a(a1, nc), px * r1, 0f, pz * r1, Fx.a(a1, pc));
-            px = nx;
-            pz = nz;
-            pc = nc;
+    /** Tests only: a fixed place in the life of every effect, 0 to 1. */
+    static double hold = -1;
+
+    private double age(double since, double life) {
+        return hold >= 0 ? hold * life : this.clock - since;
+    }
+
+    // ------------------------------------------------------------------ totem pops
+
+    private record Pop(class_1297 who, double x, double y, double z, float height, double at, float seed) {
+    }
+
+    private final List<Pop> pops = new ArrayList<>();
+
+    /** Somebody's totem was used up. */
+    public static void onTotem(class_1297 who) {
+        VisualsModule v = instance;
+        if (!on() || who == null || v.totem.getModeIndex() <= 0) return;
+        if (v.pops.size() > 24) v.pops.remove(0);
+        v.pops.add(new Pop(who, who.method_23317(), who.method_23318(), who.method_23321(), who.method_17682(), v.clock, (float) Math.random() * 100f));
+    }
+
+    private void drawPops(class_243 cam, float a, float tick) {
+        int style = this.totem.getModeIndex() - 1;
+        float life = TotemFx.LIFE[style];
+        this.pops.removeIf(p -> age(p.at, life) > life);
+        boolean gold = own(), inside = this.mc.field_1690.method_31044() == class_5498.field_26664;
+        for (Pop p : this.pops) {
+            class_243 at = p.who.method_5805() && !p.who.method_31481() ? p.who.method_30950(tick) : new class_243(p.x, p.y, p.z);
+            TotemFx.build(this.fx.effect(LookFx.TOTEM), style, (float) (at.field_1352 - cam.field_1352), (float) (at.field_1351 - cam.field_1351), (float) (at.field_1350 - cam.field_1350), p.height, (float) age(p.at, life), p.seed,
+                (float) this.totemSize.getValue(), rgb(gold ? 0xFFD34D : main()), rgb(gold ? 0x6EE06A : other()), this.fx.right, this.fx.up, a * (inside && p.who == this.mc.field_1724 ? 0.45f : 1f));
         }
     }
 
-    private static int shade(int rgb, float light) {
-        return light <= 1f ? rgb : Fx.mix(rgb, 0xFFFFFF, (light - 1f) * 1.6f) & 0xFFFFFF;
+    // ------------------------------------------------------------------ hits and the marker around the target
+
+    private record Strike(double x, double y, double z, float[] dir, double at, float seed, boolean crit) {
     }
 
-    // ------------------------------------------------------------------ hit particles
-
-    private static final class Dot {
-        double x, y, z;
-        float vx, vy, vz, age, life, size, rot, spin, tone, phase;
-        int kind;
-    }
-
-    private final List<Dot> dots = new ArrayList<>();
-    private final Map<Integer, Long> burstAt = new HashMap<>();
-
-    /** The game wants to show its critical hit stars: true = shown here instead, also with particles switched off. */
-    public static boolean crit(class_1297 target, class_2394 effect) {
-        if (!on() || !instance.crits.getValue()) return false;
-        if (effect == class_2398.field_11208) return true;
-        if (effect != class_2398.field_11205) return false;
-        instance.burst(target, 1f);
-        return true;
-    }
+    private final List<Strike> hits = new ArrayList<>();
+    private class_1309 marked;
+    private long markedAt;
+    private float markFade;
+    private double markSince;
 
     /** You attack something. */
     public static void onAttack(class_1297 target) {
-        if (!on() || !(target instanceof class_1309 who)) return;
-        instance.marked = who;
-        instance.markedAt = System.currentTimeMillis();
-        if (instance.everyHit.getValue()) instance.burst(target, 0.55f);
+        VisualsModule v = instance;
+        if (!on() || !(target instanceof class_1309 who) || v.mc.field_1724 == null) return;
+        if (v.marked != who) v.markSince = v.clock;
+        v.marked = who;
+        v.markedAt = System.currentTimeMillis();
+        if (v.hit.getModeIndex() > 0) v.strike(who);
     }
 
-    private void burst(class_1297 target, float strength) {
-        long now = System.currentTimeMillis();
-        Long last = this.burstAt.get(target.method_5628());
-        // the game and the server both tell about the same hit
-        if (last != null && now - last < 180L && strength <= 1f && !(strength == 1f && this.lastStrength < 1f)) return;
-        this.lastStrength = strength;
-        this.burstAt.put(target.method_5628(), now);
-        if (this.burstAt.size() > 100) this.burstAt.clear();
-        int n = Math.round((float) this.critAmount.getValue() * strength), kind = this.critStyle.getModeIndex();
-        double x = target.method_23317(), y = target.method_23318() + target.method_17682() * 0.62, z = target.method_23321();
-        float w = target.method_17681() * 0.4f, from = rnd.nextFloat();
-        for (int i = 0; i < n && this.dots.size() < 500; i++) {
-            // spread evenly over a ball
-            double up = 1.0 - 2.0 * (i + 0.5) / n, a = i * 2.39996 + from * 6.28, flat = Math.sqrt(1 - up * up);
-            float dx = (float) (Math.cos(a) * flat), dy = (float) up * 0.8f + 0.25f, dz = (float) (Math.sin(a) * flat), v = (3.1f + 2.3f * rnd.nextFloat()) * (0.75f + 0.25f * strength);
-            Dot d = new Dot();
-            d.x = x + dx * w;
-            d.y = y + dy * w * 0.6;
-            d.z = z + dz * w;
-            d.vx = dx * v;
-            d.vy = dy * v;
-            d.vz = dz * v;
-            d.life = 0.55f + 0.4f * rnd.nextFloat();
-            d.size = 0.75f + 0.5f * rnd.nextFloat();
-            d.rot = rnd.nextFloat() * 6.28f;
-            d.spin = (rnd.nextFloat() - 0.5f) * 7f;
-            d.tone = from + i / (float) n * 0.6f;
-            d.phase = rnd.nextFloat() * 6.28f;
-            d.kind = kind;
-            this.dots.add(d);
-        }
-        Dot flash = new Dot();
-        flash.x = x;
-        flash.y = y;
-        flash.z = z;
-        flash.life = 0.3f;
-        flash.size = strength;
-        flash.kind = -1;
-        flash.tone = from;
-        this.dots.add(flash);
+    private void strike(class_1309 who) {
+        class_1657 me = this.mc.field_1724;
+        boolean crit = me.field_6017 > 0 && !me.method_24828() && !me.method_5799() && !me.method_5765() && !me.method_6101();
+        if (this.onlyCrits.getValue() && !crit) return;
+        class_243 eye = me.method_33571();
+        double x = who.method_23317(), y = who.method_23318() + who.method_17682() * 0.55, z = who.method_23321(), dx = x - eye.field_1352, dy = y - eye.field_1351, dz = z - eye.field_1350, l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (l < 1e-4) return;
+        dx /= l;
+        dy /= l;
+        dz /= l;
+        double half = who.method_17681() * 0.5;
+        if (this.hits.size() > 24) this.hits.remove(0);
+        this.hits.add(new Strike(x - dx * half, y - dy * half * 0.5, z - dz * half, new float[]{(float) dx, (float) dy, (float) dz}, this.clock, (float) Math.random() * 100f, crit));
     }
 
-    private float lastStrength;
-
-    private void drawDots(float dt, class_243 cam) {
-        fx.scene(0, 0, 0, 0f, bright, day);
-        for (int i = this.dots.size() - 1; i >= 0; i--) {
-            Dot d = this.dots.get(i);
-            d.age += dt;
-            if (d.age >= d.life) {
-                this.dots.remove(i);
-                continue;
-            }
-            float t = d.age / d.life, px, py, pz;
-            int rgb = tone(d.tone);
-            if (d.kind < 0) {
-                px = (float) (d.x - cam.field_1352);
-                py = (float) (d.y - cam.field_1351);
-                pz = (float) (d.z - cam.field_1350);
-                float out = 1f - (1f - t) * (1f - t) * (1f - t);
-                fx.particle(true, px, py, pz, 0.3f + 0.55f * out * d.size, 0f, 0f, 0f, 0f, Fx.RING, Fx.a(0.4f * (1f - t) * d.size, rgb));
-                fx.particle(true, px, py, pz, 0.8f * d.size, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(0.4f * (1f - t) * (1f - t), rgb));
-                continue;
-            }
-            // shoots out, brakes and then floats
-            float drag = (float) Math.exp(-5.2f * dt), path = dt <= 0f ? 0f : (1f - drag) / 5.2f;
-            d.x += d.vx * path;
-            d.y += d.vy * path + (d.kind == 4 || d.kind == 3 ? 0.35f : -0.28f) * dt * t * 2f;
-            d.z += d.vz * path;
-            d.vx *= drag;
-            d.vy *= drag;
-            d.vz *= drag;
-            d.rot += d.spin * dt * (1f - 0.6f * t);
-            px = (float) (d.x - cam.field_1352);
-            py = (float) (d.y - cam.field_1351);
-            pz = (float) (d.z - cam.field_1350);
-            float a = smooth(t / 0.08f) * (1f - smooth((t - 0.5f) / 0.5f)), s = d.size * (1f - 0.45f * t * t);
-            switch (d.kind) {
-                case 0 -> {
-                    float v = (float) Math.sqrt(d.vx * d.vx + d.vy * d.vy + d.vz * d.vz) + 1e-4f, len = Math.min(0.34f, 0.035f + v * 0.07f) / v;
-                    fx.particle(true, px, py, pz, 0.15f * s, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(0.55f * a, rgb));
-                    fx.streak(false, px - d.vx * len, py - d.vy * len, pz - d.vz * len, px, py, pz, 0.004f, 0.021f * s, Fx.WHITE, Fx.a(0f, rgb), Fx.a(a, rgb), true);
-                    fx.particle(false, px, py, pz, 0.034f * s, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(a, shade(rgb, 1.45f)));
-                }
-                case 1 -> {
-                    float pulse = 0.85f + 0.15f * (float) Math.sin(d.age * 16f + d.phase);
-                    fx.particle(true, px, py, pz, 0.17f * s, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(0.5f * a, rgb));
-                    star(px, py, pz, 0.078f * s * pulse, d.rot, Fx.a(a, shade(rgb, 1.55f)), Fx.a(a, shade(rgb, 1.1f)));
-                }
-                case 2 -> crystal(px, py, pz, 0.062f * s * smooth(t / 0.1f) * (1f - smooth((t - 0.7f) / 0.3f)), d, rgb, a);
-                case 3 -> {
-                    float beat = 1f + 0.12f * (float) Math.sin(d.age * 13f + d.phase);
-                    fx.particle(true, px, py, pz, 0.17f * s, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(0.35f * a, rgb));
-                    fx.particle(false, px, py, pz, 0.092f * s * beat, (float) Math.sin(d.rot) * 0.35f, 0f, 0f, 0f, Fx.HEART, Fx.a(a, shade(rgb, 1.1f)));
-                }
-                default -> {
-                    float grow = 0.6f + 0.5f * smooth(t / 0.5f), o = 0.075f * s * grow;
-                    fx.particle(false, px, py, pz, o, 0f, 0f, 0f, 0f, Fx.RING, Fx.a(0.9f * a, shade(rgb, 1.25f)));
-                    fx.particle(true, px, py, pz, o * 1.1f, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(0.28f * a, rgb));
-                    fx.particle(true, px + fx.ux * o * 0.36f - fx.rx * o * 0.36f, py + fx.uy * o * 0.36f - fx.ry * o * 0.36f, pz + fx.uz * o * 0.36f - fx.rz * o * 0.36f, o * 0.26f, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(0.9f * a, 0xFFFFFF));
-                }
-            }
+    private void drawHits(class_243 cam, float a) {
+        int style = this.hit.getModeIndex() - 1;
+        float life = HitFx.LIFE[style];
+        this.hits.removeIf(h -> age(h.at, life) > life);
+        for (Strike h : this.hits) {
+            double x = h.x - cam.field_1352, y = h.y - cam.field_1351, z = h.z - cam.field_1350, d = Math.sqrt(x * x + y * y + z * z), near = 1.0 - Math.min(0.35, d * 0.12) / Math.max(1e-4, d);
+            HitFx.build(this.fx.effect(LookFx.HIT), style, (float) (x * near), (float) (y * near), (float) (z * near), h.dir, (float) age(h.at, life), h.seed, h.crit, (float) this.hitSize.getValue(), rgb(main()), rgb(other()), this.fx.right, this.fx.up, a);
         }
     }
 
-    /** Five-pointed star facing you: bright middle, coloured tips. */
-    private void star(float x, float y, float z, float s, float rot, int middle, int tip) {
-        float lx = 0f, ly = 0f, lz = 0f;
-        for (int i = 0; i <= 5; i++) {
-            float a = rot + i * 1.2566371f, b = a - 0.62831855f, ax = (float) Math.cos(a) * s * 0.46f, ay = (float) Math.sin(a) * s * 0.46f, bx = (float) Math.cos(b) * s, by = (float) Math.sin(b) * s;
-            float px = x + fx.rx * ax + fx.ux * ay, py = y + fx.ry * ax + fx.uy * ay, pz = z + fx.rz * ax + fx.uz * ay;
-            if (i > 0) fx.four(false, x, y, z, middle, lx, ly, lz, tip, x + fx.rx * bx + fx.ux * by, y + fx.ry * bx + fx.uy * by, z + fx.rz * bx + fx.uz * by, tip, px, py, pz, tip);
-            lx = px;
-            ly = py;
-            lz = pz;
-        }
-    }
-
-    /** Small eight-sided gem that really turns. */
-    private void crystal(float x, float y, float z, float s, Dot d, int rgb, float a) {
-        if (s < 0.002f) return;
-        fx.particle(true, x, y, z, s * 3f, 0f, 0f, 0f, 0f, Fx.GLOW, Fx.a(0.4f * a, rgb));
-        fx.push();
-        fx.m.translate(x, y, z).rotateY(d.rot * 1.6f).rotateX(d.rot);
-        for (int i = 0; i < 4; i++) {
-            double p = i * Math.PI / 2, q = p + Math.PI / 2;
-            float ax = (float) Math.cos(p) * s * 0.62f, az = (float) Math.sin(p) * s * 0.62f, bx = (float) Math.cos(q) * s * 0.62f, bz = (float) Math.sin(q) * s * 0.62f;
-            int c = shade(rgb, i % 2 == 0 ? 1.3f : 1.08f);
-            fx.quad(ax, 0f, az, 0f, s * 1.5f, 0f, 0f, s * 1.5f, 0f, bx, 0f, bz, c, 0.7f, 0.65f);
-            fx.quad(bx, 0f, bz, 0f, -s * 1.5f, 0f, 0f, -s * 1.5f, 0f, ax, 0f, az, shade(rgb, 1f), 0.7f, 0.5f);
-        }
-        fx.pop();
-    }
-
-    // ------------------------------------------------------------------ trail
-
-    private record Past(double x, double y, double z, float h, float at) {
-    }
-
-    private final java.util.ArrayDeque<Past> wake = new java.util.ArrayDeque<>();
-
-    private void drawTrail(class_243 cam, float tick) {
-        var me = this.mc.field_1724;
-        class_243 p = me.method_30950(tick);
-        float life = (float) this.trailTime.getValue(), h = me.method_17682();
-        Past last = this.wake.peekLast();
-        if (last != null && Math.abs(last.x - p.field_1352) + Math.abs(last.y - p.field_1351) + Math.abs(last.z - p.field_1350) > 6) {
-            this.wake.clear();
-            last = null;
-        }
-        if (last == null || Math.abs(last.x - p.field_1352) + Math.abs(last.y - p.field_1351) + Math.abs(last.z - p.field_1350) > 0.05) this.wake.add(new Past(p.field_1352, p.field_1351, p.field_1350, h, this.clock));
-        while (!this.wake.isEmpty() && this.clock - this.wake.peekFirst().at > life) this.wake.pollFirst();
-        // in first person nothing may hang in front of the camera
-        if (this.wake.size() < 2) return;
-        fx.scene(0, 0, 0, 0f, bright, day);
-        boolean inside = this.mc.field_1690.method_31044() == class_5498.field_26664;
-        Past a = null;
-        for (Past b : this.wake) {
-            if (a != null) {
-                float fa = fade(a, life, p, inside), fb = fade(b, life, p, inside);
-                if (fa > 0.01f || fb > 0.01f) {
-                    int ca = tone(a.at * 0.9f), cb = tone(b.at * 0.9f);
-                    ribbon(false, a, b, cam, 0.06f, 0.5f, Fx.a(0.75f * fa, ca), Fx.a(0.75f * fb, cb), Fx.a(0.42f * fa, ca), Fx.a(0.42f * fb, cb));
-                    ribbon(false, a, b, cam, 0.5f, 0.98f, Fx.a(0.42f * fa, ca), Fx.a(0.42f * fb, cb), Fx.a(0.08f * fa, ca), Fx.a(0.08f * fb, cb));
-                    ribbon(true, a, b, cam, 0.05f, 0.075f, Fx.a(0.9f * fa, ca), Fx.a(0.9f * fb, cb), Fx.a(0.9f * fa, ca), Fx.a(0.9f * fb, cb));
-                    ribbon(true, a, b, cam, 0.965f, 0.98f, Fx.a(0.5f * fa, ca), Fx.a(0.5f * fb, cb), Fx.a(0.5f * fa, ca), Fx.a(0.5f * fb, cb));
-                }
-            }
-            a = b;
-        }
-    }
-
-    private float fade(Past q, float life, class_243 me, boolean inside) {
-        float k = 1f - (this.clock - q.at) / life;
-        double dx = q.x - me.field_1352, dy = q.y - me.field_1351, dz = q.z - me.field_1350;
-        float far = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        return smooth(k) * smooth((far - (inside ? 0.9f : 0.25f)) / 0.6f);
-    }
-
-    private void ribbon(boolean glow, Past a, Past b, class_243 cam, float low, float high, int la, int lb, int ha, int hb) {
-        float ax = (float) (a.x - cam.field_1352), ay = (float) (a.y - cam.field_1351), az = (float) (a.z - cam.field_1350), bx = (float) (b.x - cam.field_1352), by = (float) (b.y - cam.field_1351), bz = (float) (b.z - cam.field_1350);
-        fx.four(glow, ax, ay + a.h * low, az, la, bx, by + b.h * low, bz, lb, bx, by + b.h * high, bz, hb, ax, ay + a.h * high, az, ha);
-    }
-
-    // ------------------------------------------------------------------ target ring
-
-    private class_1309 marked;
-    private long markedAt;
-    private float markFade, markSize;
-
-    private void drawTarget(float dt, class_243 cam, float tick) {
+    private void drawMark(class_243 cam, float a, float dt, float tick) {
         class_1309 who = this.marked;
-        if (who == null) return;
-        boolean alive = this.target.getValue() && !who.method_29504() && !who.method_31481() && System.currentTimeMillis() - this.markedAt < 4000L && who.method_5858(this.mc.field_1724) < 400;
+        boolean alive = !who.method_29504() && !who.method_31481() && System.currentTimeMillis() - this.markedAt < 4000L && who.method_5858(this.mc.field_1724) < 400;
         this.markFade += ((alive ? 1f : 0f) - this.markFade) * Math.min(1f, dt * 8f);
         if (!alive && this.markFade < 0.02f) {
             this.marked = null;
             this.markFade = 0f;
             return;
         }
-        class_243 p = who.method_30950(tick);
-        float h = who.method_17682(), r = who.method_17681() * 0.5f + 0.32f;
-        this.markSize = this.markSize <= 0f ? r : this.markSize + (r - this.markSize) * Math.min(1f, dt * 10f);
-        r = this.markSize * (1.25f - 0.25f * this.markFade);
-        double turn = this.clock * 2.3;
-        float up = 0.5f - 0.5f * (float) Math.cos(turn), speed = (float) Math.sin(turn), a = this.markFade;
-        fx.scene(p.field_1352 - cam.field_1352, p.field_1351 - cam.field_1351, p.field_1350 - cam.field_1350, 0f, bright, day);
-        float y = 0.05f + (h - 0.1f) * up, tail = -speed * 0.55f * Math.min(1f, h);
-        final int n = 60;
-        for (int i = 0; i < n; i++) {
-            double p0 = i * Math.PI * 2 / n, p1 = (i + 1) * Math.PI * 2 / n;
-            int c0 = tone(i / (float) n), c1 = tone((i + 1) / (float) n);
-            float x0 = (float) Math.cos(p0) * r, z0 = (float) Math.sin(p0) * r, x1 = (float) Math.cos(p1) * r, z1 = (float) Math.sin(p1) * r;
-            fx.four(false, x0, y, z0, Fx.a(0.5f * a, c0), x1, y, z1, Fx.a(0.5f * a, c1), x1, y + tail, z1, Fx.a(0f, c1), x0, y + tail, z0, Fx.a(0f, c0));
-            fx.four(false, x0, y - 0.016f, z0, Fx.a(0.95f * a, shade(c0, 1.2f)), x1, y - 0.016f, z1, Fx.a(0.95f * a, shade(c1, 1.2f)), x1, y + 0.016f, z1, Fx.a(0.95f * a, shade(c1, 1.2f)), x0, y + 0.016f, z0, Fx.a(0.95f * a, shade(c0, 1.2f)));
-            fx.four(true, x0, y - 0.07f, z0, Fx.a(0f, c0), x1, y - 0.07f, z1, Fx.a(0f, c1), x1, y, z1, Fx.a(0.6f * a, c1), x0, y, z0, Fx.a(0.6f * a, c0));
-            fx.four(true, x0, y, z0, Fx.a(0.6f * a, c0), x1, y, z1, Fx.a(0.6f * a, c1), x1, y + 0.07f, z1, Fx.a(0f, c1), x0, y + 0.07f, z0, Fx.a(0f, c0));
+        TargetStyle style = TargetStyle.values()[this.mark.getModeIndex() - 1];
+        int c1 = main(), c2 = other();
+        if (style.natural1 != 0 && own()) {
+            c1 = style.natural1;
+            c2 = style.natural2;
         }
+        class_243 at = who.method_30950(tick);
+        Builder b = new Builder(this.fx, c1, c2, a * this.markFade, this.clock, true);
+        b.view = new double[3];
+        b.frame(Attach.CENTER.frame(Attach.Subject.standing(at.field_1352 - cam.field_1352, at.field_1351 - cam.field_1351, at.field_1350 - cam.field_1350, 0.0, who.method_17682())), 1.0);
+        style.create(new TargetParams(who.method_17681(), who.method_17682(), this.clock * 0.4 % 1000.0, 0.4, hold >= 0 ? 10 : this.clock - this.markSince)).build(b);
+    }
+
+    // ------------------------------------------------------------------ trail
+
+    private static final int[][] TRAIL_COLORS = {{0xB8BCC6, 0x8C93A6}, {0xE8F6FF, 0xA8D8FF}, {0xFF7A1E, 0xFFC94A}, {0xBFF2FF, 0xFFFFFF}, {0xFFE7A8, 0xB9A8FF}, {0x7CFFE8, 0xB07CFF}, {0x5CE1FF, 0xFF5CD1}};
+    private final TrailFx trails = new TrailFx();
+    private final Map<Integer, TrailFx.Emitter> emitters = new HashMap<>();
+
+    private TrailFx.Params trailParams() {
+        return new TrailFx.Params(this.trail.getModeIndex() - 1, this.trailAmount.getValue(), this.trailTime.getValue(), 1.0, 1.0, 1.0);
+    }
+
+    private void moveTrails(class_638 w, class_1657 me) {
+        TrailFx.Params params = trailParams();
+        this.trails.setCap((int) (1600 * this.trailAmount.getValue()));
+        int[] own = TRAIL_COLORS[params.style()];
+        float[] c1 = rgb(own() ? own[0] : main()), c2 = rgb(own() ? own[1] : other());
+        Set<Integer> here = new HashSet<>();
+        for (class_1657 p : w.method_18456()) {
+            if (p.method_7325() || p.method_5767() || !wants(p) || p.method_5858(me) > 48 * 48) continue;
+            here.add(p.method_5628());
+            this.trails.move(this.emitters.computeIfAbsent(p.method_5628(), k -> new TrailFx.Emitter()), params, this.clock, p.method_23317(), p.method_23318(), p.method_23321(), p.method_17682(), p.method_24828(), c1, c2);
+        }
+        this.emitters.keySet().retainAll(here);
+        this.trails.prune(this.clock);
     }
 
     // ------------------------------------------------------------------ every tick, every frame
 
     @EventListener
     public void onTick(TickEvent event) {
-        var me = this.mc.field_1724;
+        class_1657 me = this.mc.field_1724;
         class_638 w = this.mc.field_1687;
         if (me == null || w == null) {
             clear();
@@ -705,52 +644,68 @@ public final class VisualsModule extends Module {
             clear();
             this.world = w;
         }
-        Crosshair.tick(this);
-        if (this.rings.getValue()) {
+        if (this.jump.getModeIndex() > 0) {
             long now = System.currentTimeMillis();
-            if (this.ringWho.getValue() == Who.Me) watch(me, now);
-            else for (class_1657 p : w.method_18456()) if (p == me || p.method_5858(me) < 48 * 48) watch(p, now);
+            for (class_1657 p : w.method_18456()) if (wants(p) && p.method_5858(me) < 48 * 48) watch(p, now);
             if (this.steps.size() > 200) this.steps.clear();
         }
-        class_2338 at = class_2338.method_49637(me.method_23317(), me.method_23318() + 1.0, me.method_23321());
-        float sky = w.method_8314(class_1944.field_9284, at) / 15f, block = w.method_8314(class_1944.field_9282, at) / 15f;
-        double h = Math.cos((w.method_8532() % 24000L - 6000L) / 24000.0 * Math.PI * 2);
-        float sun = (float) Math.max(0.0, Math.min(1.0, h * 2.2 + 0.55));
-        this.day += (sun * sky - this.day) * 0.2f;
-        this.bright += (Math.max(0.5f, Math.max(sky * (0.34f + 0.66f * sun), block * 0.92f)) - this.bright) * 0.2f;
+        if (this.trail.getModeIndex() > 0) moveTrails(w, me);
+        else if (!this.trails.particles.isEmpty()) this.trails.clear();
+        if (this.moves.size() > 200) this.moves.clear();
     }
 
     /** Tests only. */
     static int shown;
+    static Runnable behind;
 
     @EventListener
     public void onRender(Render3DEvent event) {
-        Fx.warmUp();
         long now = System.nanoTime();
         float dt = Math.min(0.1f, (now - this.frame) / 1.0e9f);
         this.frame = now;
         if (this.mc.method_1493()) dt = 0f;
         this.clock += dt;
-        if (this.mc.field_1724 == null || this.mc.field_1687 == null || !Fx.ready() || !HalloweenSky.hasMatrices()) return;
-        boolean trailing = this.trail.getValue() && !this.mc.field_1724.method_7325();
-        if (!trailing) this.wake.clear();
-        boolean hats = worn() != Hat.NONE && !this.heads.isEmpty();
-        if (!hats && !trailing && this.ringList.isEmpty() && this.dots.isEmpty() && this.marked == null) return;
+        class_1657 me = this.mc.field_1724;
+        if (me == null || this.mc.field_1687 == null || !LookFx.ready()) return;
+        boolean worn = !this.mounts.isEmpty(), auras = this.aura.getModeIndex() > 0, trailing = this.trail.getModeIndex() > 0 && !this.trails.particles.isEmpty();
+        boolean marking = this.marked != null && this.mark.getModeIndex() > 0, jumping = this.jump.getModeIndex() > 0 && !this.circles.isEmpty(), popping = this.totem.getModeIndex() > 0 && !this.pops.isEmpty(), hitting = this.hit.getModeIndex() > 0 && !this.hits.isEmpty();
+        if (!worn && !auras && !trailing && !marking && !jumping && !popping && !hitting && behind == null) return;
         class_243 cam = RenderUtils.getCamera().method_71156();
-        Fx.wantWorld = false;
-        Fx.wantModels = hats && worn() != Hat.GLOW_CONE;
+        float a = strength(), tick = event.tickDelta;
         this.fx.begin();
-        if (hats) {
-            class_243 me = this.mc.field_1724.method_30950(event.tickDelta);
-            this.fx.scene(me.field_1352 - cam.field_1352, me.field_1351 - cam.field_1351, me.field_1350 - cam.field_1350, 0f, this.bright, this.day);
-            this.fx.land = 0x7A6A50;
-            hats(dt);
+        if (behind != null) behind.run();
+        if (worn) for (Mount m : this.mounts) {
+            if (this.headwear.getModeIndex() > 0) headwear(m, a);
+            if (this.wings.getModeIndex() > 0) wings(m, a, dt, tick, cam);
         }
-        drawRings(dt, cam);
-        if (trailing) drawTrail(cam, event.tickDelta);
-        drawTarget(dt, cam, event.tickDelta);
-        if (!this.dots.isEmpty()) drawDots(dt, cam);
-        this.fx.end();
+        if (auras) {
+            boolean inside = this.mc.field_1690.method_31044() == class_5498.field_26664 && this.mc.method_1560() == me;
+            for (class_1657 p : this.mc.field_1687.method_18456()) {
+                if (!wants(p) || p.method_7325() || p.method_5767() || p == me && inside && !this.auraFirst.getValue() || p.method_5858(me) > 48 * 48) continue;
+                aura(p, a, dt, tick, cam);
+            }
+        }
+        if (marking) drawMark(cam, a, dt, tick);
+        if (jumping) drawCircles(cam, a);
+        if (popping) drawPops(cam, a, tick);
+        if (trailing) this.trails.emit(TrailFx.worldSink(this.fx.effect(LookFx.TRAIL)), this.clock, new double[]{cam.field_1352, cam.field_1351, cam.field_1350}, this.fx.right, this.fx.up, a * 0.9, 1.0, 1.0);
+        if (hitting) drawHits(cam, a);
+        this.fx.end((float) (this.clock % 3600.0), Math.max(0, this.jump.getModeIndex() - 1), other());
         shown = this.fx.quads;
+    }
+
+    /** Tests only. */
+    void testCircle(double x, double y, double z) {
+        circle(x, y, z, 1f);
+    }
+
+    /** Tests only. */
+    void testClear() {
+        clear();
+    }
+
+    /** Tests only. */
+    LookFx fx() {
+        return this.fx;
     }
 }

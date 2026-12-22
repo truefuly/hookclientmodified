@@ -32,12 +32,6 @@ public abstract class VanillaHudMixin {
     private void hook$frame(class_332 ctx, class_9779 tick, Operation<Void> original) {
         VanillaHud.newFrame();
         original.call(ctx, tick);
-        hook.killfx.VisualsModule.crosshair(ctx);
-    }
-
-    @WrapMethod(method = "method_1736(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V", remap = false)
-    private void hook$crosshair(class_332 ctx, class_9779 tick, Operation<Void> original) {
-        if (!hook.killfx.VisualsModule.ownCrosshair()) original.call(ctx, tick);
     }
 
     @WrapMethod(method = "method_70837(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V", remap = false)

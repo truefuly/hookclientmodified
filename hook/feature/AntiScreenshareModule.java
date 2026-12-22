@@ -18,7 +18,9 @@ import org.lwjgl.system.windows.User32;
  *     game window and is excluded from screen capture (Windows "WDA_EXCLUDEFROMCAPTURE") - that is what you see;
  *  2. then the frame is drawn again with every client visual switched off, and that clean frame goes to the real
  *     game window - that is what OBS, Discord, screenshots and screen shares see.
- * Windows 10 (2004) or newer, windowed / borderless only. Costs about half the FPS while on.
+ * Windows 10 (2004) or newer. Real fullscreen is turned into borderless while it is on.
+ * The second mode (Stream Window) works the other way round: the game window stays as it is, also in real fullscreen,
+ * and a second normal window behind it shows the clean frame for OBS or Discord.
  */
 public final class AntiScreenshareModule extends Module {
     static AntiScreenshareModule instance;
@@ -53,10 +55,24 @@ public final class AntiScreenshareModule extends Module {
     private int coverCheck;
     private boolean excluded;
     private int ox = Integer.MIN_VALUE, oy, ow, oh;
-    private boolean failed;
+    private boolean failed, testShown, streaming;
+    private long nextAffinity;
     public static String status = "off";
 
-    final hook.module.setting.NumberSetting captureFps = new hook.module.setting.NumberSetting(EncryptedString.of("Capture FPS"), 10.0, 240.0, 30.0, 5.0);
+    public enum Mode {
+        Overlay("Same Window"), Window("Stream Window");
+        private final String name;
+
+        Mode(String name) { this.name = name; }
+
+        @Override
+        public String toString() { return this.name; }
+    }
+
+    static final String STREAM_TITLE = "Minecraft Stream";
+    final hook.module.setting.ModeSetting<Mode> mode = new hook.module.setting.ModeSetting<>(EncryptedString.of("Mode"), Mode.Overlay, Mode.class);
+    final hook.module.setting.BooleanSetting preview = new hook.module.setting.BooleanSetting(EncryptedString.of("Show What Viewers See"), false);
+    final hook.module.setting.NumberSetting captureFps = new hook.module.setting.NumberSetting(EncryptedString.of("Capture FPS"), 10.0, 120.0, 60.0, 5.0);
     final hook.module.setting.BooleanSetting hideCursor = new hook.module.setting.BooleanSetting(EncryptedString.of("Hide Mouse In Menus"), true);
     private static final int CURSOR = 0x33001, CURSOR_NORMAL = 0x34001, CURSOR_HIDDEN = 0x34002;
     private boolean cursorHidden;
@@ -70,7 +86,10 @@ public final class AntiScreenshareModule extends Module {
     /** Whether the text that is being shown right now was written by the client (and not by the server or the game). */
     public static boolean fromClient() {
         try {
-            return StackWalker.getInstance().walk(s -> s.limit(10).anyMatch(f -> f.getClassName().startsWith("hook.") && !f.getClassName().startsWith("hook.mixin.")));
+            return StackWalker.getInstance().walk(s -> s.limit(10).anyMatch(f -> {
+                String n = f.getClassName();
+                return n.startsWith("hook.") && !n.startsWith("hook.mixin.") && !n.startsWith("hook.phone.mixin.") || n.startsWith("com.corz.") || n.startsWith("ai.auth.");
+            }));
         } catch (Throwable t) {
             return false;
         }
@@ -98,10 +117,12 @@ public final class AntiScreenshareModule extends Module {
     private long lastClean;
 
     public AntiScreenshareModule() {
-        super(EncryptedString.of("Anti Screenshare"), EncryptedString.of("Screen recordings, screenshots and Discord/OBS shares only see the plain game - no client GUI, HUD, ESP, name tags, client chat messages or menu cursor. You still see everything. Windowed/borderless, Windows 10 2004+. Capture FPS keeps the cost low."), -1, Category.MISC);
-        this.captureFps.setDescription(EncryptedString.of("How often the clean frame for recordings is drawn per second. Lower = more FPS for you. Discord streams at 30, OBS usually 60. 240 = every frame"));
-        this.hideCursor.setDescription(EncryptedString.of("While a client menu is open, recordings do not see your mouse moving around over the game either"));
-        this.addSettings(this.captureFps, this.hideCursor);
+        super(EncryptedString.of("Stream Proof"), EncryptedString.of("Viewers in OBS, Discord, screenshots and recordings only see the plain game. You still see everything."), -1, Category.MISC);
+        this.mode.setDescription(EncryptedString.of("Same Window: share the game as always. Stream Window: share the extra window \"" + STREAM_TITLE + "\" instead, it also works in real fullscreen"));
+        this.preview.setDescription(EncryptedString.of("Shows a small live picture of what your viewers get, only for you (Same Window mode)"));
+        this.captureFps.setDescription(EncryptedString.of("How smooth it is for viewers. Lower gives you more FPS. Discord streams at 30, OBS usually at 60"));
+        this.hideCursor.setDescription(EncryptedString.of("Viewers do not see your mouse while a client menu is open"));
+        this.addSettings(this.mode, this.captureFps, this.preview, this.hideCursor);
         instance = this;
     }
 
@@ -110,7 +131,7 @@ public final class AntiScreenshareModule extends Module {
         AntiScreenshareModule m = instance;
         if (m == null) return true;
         double fps = m.captureFps.getValue();
-        if (fps >= 240.0) return true;
+        if (m.window()) return System.nanoTime() - m.lastClean >= (long) (1.0e9 / Math.max(1.0, fps));
         var c = m.cleanCache;
         if (c == null || c.isClosed() || c.getWidth(0) != w || c.getHeight(0) != h) return true;
         return System.nanoTime() - m.lastClean >= (long) (1.0e9 / Math.max(1.0, fps));
@@ -123,7 +144,6 @@ public final class AntiScreenshareModule extends Module {
         // steady pacing: next capture frame is due one interval after the last one, without drifting
         long now = System.nanoTime(), iv = (long) (1.0e9 / Math.max(1.0, m.captureFps.getValue()));
         m.lastClean = now - m.lastClean > 2 * iv ? now : m.lastClean + iv;
-        if (m.captureFps.getValue() >= 240.0) { m.freeCache(); return; }
         var dev = com.mojang.blaze3d.systems.RenderSystem.getDevice();
         var c = m.cleanCache;
         if (c == null || c.isClosed() || c.getWidth(0) != w || c.getHeight(0) != h) {
@@ -133,6 +153,31 @@ public final class AntiScreenshareModule extends Module {
                 com.mojang.blaze3d.textures.TextureFormat.RGBA8, w, h, 1, 1);
         }
         dev.createCommandEncoder().copyTextureToTexture(main, c, 0, 0, 0, 0, 0, w, h);
+    }
+
+    private boolean window() {
+        return this.mode.isMode(Mode.Window);
+    }
+
+    /** Stream Window mode: the clean frame goes into the second window, the game keeps the normal one. */
+    public static boolean windowMode() {
+        AntiScreenshareModule m = instance;
+        return m != null && m.window();
+    }
+
+    /** Stream Window mode: keeps the normal frame while the clean one is drawn over it. */
+    public static void saveFull(com.mojang.blaze3d.textures.GpuTexture main, int w, int h) {
+        AntiScreenshareModule m = instance;
+        long before = m.lastClean;
+        storeClean(main, w, h);
+        m.lastClean = before;
+    }
+
+    /** Stream Window mode: the clean frame (now in the main target) goes to the viewers. */
+    public static void stream(int tex, int w, int h) {
+        long now = System.nanoTime(), iv = (long) (1.0e9 / Math.max(1.0, instance.captureFps.getValue()));
+        instance.lastClean = now - instance.lastClean > 2 * iv ? now : instance.lastClean + iv;
+        afterFullFrame(tex, w, h);
     }
 
     /** Puts the last clean frame back into the main target so the game window (what recorders see) stays clean. */
@@ -261,7 +306,7 @@ public final class AntiScreenshareModule extends Module {
     /** Test only: lets the overlay show up in screen captures, to check what the player sees. */
     static void testVisible(boolean visible) {
         AntiScreenshareModule m = instance;
-        if (m != null && m.overlayHwnd != 0L) setAffinity(m.overlayHwnd, visible ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE);
+        if (m != null && m.overlayHwnd != 0L) { m.testShown = visible; setAffinity(m.overlayHwnd, visible ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE); }
     }
 
     private void freeLayer() {
@@ -310,7 +355,7 @@ public final class AntiScreenshareModule extends Module {
             if (!m.isEnabled() || m.failed) { m.destroy(); return; }
             m.present(colorTexId, texW, texH);
         } catch (Throwable t) {
-            System.err.println("[AntiScreenshare] " + t);
+            System.err.println("[Stream Proof] " + t);
             try { m.destroy(); } catch (Throwable ignored) {}
             long now = System.currentTimeMillis();
             if (now - m.lastError > 30_000L) m.errors = 0;
@@ -328,8 +373,14 @@ public final class AntiScreenshareModule extends Module {
     private static void warn(Throwable t) {
         class_310 mc = class_310.method_1551();
         mc.execute(() -> {
-            if (mc.field_1724 != null) mc.field_1724.method_7353(net.minecraft.class_2561.method_43470("\u00a7c[Anti Screenshare] \u00a7fdoes not work right now - recordings CAN see the client! Turn it off and on again. (" + t.getMessage() + ")"), false);
+            say("\u00a7cStream Proof stopped working. \u00a7fViewers CAN see the client now! Turn it off and on again, or try the mode Stream Window. (" + t.getMessage() + ")");
         });
+    }
+
+    /** A chat line only you see (it is left out of the clean frame too). */
+    private static void say(String text) {
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1724 != null) mc.field_1724.method_7353(net.minecraft.class_2561.method_43470(text), false);
     }
 
     /** Called every frame when the module is off, to clean up. */
@@ -344,13 +395,14 @@ public final class AntiScreenshareModule extends Module {
 
     private void create() {
         long main = this.mainHandle();
+        this.streaming = this.window();
         GLFW.glfwDefaultWindowHints();
         GLFW.glfwWindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_OPENGL_API);
         GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 3);
         GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 2);
         GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_CORE_PROFILE);
         GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
-        GLFW.glfwWindowHint(GLFW.GLFW_DECORATED, GLFW.GLFW_FALSE);
+        GLFW.glfwWindowHint(GLFW.GLFW_DECORATED, this.streaming ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
         GLFW.glfwWindowHint(GLFW.GLFW_RESIZABLE, GLFW.GLFW_FALSE);
         GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
         GLFW.glfwWindowHint(GLFW.GLFW_FOCUS_ON_SHOW, GLFW.GLFW_FALSE);
@@ -361,16 +413,17 @@ public final class AntiScreenshareModule extends Module {
         GLFW.glfwWindowHint(GLFW.GLFW_AUTO_ICONIFY, GLFW.GLFW_FALSE);
         int[] w = new int[1], h = new int[1];
         GLFW.glfwGetWindowSize(main, w, h);
-        this.overlay = GLFW.glfwCreateWindow(Math.max(1, w[0]), Math.max(1, h[0]), "HookOverlay", 0L, main);
+        this.overlay = GLFW.glfwCreateWindow(Math.max(1, w[0]), Math.max(1, h[0]), this.streaming ? STREAM_TITLE : "HookOverlay", 0L, main);
         this.singleBuffered = this.overlay != 0L && !AntiScreenshareTest.FORCE_DOUBLE;
         if (this.overlay == 0L) {
             GLFW.glfwWindowHint(GLFW.GLFW_DOUBLEBUFFER, GLFW.GLFW_TRUE);
-            this.overlay = GLFW.glfwCreateWindow(Math.max(1, w[0]), Math.max(1, h[0]), "HookOverlay", 0L, main);
+            this.overlay = GLFW.glfwCreateWindow(Math.max(1, w[0]), Math.max(1, h[0]), this.streaming ? STREAM_TITLE : "HookOverlay", 0L, main);
         }
         GLFW.glfwDefaultWindowHints();
         if (this.overlay == 0L) throw new IllegalStateException("overlay window could not be created");
         this.overlayHwnd = GLFWNativeWin32.glfwGetWin32Window(this.overlay);
         long mainHwnd = GLFWNativeWin32.glfwGetWin32Window(main);
+        if (!this.streaming) {
         // owned by the game window: stays right above it, minimises with it, never shows in the taskbar or takes focus
         User32.SetWindowLongPtr(this.overlayHwnd, GWLP_HWNDPARENT, mainHwnd);
         long ex = User32.GetWindowLongPtr(this.overlayHwnd, GWL_EXSTYLE);
@@ -389,6 +442,7 @@ public final class AntiScreenshareModule extends Module {
         this.hitCheckIn = 5;
         this.excluded = setAffinity(this.overlayHwnd, WDA_EXCLUDEFROMCAPTURE);
         if (!this.excluded) throw new IllegalStateException("Windows refused to hide the overlay from capture (needs Windows 10 2004+)");
+        }
         long prev = GLFW.glfwGetCurrentContext();
         org.lwjgl.opengl.GLCapabilities mainCaps = org.lwjgl.opengl.GL.getCapabilities();
         GLFW.glfwMakeContextCurrent(this.overlay);
@@ -401,6 +455,7 @@ public final class AntiScreenshareModule extends Module {
         this.presentPeriod = presentPeriodNs();
         this.lastPresent = 0L;
         status = "on";
+        say(this.streaming ? "\u00a7aStream Proof is on. \u00a7fShare the window \"" + STREAM_TITLE + "\" in OBS or Discord, not the game." : "\u00a7aStream Proof is on. \u00a7fViewers only see the plain game.");
         if (AntiScreenshareTest.ENABLED) System.out.println("ASTEST overlay created singleBuffered=" + this.singleBuffered);
     }
 
@@ -504,7 +559,7 @@ public final class AntiScreenshareModule extends Module {
         long ex = User32.GetWindowLongPtr(this.overlayHwnd, GWL_EXSTYLE);
         User32.SetWindowLongPtr(this.overlayHwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED | WS_EX_TRANSPARENT);
         User32.SetLayeredWindowAttributes(this.overlayHwnd, 0, (byte) 255, User32.LWA_ALPHA);
-        System.err.println("[AntiScreenshare] click-through needed the layered fallback");
+        System.err.println("[Stream Proof] click-through needed the layered fallback");
     }
 
     private static boolean setAffinity(long hwnd, int affinity) {
@@ -513,8 +568,26 @@ public final class AntiScreenshareModule extends Module {
         return JNI.callPI(hwnd, affinity, fn) != 0;
     }
 
+    /** Windows can forget that the overlay is hidden from recordings. Checked every second, put right at once. */
+    private void checkHidden() {
+        if (this.testShown || System.nanoTime() < this.nextAffinity) return;
+        this.nextAffinity = System.nanoTime() + 1_000_000_000L;
+        long fn = User32.getLibrary().getFunctionAddress("GetWindowDisplayAffinity");
+        if (fn == 0L) return;
+        try (org.lwjgl.system.MemoryStack st = org.lwjgl.system.MemoryStack.stackPush()) {
+            java.nio.IntBuffer now = st.mallocInt(1);
+            if (JNI.callPPI(this.overlayHwnd, org.lwjgl.system.MemoryUtil.memAddress(now), fn) != 0 && now.get(0) == WDA_EXCLUDEFROMCAPTURE) return;
+        }
+        if (!setAffinity(this.overlayHwnd, WDA_EXCLUDEFROMCAPTURE)) throw new IllegalStateException("Windows shows the overlay to recordings");
+    }
+
     private void present(int tex, int texW, int texH) {
         long main = this.mainHandle();
+        if (this.overlay != 0L && this.streaming != this.window()) this.destroy();
+        if (this.window()) {
+            this.presentStream(main, tex, texW, texH);
+            return;
+        }
         if (GLFW.glfwGetWindowAttrib(main, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE || GLFW.glfwGetWindowAttrib(main, GLFW.GLFW_VISIBLE) == GLFW.GLFW_FALSE) {
             this.cursor(main, false);
             if (this.overlay != 0L) GLFW.glfwHideWindow(this.overlay);
@@ -523,6 +596,7 @@ public final class AntiScreenshareModule extends Module {
         }
         this.keepBorderless(main);
         if (this.overlay == 0L) this.create();
+        this.checkHidden();
         this.cursor(main, CLIENT_SCREEN && this.hideCursor.getValue());
         // follow the game window's client area exactly
         int[] x = new int[1], y = new int[1], w = new int[1], h = new int[1];
@@ -542,6 +616,38 @@ public final class AntiScreenshareModule extends Module {
         if (!moved && nowNs - this.lastPresent < this.presentPeriod) return;
         this.lastPresent = nowNs - this.lastPresent > 4 * this.presentPeriod ? nowNs : this.lastPresent + this.presentPeriod;
 
+        this.blit(main, tex, texW, texH);
+    }
+
+    /** The second window: a normal one behind the game, as big as the game, that OBS and Discord can pick. */
+    private void presentStream(long main, int tex, int texW, int texH) {
+        this.cursor(main, false);
+        if (this.overlay == 0L) this.create();
+        if (GLFW.glfwWindowShouldClose(this.overlay)) {
+            this.destroy();
+            this.toggle(false);
+            say("\u00a7eStream Proof is off, \u00a7fyou closed its window.");
+            return;
+        }
+        int[] w = new int[1], h = new int[1];
+        GLFW.glfwGetWindowSize(main, w, h);
+        if (w[0] > 0 && h[0] > 0 && (w[0] != this.ow || h[0] != this.oh)) {
+            this.ow = w[0]; this.oh = h[0];
+            GLFW.glfwSetWindowSize(this.overlay, w[0], h[0]);
+        }
+        if (GLFW.glfwGetWindowAttrib(this.overlay, GLFW.GLFW_VISIBLE) == GLFW.GLFW_FALSE) {
+            int[] x = new int[1], y = new int[1];
+            GLFW.glfwGetWindowPos(main, x, y);
+            GLFW.glfwSetWindowPos(this.overlay, x[0] + 24, y[0] + 24);
+            GLFW.glfwShowWindow(this.overlay);
+            // behind the game, without taking the focus
+            User32.SetWindowPos(this.overlayHwnd, GLFWNativeWin32.glfwGetWin32Window(main), 0, 0, 0, 0, User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
+        }
+        this.blit(main, tex, texW, texH);
+    }
+
+    /** Draws a picture of the game into the second window. */
+    private void blit(long main, int tex, int texW, int texH) {
         // make sure the game's GL work on the frame is submitted before the other context reads it
         long fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         GL11.glFlush();
@@ -559,7 +665,9 @@ public final class AntiScreenshareModule extends Module {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, 0);
             GL11.glViewport(0, 0, fw[0], fh[0]);
             GL30.glBlitFramebuffer(0, 0, texW, texH, 0, 0, fw[0], fh[0], GL11.GL_COLOR_BUFFER_BIT, texW == fw[0] && texH == fh[0] ? GL11.GL_NEAREST : GL11.GL_LINEAR);
+            if (!this.streaming && this.preview.getValue()) this.drawPreview(fw[0], fh[0]);
             if (this.cursorHidden) this.drawCursor(main, fw[0], fh[0]);
+            if (AntiScreenshareLeakTest.ON) AntiScreenshareLeakTest.window(fw[0], fh[0]);
             if (AntiScreenshareTest.ENABLED) AntiScreenshareTest.overlayProbe(fw[0], fh[0]);
             GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, 0, 0);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);
@@ -573,6 +681,20 @@ public final class AntiScreenshareModule extends Module {
             // the game must not overwrite the frame before the overlay has read it
             if (back != 0L) { GL32.glWaitSync(back, 0, GL32.GL_TIMEOUT_IGNORED); GL32.glDeleteSync(back); }
         }
+    }
+
+    /** The small live picture of what viewers get, in the top right corner with a thin frame. */
+    private void drawPreview(int fw, int fh) {
+        var c = this.cleanCache;
+        if (c == null || c.isClosed() || !(c instanceof net.minecraft.class_10868 gl)) return;
+        int w = fw / 4, h = fh / 4, x = fw - w - 12, y = fh - h - 12, b = Math.max(1, fh / 540);
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(x - b, y - b, w + 2 * b, h + 2 * b);
+        GL11.glClearColor(0.9f, 0.25f, 0.25f, 1.0f);
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.method_68427(), 0);
+        GL30.glBlitFramebuffer(0, 0, c.getWidth(0), c.getHeight(0), x, y, x + w, y + h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
     }
 
     /** A client screen is open this frame (recordings see the game without it). */

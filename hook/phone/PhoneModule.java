@@ -11,8 +11,6 @@ import hook.module.setting.BindSetting;
 import hook.module.setting.BooleanSetting;
 import hook.module.setting.NumberSetting;
 import hook.utils.EncryptedString;
-import java.net.http.HttpClient;
-import java.util.UUID;
 
 /**
  * Hook Phone: the module around the phone. The phone itself (screen, apps, calls, camera) is the library
@@ -82,6 +80,16 @@ public final class PhoneModule extends Module {
         }
 
         @Override
+        public boolean hidden() {
+            return hook.feature.AntiScreenshareModule.CLEAN_PASS;
+        }
+
+        @Override
+        public void drew() {
+            hook.feature.AntiScreenshareModule.drew(true);
+        }
+
+        @Override
         public void ensureOn() {
             if (instance != null && !instance.isEnabled()) instance.setEnabled(true);
         }
@@ -94,21 +102,6 @@ public final class PhoneModule extends Module {
         @Override
         public float[] hudPos(float w, float h, int sw, int sh) {
             return hook.feature.HudModule.phonePos(w, h, sw, sh);
-        }
-
-        @Override
-        public String base() {
-            return hook.manager.ConfigShare.base();
-        }
-
-        @Override
-        public HttpClient client() throws Exception {
-            return hook.manager.ConfigShare.client();
-        }
-
-        @Override
-        public boolean user(UUID id) {
-            return hook.manager.HookUsers.uses(id);
         }
     }
 

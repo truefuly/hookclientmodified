@@ -465,6 +465,7 @@ final class CartPlanner {
         class_746 p = mc().field_1724;
         float[] a = aimAt(p.method_33571(), at);
         if (REAL_ROTATE) { CartHuman.turnTo(p, a); return; }
+        a = hook.utils.MouseTurn.near(p, a[0], a[1]);
         mc().method_1562().method_52787(new class_2828.class_2831(a[0], a[1], p.method_24828(), p.field_5976));
     }
 
@@ -559,6 +560,7 @@ final class CartPlanner {
                 return;
             }
             float yaw = p.method_36454(), pitch = p.method_36455();
+            a = hook.utils.MouseTurn.near(p, a[0], a[1]);
             p.method_36456(a[0]);
             p.method_36457(a[1]);
             if (mc().field_1761.method_2919((class_1657) p, class_1268.field_5808).method_23665()) p.method_6104(class_1268.field_5808);

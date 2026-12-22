@@ -68,8 +68,6 @@ public final class HookUiController {
     private final Map<Setting, float[]> tracks = new IdentityHashMap<Setting, float[]>();
     private final Random random = new Random();
     private final HalloweenGhostOverlay halloween = new HalloweenGhostOverlay();
-    private final ChristmasDecor christmas = new ChristmasDecor();
-    private float xm;
     private float hw;
     private Category tab = Category.values()[0];
     private Module page;
@@ -120,15 +118,6 @@ public final class HookUiController {
     private float tipX;
     private float tipY;
     private static final Object THEME_GRID = new Object();
-    private float customAppear;
-
-    private static Setting[] customColors() {
-        return new Setting[]{hook.module.modules.client.Hook.customAccent, hook.module.modules.client.Hook.customBackground, hook.module.modules.client.Hook.customPanels, hook.module.modules.client.Hook.customGlow};
-    }
-
-    private static boolean isCustomColor(Object o) {
-        return List.of(customColors()).contains(o);
-    }
     private static final Object SKY_VIEW = new Object();
     private static final Object LOBBY_GRID = new Object();
 
@@ -161,10 +150,7 @@ public final class HookUiController {
             if (sel > 0.01f) ui.shadow(tx, ty, tileW, tileH, this.d(14.0f), this.d(16.0f), UiPalette.accent(0.14f * sel));
             ui.round(tx, ty, tileW, tileH, this.d(14.0f), UiRenderer.white(0.035f + 0.03f * hover + 0.03f * sel));
             float px = tx + this.d(6.0f), py = ty + this.d(6.0f), pw = tileW - this.d(12.0f), ph = pw * 9.0f / 16.0f;
-            boolean cross = card.picture.startsWith("cross:");
-            UiTextureData picture = cross ? null : card.picture.startsWith("sky:") ? skyPicture(Integer.parseInt(card.picture.substring(4))) : UiImageCache.picture(card.picture);
-            if (cross) this.crossPicture(ui, Integer.parseInt(card.picture.substring(6)), px, py, pw, ph);
-            else
+            UiTextureData picture = card.picture.startsWith("sky:") ? skyPicture(Integer.parseInt(card.picture.substring(4))) : UiImageCache.picture(card.picture);
             // switched off: a little darker
             if (picture != null) ui.texture(picture, px, py, pw, ph, UiRenderer.argb(1.0f, (int) (150 + 105 * Math.max(sel, hover * 0.7f)), (int) (150 + 105 * Math.max(sel, hover * 0.7f)), (int) (154 + 101 * Math.max(sel, hover * 0.7f))));
             else ui.rect(px, py, pw, ph, UiRenderer.white(0.05f));
@@ -185,37 +171,13 @@ public final class HookUiController {
         return new Cards(big ? "kb" : "ks", out, 3);
     }
 
-    private static Cards hatCards(hook.killfx.VisualsModule v) {
+    private static Cards lookCards(hook.killfx.VisualsModule v, ModeSetting<?> list) {
         ArrayList<Card> out = new ArrayList<>();
-        for (hook.killfx.VisualsModule.Hat h : hook.killfx.VisualsModule.Hat.values())
-            if (h.part != null) out.add(new Card(prettyEnum(h.name()), "", "hats/" + h.part + ".jpg", () -> v.worn() == h, () -> {
-                v.hat.setMode(v.worn() == h && v.isEnabled() ? hook.killfx.VisualsModule.Hat.NONE : h);
-                hook.killfx.VisualsModule.picked(v.hat);
-            }));
-        return new Cards("hat", out, 4);
-    }
-
-    private static Cards crossCards(hook.killfx.VisualsModule v) {
-        ArrayList<Card> out = new ArrayList<>();
-        for (hook.killfx.Crosshair.Style s : hook.killfx.Crosshair.Style.values())
-            out.add(new Card(prettyEnum(s.name()), "", "cross:" + s.ordinal(), () -> v.crossStyle.getValue() == s, () -> {
-                v.crossStyle.setMode(s);
-                v.crosshair.setValue(true);
-                hook.killfx.VisualsModule.picked(v.crossStyle);
-            }));
-        return new Cards("cross", out, 5);
-    }
-
-    /** The crosshair of this card with the size and colour you picked, on a piece of landscape. */
-    private void crossPicture(UiRenderer ui, int style, float x, float y, float w, float h) {
-        hook.killfx.VisualsModule v = hook.killfx.VisualsModule.get();
-        ui.rect(x, y, w, h * 0.56f, 0xFF7FA9D8);
-        ui.rect(x, y + h * 0.56f, w, h * 0.44f, 0xFF5E8F4A);
-        float px = Math.max(1.0f, (float) Math.round(this.d(1.35f))), cx = Math.round(x + w / 2.0f), cy = Math.round(y + h / 2.0f);
-        ui.pushClip(x, y, w, h);
-        for (hook.killfx.Crosshair.Run r : v.runs(hook.killfx.Crosshair.Style.values()[style]))
-            ui.rect(cx + r.x0() * px, cy + r.y() * px, (r.x1() - r.x0()) * px, px, r.alpha() << 24 | (r.outline() ? 0x08080A : v.crossRgb()));
-        ui.popClip();
+        for (int i = 1; i < list.getPossibleValues().size(); i++) {
+            int at = i;
+            out.add(new Card(prettyEnum(String.valueOf(list.getPossibleValues().get(i))), "", v.picture(list, i), () -> list.getModeIndex() == at && v.isEnabled(), () -> v.pick(list, at)));
+        }
+        return new Cards("look" + list.getName(), out, 4);
     }
 
     public HookUiController(UiDataSource var1) {
@@ -300,8 +262,7 @@ public final class HookUiController {
         this.wy = Math.round(((float)var3 - WIN_H * this.u) / 2.0f + this.offY * this.u);
         this.applySlide();
         this.applyColorDrag();
-        this.hw = UiPalette.halloween();
-        this.xm = UiPalette.christmas();
+        this.hw = 0.0f;
         float[] var13 = new float[]{0.0f, 0.0f};
         float var14 = this.host.shakeStrength();
         if (this.hw > 0.003f && var14 > 0.0f) {
@@ -316,11 +277,6 @@ public final class HookUiController {
         if (false) {
             var1.pushAlpha(var12);
             this.halloween.background(var1, var2, var3, this.time, this.dt, this.hw, new float[]{this.wx, this.wy, this.d(WIN_W), this.d(WIN_H)});
-            var1.popAlpha();
-        }
-        if (this.xm > 0.003f) {
-            var1.pushAlpha(var12);
-            this.christmas.background(var1, var2, var3, this.time, this.dt, this.xm, this.u);
             var1.popAlpha();
         }
         var1.popTransform();
@@ -370,7 +326,7 @@ public final class HookUiController {
         float var4 = Math.max(this.sw, this.sh);
         float var5 = UiPalette.lightAmount();
         float var6 = this.time;
-        float mt = UiPalette.matte();
+        float mt = 0.0f;
         if (mt > 0.001f) var1.rect(-var3, -var3, (float)this.sw + 2.0f * var3, (float)this.sh + 2.0f * var3, UiPalette.matteColor(mt));
         float var7 = (1.0f - 0.55f * UiPalette.clear()) * (1.0f - mt);
         var1.glow((float)this.sw * (0.28f + 0.16f * (float)Math.sin((double)var6 * 0.031)), (float)this.sh * (0.3f + 0.14f * (float)Math.cos((double)var6 * 0.026)), var4 * 0.62f, UiPalette.light(0.05f * var5 * var7));
@@ -395,7 +351,7 @@ public final class HookUiController {
                 this.particles.add(var4);
             }
         }
-        var1.pushAlpha(var2 * (1.0f - UiPalette.matte()));
+        var1.pushAlpha(var2 * 1.0f);
         float var17 = this.hw;
         for (UiParticleState var5 : this.particles) {
             var5.y -= var5.speed * this.dt * (1.0f + 0.5f * var17);
@@ -465,7 +421,6 @@ public final class HookUiController {
         float var5 = this.d(502.0f);
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 0.4f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw, true);
-        this.christmas.panel(var1, "side", var2, var3, 236.0f, this.u, this.time, this.xm);
         float var6 = this.d(86.0f);
         this.hit(var2, var3, var4, var6, var1x -> this.startDrag());
         float var8 = var2 + this.d(20.0f);
@@ -473,7 +428,6 @@ public final class HookUiController {
         var1.glow(var8 + this.d(48.0f), var9 + this.d(20.0f), this.d(54.0f), UiEasing.mix(UiRenderer.white(0.035f), UiPalette.light(0.045f), 0.6f));
         float var11 = var1.text("HookVisuals", var8, var9 + this.d(2.0f), this.d(23.0f), 1, TEXT);
         HalloweenGhostOverlay.lantern(var1, var8 + this.d(6.0f) + var11, var9 + this.d(4.0f), this.d(19.0f), this.time, this.hw);
-        ChristmasDecor.hat(var1, var8, var9 + this.d(2.0f), this.u, this.xm * (1.0f - this.hw));
         var1.text("Minecraft 1.21.11", var8 + this.d(1.0f), var9 + this.d(27.0f), this.d(10.5f), 0, FAINT);
         var1.rect(var2 + this.d(18.0f), var3 + var6, var4 - this.d(36.0f), Math.max(1.0f, this.u), UiRenderer.white(0.06f));
         Category[] var12 = Category.values();
@@ -612,7 +566,6 @@ public final class HookUiController {
         float var4 = this.wy + this.d(WIN_H) - var3;
         float var5 = this.d(236.0f);
         this.glass(var1, var2, var4, var5, var3, this.d(22.0f), 2.2f);
-        this.christmas.panel(var1, "card", var2, var4, 236.0f, this.u, this.time, this.xm);
         float var6 = this.d(52.0f);
         float var7 = var2 + this.d(18.0f);
         float var8 = var4 + (var3 - var6) / 2.0f;
@@ -643,7 +596,6 @@ public final class HookUiController {
         float var5 = this.mainH();
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 4.1f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw * 0.8f, false);
-        this.christmas.panel(var1, "main", var2, var3, 750.0f, this.u, this.time, this.xm);
         float var6 = Math.max(this.configs.visibility(), this.friends.visibility());
         if (!(var6 >= 0.995f)) {
             var1.pushAlpha(1.0f - var6);
@@ -1039,7 +991,7 @@ public final class HookUiController {
         this.pageRect[2] = var26;
         this.pageRect[3] = var27;
         this.pen = var1;
-        List<Object> var28 = SettingTiles.arrange(var2, this.pageItems(var2), HookUiController::isCustomColor);
+        List<Object> var28 = SettingTiles.arrange(var2, this.pageItems(var2), o -> false);
         float var29 = 0.0f;
         for (Object var31 : var28) {
             var29 += this.itemHeight(var31, var26) + this.d(12.0f);
@@ -1053,14 +1005,7 @@ public final class HookUiController {
         for (Object var33 : var28) {
             float var34 = this.itemHeight(var33, var26);
             if (!(var41 + var34 < var38 - this.d(20.0f)) && !(var41 > var38 + var27 + this.d(20.0f))) {
-                if (isCustomColor(var33)) {
-                    float e = this.customAppear;
-                    var1.pushClip(var37 - this.d(10.0f), var41, var26 + this.d(20.0f), Math.max(0.0f, var34));
-                    var1.pushAlpha(e * e);
-                    this.drawRow(var1, var2, (Setting)var33, var37, var41 - (1.0f - e) * this.d(18.0f), var26, this.d(62.0f), var7 && e > 0.95f);
-                    var1.popAlpha();
-                    var1.popClip();
-                } else if (var33 instanceof SettingTiles.Group g) {
+                if (var33 instanceof SettingTiles.Group g) {
                     this.tiles.draw(var1, var2, g, var37, var41, var26, var7);
                 } else if (var33 instanceof Setting) {
                     Setting var35 = (Setting)var33;
@@ -1110,11 +1055,7 @@ public final class HookUiController {
             return var2;
         }
         if (var1 instanceof hook.killfx.VisualsModule v) {
-            for (Object o : v.page()) {
-                if (o == v.hat) var2.add(hatCards(v));
-                else if (o != v.crossStyle) var2.add(o);
-                else var2.add(crossCards(v));
-            }
+            for (Object o : v.page()) var2.add(o instanceof ModeSetting<?> m && v.pictured(m) ? lookCards(v, m) : o);
             return var2;
         }
         if (!this.isClient(var1)) {
@@ -1128,9 +1069,6 @@ public final class HookUiController {
         Setting[] var4 = new Setting[]{hook.module.modules.client.Hook.halloweenMusic, hook.module.modules.client.Hook.halloweenVolume, hook.module.modules.client.Hook.beatShake, hook.module.modules.client.Hook.shakeStrength};
         var2.add("Theme");
         var2.add(THEME_GRID);
-        // Custom theme: its color settings slide in right below the tiles
-        this.customAppear = this.an("theme:custom", UiPalette.selected() == UiPalette.Custom ? 1.0f : 0.0f, 9.0f);
-        if (this.customAppear > 0.01f) var2.addAll(List.of(customColors()));
         var2.add("Lobby Themes");
         var2.add(LOBBY_GRID);
         var2.add("Sound");
@@ -1140,7 +1078,6 @@ public final class HookUiController {
         var2.addAll(List.of(fr));
         var2.add("Interface");
         for (Setting var6 : var1.getSettings()) {
-            if (isCustomColor(var6)) continue;
             if (var6 == hook.module.modules.client.Hook.theme || var6 == hook.module.modules.client.Hook.lobbyTheme || List.of(var3).contains(var6) || List.of(fr).contains(var6) || List.of(var4).contains(var6)) continue;
             var2.add(var6);
         }
@@ -1148,16 +1085,13 @@ public final class HookUiController {
     }
 
     private float itemHeight(Object var1, float var2) {
-        if (isCustomColor(var1)) {
-            return Math.max(0.0f, (this.d(62.0f) + this.d(8.0f)) * this.customAppear - this.d(8.0f));
-        }
         if (var1 instanceof SettingTiles.Group g) return this.tiles.height(this.pen, g, var2);
         if (var1 instanceof Setting) {
             return this.d(62.0f);
         }
         if (var1 == THEME_GRID) {
-            int var3 = (UiPalette.shown().length + 3) / 4;
-            return (float)var3 * this.d(108.0f) + (float)(var3 - 1) * this.d(12.0f);
+            int var3 = (UiPalette.shown().length + THEME_COLUMNS - 1) / THEME_COLUMNS;
+            return (float)var3 * this.d(116.0f) + (float)(var3 - 1) * this.d(12.0f);
         }
         if (var1 instanceof Cards c) {
             int rows = (c.list.size() + c.columns - 1) / c.columns;
@@ -1292,72 +1226,55 @@ public final class HookUiController {
         r.text(title, x + this.d(13.0f), y + this.d(6.0f), this.d(14.0f), 1, TEXT);
     }
 
-    private void drawThemes(UiRenderer var1, float var2, float var3, float var4, boolean var5) {
-        UiPalette[] var6 = UiPalette.shown();
-        UiPalette var7 = UiPalette.selected();
-        int var8 = 4;
-        float var9 = this.d(12.0f);
-        float var10 = (var4 - var9 * (float)(var8 - 1)) / (float)var8;
-        float var11 = this.d(108.0f);
-        for (int var12 = 0; var12 < var6.length; ++var12) {
-            UiPalette var13 = var6[var12];
-            float var14 = var2 + (float)(var12 % var8) * (var10 + var9);
-            float var15 = var3 + (float)(var12 / var8) * (var11 + var9);
-            String var16 = "theme:" + var13.name();
-            boolean var17 = var5 && this.hot(var14, var15, var10, var11);
-            float var18 = this.an(var16 + ":h", var17 ? 1.0f : 0.0f, 13.0f);
-            float var19 = this.an(var16 + ":s", var13 == var7 ? 1.0f : 0.0f, 9.0f);
-            float var20 = this.d(2.0f) * var18;
-            var15 -= var20;
-            if (var19 > 0.01f) {
-                var1.shadow(var14, var15, var10, var11, this.d(18.0f), this.d(18.0f), var13.previewAccent() & 0xFFFFFF | Math.round(0.1f * var19 * 255.0f) << 24);
+    private static final int THEME_COLUMNS = 3;
+
+    private void drawThemes(UiRenderer r, float x0, float y0, float width, boolean live) {
+        UiPalette[] all = UiPalette.shown();
+        UiPalette now = UiPalette.selected();
+        float gap = this.d(12.0f), w = (width - gap * (THEME_COLUMNS - 1)) / THEME_COLUMNS, h = this.d(116.0f), line = Math.max(1.0f, this.u * 0.9f);
+        for (int i = 0; i < all.length; ++i) {
+            UiPalette p = all[i];
+            float x = x0 + (i % THEME_COLUMNS) * (w + gap), y = y0 + (i / THEME_COLUMNS) * (h + gap);
+            boolean over = live && this.hot(x, y, w, h);
+            float hover = this.an("theme:" + p.name() + ":h", over ? 1.0f : 0.0f, 13.0f), on = this.an("theme:" + p.name() + ":s", p == now ? 1.0f : 0.0f, 9.0f);
+            y -= this.d(2.0f) * hover;
+            int accent = p.previewAccent() & 0xFFFFFF;
+            // the tile is a small menu in the theme's own colors
+            boolean was = UiPalette.exact();
+            if (on > 0.01f) r.shadow(x, y, w, h, this.d(18.0f), this.d(16.0f), accent | Math.round(40.0f * on) << 24);
+            r.round(x, y, w, h, this.d(18.0f), p == UiPalette.Clear ? 0x5A8FA6C8 : p.previewBack());
+            r.pushClip(x, y, w, h);
+            r.glow(x + w * 0.82f, y + h * 0.1f, w * 0.5f, p.previewLight() & 0xFFFFFF | Math.round(46.0f + 26.0f * hover) << 24);
+            r.popClip();
+            int ink = p.bright() || was && p == UiPalette.Clear ? 0x141518 : 0xFFFFFF;
+            float px = x + this.d(12.0f), py = y + this.d(12.0f), pw = w - this.d(24.0f), ph = this.d(56.0f);
+            r.round(px, py, pw, ph, this.d(9.0f), p == UiPalette.Clear ? 0x40FFFFFF : p.previewPanel());
+            r.outline(px, py, pw, ph, this.d(9.0f), line, ink | 0x1E000000);
+            float sw = this.d(34.0f), sh = this.d(18.0f), sy = py + (ph - sh) / 2.0f, knob = sh - this.d(4.0f);
+            r.round(px + this.d(14.0f), py + this.d(19.0f), pw * 0.36f, this.d(6.0f), this.d(2.5f), ink | 0xC0000000);
+            r.round(px + this.d(14.0f), py + this.d(31.0f), pw * 0.24f, this.d(5.0f), this.d(2.0f), ink | 0x50000000);
+            r.round(px + pw - sw - this.d(14.0f), sy, sw, sh, sh / 2.0f, accent | 0xFF000000);
+            r.round(px + pw - this.d(16.0f) - knob, sy + this.d(2.0f), knob, knob, knob / 2.0f, light(accent) ? 0xFF16171B : -1);
+            r.text(r.ellipsize(p.label(), w - this.d(56.0f), this.d(14.0f), 1), x + this.d(15.0f), y + this.d(82.0f), this.d(14.0f), 1, ink | Math.round(200.0f + 55.0f * Math.max(hover, on)) << 24);
+            if (on > 0.01f) {
+                float cr = this.d(10.0f) * (0.7f + 0.3f * on), cx = x + w - this.d(24.0f), cy = y + this.d(91.0f), ic = cr * 1.3f;
+                r.circle(cx, cy, cr, accent | Math.round(on * 255.0f) << 24);
+                r.icon(UiIcon.CHECK, cx - ic / 2.0f, cy - ic / 2.0f, ic, (light(accent) ? 0x16171B : 0xFFFFFF) | Math.round(on * 255.0f) << 24);
             }
-            var1.round(var14, var15, var10, var11, this.d(18.0f), UiRenderer.white(0.035f + 0.03f * var18 + 0.03f * var19));
-            float var21 = var14 + this.d(10.0f);
-            float var22 = var15 + this.d(10.0f);
-            float var23 = var10 - this.d(20.0f);
-            float var24 = this.d(58.0f);
-            int var25 = var13.previewTop();
-            var1.roundGradient(var21, var22, var23, var24, this.d(12.0f), UiEasing.mix(var25, -14013648, 0.25f), UiEasing.mix(var25, -16448250, 0.55f));
-            var1.pushClip(var21, var22, var23, var24);
-            var1.glow(var21 + var23 * 0.72f, var22 + var24 * 0.35f, var23 * 0.55f, var13.previewLight() & 0xFFFFFF | Math.round(Math.min(1.0f, (0.12f + 0.06f * var18) * var13.lightAmount) * 255.0f) << 24);
-            if (var13.limited()) ChristmasDecor.preview(var1, var21, var22, var23, var24, this.u, this.time);
-            var1.popClip();
-            if (var13.limited()) {
-                float lbw = var1.textWidth("LIMITED", this.d(8.0f), 1) + this.d(10.0f);
-                var1.round(var21 + var23 - lbw - this.d(4.0f), var22 + var24 - this.d(18.0f), lbw, this.d(14.0f), this.d(7.0f), UiRenderer.argb(0.9f, 200, 40, 52));
-                var1.textCentered("LIMITED", var21 + var23 - lbw / 2.0f - this.d(4.0f), var22 + var24 - this.d(15.5f), this.d(8.0f), 1, UiRenderer.white(0.97f));
-            }
-            var1.outline(var21, var22, var23, var24, this.d(12.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.08f));
-            float var26 = this.d(26.0f);
-            var1.imageGradient("logo", var21 + this.d(12.0f), var22 + (var24 - var26) / 2.0f, var26, -1, var13.previewLogo());
-            float var27 = this.d(30.0f);
-            float var28 = this.d(16.0f);
-            float var29 = var21 + var23 - this.d(12.0f) - var27;
-            float var30 = var22 + (var24 - var28) / 2.0f;
-            var1.round(var29, var30, var27, var28, var28 / 2.0f, var13.previewAccent() & 0xFFFFFF | 0xED000000);
-            float var31 = var28 - this.d(4.0f);
-            var1.round(var29 + var27 - this.d(2.0f) - var31, var30 + this.d(2.0f), var31, var31, var31 / 2.0f, INK);
-            var1.text(var1.ellipsize(var13.label(), var10 - this.d(50.0f), this.d(13.0f), 1), var14 + this.d(14.0f), var15 + var11 - this.d(31.0f), this.d(13.0f), 1, UiEasing.mix(UiRenderer.white(0.78f), TEXT, Math.max(var19, var18)));
-            if (var19 > 0.01f) {
-                float var32 = this.d(9.0f) * (0.7f + 0.3f * var19);
-                float var33 = var14 + var10 - this.d(22.0f);
-                float var34 = var15 + var11 - this.d(23.0f);
-                var1.glow(var33, var34, var32 * 2.4f, var13.previewAccent() & 0xFFFFFF | Math.round(0.25f * var19 * 255.0f) << 24);
-                var1.circle(var33, var34, var32, var13.previewAccent() & 0xFFFFFF | Math.round(var19 * 255.0f) << 24);
-                float var35 = var32 * 1.3f;
-                var1.icon(UiIcon.CHECK, var33 - var35 / 2.0f, var34 - var35 / 2.0f, var35, UiRenderer.argb(var19, 22, 23, 27));
-            }
-            var1.outline(var14, var15, var10, var11, this.d(18.0f), Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.06f + 0.08f * var18), var13.previewAccent() & 0xFFFFFF | Math.round(153.0f) << 24, var19));
-            if (!var5) continue;
-            int var37 = var12;
-            this.hit(var14, var15, var10, var11, var1x -> {
-                if (hook.module.modules.client.Hook.theme.getModeIndex() != var13.ordinal()) {
-                    hook.module.modules.client.Hook.theme.setModeIndex(var13.ordinal());
+            r.outline(x, y, w, h, this.d(18.0f), line, UiEasing.mix(ink | Math.round(26.0f + 24.0f * hover) << 24, accent | 0xD0000000, on));
+            UiPalette.restore(was);
+            if (!live) continue;
+            this.hit(x, y, w, h, b -> {
+                if (hook.module.modules.client.Hook.theme.getModeIndex() != p.ordinal()) {
+                    hook.module.modules.client.Hook.theme.setModeIndex(p.ordinal());
                     UiAudio.play(UiAudio.Cue.THEME);
                 }
             });
         }
+    }
+
+    private static boolean light(int c) {
+        return 0.299f * (c >> 16 & 255) + 0.587f * (c >> 8 & 255) + 0.114f * (c & 255) > 150.0f;
     }
 
     /** A setting that is not at its default value. */
@@ -1662,7 +1579,9 @@ public final class HookUiController {
             float var99 = this.d(20.0f);
             float var108 = var65 + this.d(9.0f);
             this.checker(var1, var108, var18 - var99 / 2.0f, var99, var99, this.d(5.0f));
+            boolean exact = UiPalette.exact();
             var1.round(var108, var18 - var99 / 2.0f, var99, var99, this.d(7.0f), var25.getArgb());
+            UiPalette.restore(exact);
             var1.outline(var108, var18 - var99 / 2.0f, var99, var99, this.d(7.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.3f));
             var1.text(HookUiController.hex(var25.getArgb()), var108 + var99 + this.d(10.0f), var18 - this.d(7.5f), this.d(12.5f), 1, TEXT);
             if (var8) {
@@ -1898,7 +1817,6 @@ public final class HookUiController {
         boolean var8 = this.hot(var2, var3, var7, var4);
         float var9 = this.an("search:f", this.searchFocus ? 1.0f : (var8 ? 0.45f : 0.0f), 13.0f);
         this.glass(var1, var2, var3, var7, var4, var4 / 2.0f, 6.3f);
-        this.christmas.panel(var1, "search", var2, var3, 486.0f, this.u, this.time, this.xm);
         var1.round(var2, var3, var7, var4, var4 / 2.0f, UiRenderer.white(0.035f * var9));
         var1.outline(var2, var3, var7, var4, var4 / 2.0f, Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.14f * var9), UiPalette.accent(0.32f * var9), var9));
         float var10 = this.d(19.0f);
@@ -2098,6 +2016,7 @@ public final class HookUiController {
             this.svRect[1] = var18;
             this.svRect[2] = var19;
             this.svRect[3] = var20;
+            boolean exact = UiPalette.exact(); // real colors in every theme
             int var21 = Math.max(24, Math.round(var19 / Math.max(1.0f, this.u * 2.0f)));
             float var22 = var19 / (float)var21;
             for (int var23 = 0; var23 < var21; ++var23) {
@@ -2159,6 +2078,7 @@ public final class HookUiController {
             this.checker(var1, var31, var18, var32, this.d(54.0f), this.d(12.0f));
             var1.round(var31, var18, var32, this.d(54.0f), this.d(12.0f), var33);
             var1.outline(var31, var18, var32, this.d(54.0f), this.d(12.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(0.16f));
+            UiPalette.restore(exact);
             var1.textCentered(HookUiController.hex(var33), var31 + var32 / 2.0f, var18 + this.d(66.0f), this.d(12.5f), 1, TEXT);
             var1.textCentered(Math.round(this.alphaPick * 100.0f) + "% opacity", var31 + var32 / 2.0f, var18 + this.d(86.0f), this.d(11.0f), 0, SUB);
             int[] var34 = new int[]{0xFF000000 | UiPalette.accent(1.0f) & 0xFFFFFF, -1, -42406, -20898, -8090, -9508952, -10636545, -4809473};
@@ -2168,7 +2088,9 @@ public final class HookUiController {
                 float var38 = var31 + (float)(var37 % 4) * (var35 + var36);
                 float var39 = var18 + this.d(112.0f) + (float)(var37 / 4) * (var35 + var36);
                 boolean var40 = var3 != null && this.hot(var38, var39, var35, var35);
+                exact = UiPalette.exact();
                 var1.round(var38, var39, var35, var35, this.d(8.0f), var34[var37]);
+                UiPalette.restore(exact);
                 var1.outline(var38, var39, var35, var35, this.d(8.0f), Math.max(1.0f, this.u * 0.9f), UiRenderer.white(var40 ? 0.6f : 0.15f));
                 if (var3 == null) continue;
                 int var41 = var34[var37];

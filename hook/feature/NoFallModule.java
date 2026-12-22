@@ -114,7 +114,7 @@ public final class NoFallModule extends Module {
 
     private void useDown(class_746 p) {
         float pitch = p.method_36455();
-        p.method_36457(90.0f);
+        p.method_36457(hook.utils.MouseTurn.down(p));
         try {
             this.mc.field_1761.method_2919(p, class_1268.field_5808);
         } finally {

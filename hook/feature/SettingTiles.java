@@ -418,7 +418,9 @@ final class SettingTiles {
         boolean hot = live && c.hot(x - c.d(4.0f), y - c.d(4.0f), s + c.d(8.0f), s + c.d(8.0f));
         float a = c.an("sw:" + System.identityHashCode(q), hot ? 1.0f : 0.0f, 15.0f), g = c.d(1.5f) * a;
         if (a > 0.01f) r.glow(x + s / 2, y + s / 2, s, q.getArgb() & 0xFFFFFF | (int) (90 * a) << 24);
+        boolean exact = UiPalette.exact();
         r.round(x - g, y - g, s + g * 2, s + g * 2, (s + g * 2) * 0.36f, q.getArgb() | 0xFF000000);
+        UiPalette.restore(exact);
         r.outline(x - g, y - g, s + g * 2, s + g * 2, (s + g * 2) * 0.36f, Math.max(1.0f, c.u), UiRenderer.white(0.3f + 0.4f * a));
         if (live) c.hit(x - c.d(5.0f), y - c.d(6.0f), s + c.d(10.0f), s + c.d(12.0f), k -> { if (k == 1) c.resetTile(q); else c.openColor(q); });
     }

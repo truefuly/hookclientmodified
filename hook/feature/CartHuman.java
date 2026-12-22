@@ -25,14 +25,7 @@ final class CartHuman {
 
     /** Rotation of one mouse count with your sensitivity (vanilla MouseHandler: (s * 0.6 + 0.2)^3 * 8 * 0.15). */
     static double gcd() {
-        double s = 0.5;
-        try {
-            Object v = mc().field_1690.method_42495().method_41753();
-            if (v instanceof Double d) s = d;
-        } catch (Throwable ignored) {
-        }
-        double f = s * 0.6 + 0.2;
-        return Math.max(1.0e-4, f * f * f * 8.0 * 0.15);
+        return hook.utils.MouseTurn.step();
     }
 
     static double gauss(double mean, double sd, double min, double max) {
@@ -51,12 +44,7 @@ final class CartHuman {
 
     /** Turns the head by whole mouse counts (like the mouse does); returns what was really applied {yaw, pitch}. */
     static double[] turnBy(class_746 p, double dYaw, double dPitch) {
-        double g = gcd();
-        long cy = Math.round(dYaw / g), cp = Math.round(dPitch / g);
-        if (cy == 0 && cp == 0) return new double[]{0, 0};
-        float before = p.method_36455();
-        p.method_5872(cy * g / 0.15, cp * g / 0.15);
-        return new double[]{cy * g, p.method_36455() - before};
+        return hook.utils.MouseTurn.by(p, dYaw, dPitch, null);
     }
 
     /** One instant flick to a rotation (whole mouse counts, lands within half a count). */
@@ -80,7 +68,7 @@ final class CartHuman {
     static final class Turner {
         private boolean active;
         private float tYaw, tPitch;
-        private double vy, vp, maxSpeed, decel, accel, startDist;
+        private final hook.utils.MouseTurn.Hand hand = new hook.utils.MouseTurn.Hand();
         private double resYaw, resPitch;
         private long lastNs;
         long lastFrameNs;
@@ -96,7 +84,7 @@ final class CartHuman {
 
         void stop() {
             this.active = false;
-            this.vy = this.vp = 0;
+            this.hand.stop();
             this.resYaw = this.resPitch = 0;
             this.hasExp = false;
         }
@@ -109,13 +97,9 @@ final class CartHuman {
             this.yieldToMouse = yieldToMouse;
             this.tYaw = yaw;
             this.tPitch = class_3532.method_15363(pitch, -90.0f, 90.0f);
-            double k = Math.max(0.4, speed / 110.0);
-            this.maxSpeed = speed * 20.0;
-            this.decel = 22000.0 * k;          // deg/s^2: soft, even braking (a bell-shaped speed curve, no hard stop)
-            this.accel = 26.0 * Math.sqrt(k);  // 1/s: smooth build-up of speed (lower = softer start)
-            this.startDist = angle(p, this.tYaw, this.tPitch);
+            this.hand.start(speed, angle(p, this.tYaw, this.tPitch));
             if (fresh) {
-                this.vy = this.vp = 0;
+                this.hand.stop();
                 this.resYaw = this.resPitch = 0;
                 this.lastNs = 0;
                 this.hasExp = false;
@@ -157,35 +141,13 @@ final class CartHuman {
             double g = gcd();
             double d = Math.sqrt(ey * ey + ep * ep);
             if (d < g * 0.5) {
-                this.vy = this.vp = 0;
+                this.hand.stop();
                 this.remember(p);
                 return;
             }
-            // small sub steps keep the motion the same at any FPS
-            int n = (int) Math.ceil(dt / 0.004);
-            double h = dt / n, my = 0, mp = 0;
-            for (int i = 0; i < n; i++) {
-                double ry = ey - my, rp = ep - mp, rd = Math.sqrt(ry * ry + rp * rp);
-                if (rd < 1.0e-4) { this.vy = this.vp = 0; break; }
-                // brake evenly so it glides in: the speed that still stops exactly on the target
-                // ...and in the last degrees ease out softly (speed fades with the distance left), so the motion
-                // settles into the target instead of stopping dead
-                double want = Math.min(this.maxSpeed, Math.min(Math.sqrt(2.0 * this.decel * rd), rd * 16.0 + 1.5));
-                double ux = ry / rd, up = rp / rd;
-                // a soft wrist-like bend: sideways flicks dip slightly, fading out before the landing
-                double bend = 0.14 * Math.min(1.0, rd / Math.max(4.0, this.startDist)) * Math.min(1.0, rd / 3.0);
-                double wy = (ux + up * bend) * want, wp = (up - ux * bend) * want;
-                double a = Math.min(1.0, h * this.accel);
-                this.vy += (wy - this.vy) * a;
-                this.vp += (wp - this.vp) * a;
-                double sy = this.vy * h, sp = this.vp * h;
-                double s = Math.sqrt(sy * sy + sp * sp);
-                if (s >= rd) { my += ry; mp += rp; break; } // lands exactly, never past the target
-                my += sy;
-                mp += sp;
-            }
-            this.resYaw += my;
-            this.resPitch += mp;
+            double[] go = this.hand.move(ey, ep, dt);
+            this.resYaw += go[0];
+            this.resPitch += go[1];
             double[] done = turnBy(p, this.resYaw, this.resPitch);
             this.resYaw -= done[0];
             this.resPitch -= done[1];

@@ -39,6 +39,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
     @Inject(method={"method_11148"}, at={@At(value="TAIL")}, remap=false)
     private void onEntityStatus(class_2663 var1, CallbackInfo var2) {
         class_310 var3 = class_310.method_1551();
+        if (var3.field_1687 != null && var1.method_11470() == 35) hook.killfx.VisualsModule.onTotem(var1.method_11469((class_1937)var3.field_1687));
         if (var3.field_1687 != null && var1.method_11470() == 35 && var1.method_11469((class_1937)var3.field_1687) == var3.field_1724) {
             EventManager.b(new TotemPopEvent());
         }

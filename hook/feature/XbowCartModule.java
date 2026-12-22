@@ -48,6 +48,9 @@ public final class XbowCartModule extends Module {
     private final BooleanSetting skipIfCart = new BooleanSetting(EncryptedString.of("Skip If Cart There"), true);
     private final BooleanSetting useFire = new BooleanSetting(EncryptedString.of("Place Fire"), true);
     private final BooleanSetting swapBack = new BooleanSetting(EncryptedString.of("Swap Back"), true);
+    private final BooleanSetting ownRail = new BooleanSetting(EncryptedString.of("Start From My Rail"), false);
+    private class_2338 railSpot;
+    private int railSpotAt;
     private final ButtonSetting usage;
     private final BooleanSetting highlight = new BooleanSetting(EncryptedString.of("Highlight"), true);
     private final hook.module.setting.RgbSetting color = new hook.module.setting.RgbSetting(EncryptedString.of("Highlight Color"), 0xFFFF8A3D);
@@ -71,6 +74,7 @@ public final class XbowCartModule extends Module {
         final class_3965 fallback;  // planned click if the crosshair never lands exactly
         double topY = Double.NaN;   // cart step: height of the rail's top
         boolean started, preAimed;
+        final double near = CartHuman.gauss(1.7, 0.5, 0.7, 3.0); // how settled the crosshair is when the click comes
         int startAge, clickAfter, searchedAt;
         float[] rot;
 
@@ -85,7 +89,7 @@ public final class XbowCartModule extends Module {
     }
 
     private final List<Step> steps = new ArrayList<>();
-    private int stepIdx, readyAt;
+    private int stepIdx, readyAt, goodSince = -1, hold;
     private CartPlanner.Plan seqPlan;
     private class_1268 seqHand;
     private final CartHuman.Turner turner = new CartHuman.Turner();
@@ -94,11 +98,11 @@ public final class XbowCartModule extends Module {
 
     public XbowCartModule() {
         super(EncryptedString.of("Xbow Cart"), EncryptedString.of("Right-click a block with a loaded crossbow: rail, TNT minecart, fire and the shot - done like a real player. Needs rail, TNT minecart and flint and steel / fire charge / lava bucket in the hotbar."), -1, Category.COMBAT);
-        this.humanize.setDescription(EncryptedString.of("Does it like a human: smooth mouse-like head movement, slot picked before each click, clicks only with the crosshair on the block, random pauses, one action per tick. Off = instant (easy to flag)."));
+        this.humanize.setDescription(EncryptedString.of("Smooth head movement, never twice the same, one click after the other and a short rest on the cart before the shot. Off = instant"));
         this.turnSpeed.setDescription(EncryptedString.of("How fast it all goes: head movement and slot timing. 100 = a fast player, higher = even faster (still smooth, one action per tick)."));
         this.stepDelay.setDescription(EncryptedString.of("Extra pause between the steps (randomised). 0 = like a very quick player."));
         this.messages.setDescription(EncryptedString.of("Tells you in the action bar why it could not cart."));
-        this.usage = new ButtonSetting(EncryptedString.of("Anleitung"), () -> {
+        this.usage = new ButtonSetting(EncryptedString.of("How To Use"), () -> {
             if (this.mc.field_1724 != null) {
                 this.mc.field_1724.method_7353(class_2561.method_43470("Xbow Cart: keep a loaded crossbow, a rail, a TNT minecart and flint and steel (or fire charge / lava bucket) in your hotbar. Press H to pick the loaded crossbow, look at a block within reach and right-click. The module places rail + cart, puts fire into the arrow's path and shoots through it."), false);
             }
@@ -115,7 +119,8 @@ public final class XbowCartModule extends Module {
         this.highlight.setDescription(EncryptedString.of("Holding a loaded crossbow: a soft outline on the spot where the rail + cart will go."));
         this.color.setDescription(EncryptedString.of("Colour of the outline"));
         hook.module.setting.SettingVisibility.set(this.color, this.highlight::getValue);
-        this.addSettings(this.speed, this.humanize, this.skipIfCart, this.useFire, this.swapBack, this.highlight, this.color, this.messages, this.usage);
+        this.ownRail.setDescription(EncryptedString.of("Place a rail yourself with a loaded crossbow in your hotbar and the rest happens on its own"));
+        this.addSettings(this.speed, this.humanize, this.ownRail, this.skipIfCart, this.useFire, this.swapBack, this.highlight, this.color, this.messages, this.usage);
         this.moreSettings(this.skipIfCart, this.useFire, this.swapBack, this.color, this.messages);
         instance = this;
         disableLegacy();
@@ -183,6 +188,7 @@ public final class XbowCartModule extends Module {
         }
         if (CartTest.ENABLED) CartTest.tick();
         try { this.preview = this.highlight.getValue() ? this.previewSpot(p) : null; } catch (Throwable t) { this.preview = null; }
+        this.watchOwnRail(p);
         if (this.swapBackAt >= 0 && p.field_6012 >= this.swapBackAt && this.steps.isEmpty()) {
             if (!p.method_6115() && this.restoreSlot >= 0) InventoryUtil.swap(this.restoreSlot);
             this.swapBackAt = -1;
@@ -276,21 +282,48 @@ public final class XbowCartModule extends Module {
         if (this.tryStart()) event.cancel();
     }
 
+    /** A rail you just put down yourself (only looked for with Start From My Rail). */
+    private void watchOwnRail(class_746 p) {
+        if (!this.ownRail.getValue() || this.mc.field_1755 != null) { this.railSpot = null; return; }
+        if (this.railSpot != null) {
+            if (CartPlanner.isRailBlock(this.railSpot)) {
+                class_2338 r = this.railSpot;
+                this.railSpot = null;
+                if (!this.busy() && p.field_6012 - this.lastStart >= this.cooldown.getIntValue() && CartPlanner.hotbar(CartPlanner::loadedCrossbow) >= 0 && CartPlanner.cartSlot() >= 0) this.tryStart(r);
+                return;
+            }
+            if (p.field_6012 - this.railSpotAt > 4) this.railSpot = null;
+        }
+        int rail = CartPlanner.railSlot();
+        if (rail < 0 || p.method_31548().method_67532() != rail || !this.mc.field_1690.field_1904.method_1434()) return;
+        if (!(p.method_5745(p.method_55754(), 1.0f, false) instanceof class_3965 bh) || bh.method_17783() != class_239.class_240.field_1332 || CartPlanner.isRailBlock(bh.method_17777())) return;
+        class_2338 at = bh.method_17777().method_10093(bh.method_17780());
+        if (CartPlanner.isRailBlock(at)) return;
+        this.railSpot = at;
+        this.railSpotAt = p.field_6012;
+    }
+
     /** @return true when the right-click was handled here (sequence started, or refused with a message). */
     boolean tryStart() {
+        return this.tryStart(null);
+    }
+
+    private boolean tryStart(class_2338 own) {
         class_746 p = this.mc.field_1724;
         if (p == null || this.mc.field_1687 == null || this.mc.field_1761 == null) return false;
         if (this.busy()) return true;
         class_1268 hand;
-        if (CartPlanner.loadedCrossbow(p.method_6047())) hand = class_1268.field_5808;
+        if (own != null) hand = CartPlanner.loadedCrossbow(p.method_6079()) ? class_1268.field_5810 : class_1268.field_5808;
+        else if (CartPlanner.loadedCrossbow(p.method_6047())) hand = class_1268.field_5808;
         else if (CartPlanner.loadedCrossbow(p.method_6079())) hand = class_1268.field_5810;
         else return false;
         // only when you look at a block in reach; otherwise the crossbow shoots normally
-        if (this.mc.field_1765 instanceof net.minecraft.class_3966) return false; // aiming at an entity: normal shot
+        if (own == null && this.mc.field_1765 instanceof net.minecraft.class_3966) return false; // aiming at an entity: normal shot
         // fresh block raycast along your view (does not depend on the last rendered crosshair)
-        if (!(p.method_5745(p.method_55754(), 1.0f, false) instanceof class_3965 bh) || bh.method_17783() != class_239.class_240.field_1332) return false;
+        class_3965 bh = p.method_5745(p.method_55754(), 1.0f, false) instanceof class_3965 b ? b : null;
+        if (own == null && (bh == null || bh.method_17783() != class_239.class_240.field_1332)) return false;
 
-        class_2338 clicked = bh.method_17777();
+        class_2338 clicked = own != null ? own : bh.method_17777();
         class_2338 rail;
         class_3965 railClick;
         if (CartPlanner.isRailBlock(clicked)) {
@@ -341,7 +374,7 @@ public final class XbowCartModule extends Module {
         this.restoreSlot = this.swapBack.getValue() ? p.method_31548().method_67532() : -1;
         this.swapBackAt = -1;
         final class_1268 shootHand = hand;
-        final int crossbowSlot = hand == class_1268.field_5808 ? p.method_31548().method_67532() : -1;
+        final int crossbowSlot = hand != class_1268.field_5808 ? -1 : own != null ? CartPlanner.hotbar(CartPlanner::loadedCrossbow) : p.method_31548().method_67532();
 
         if (this.humanize.getValue()) {
             this.buildSteps(fp, shootHand, crossbowSlot);
@@ -369,6 +402,8 @@ public final class XbowCartModule extends Module {
         this.seqHand = hand;
         this.lastCart = null;
         this.lastBoom = null;
+        this.goodSince = -1;
+        this.hold = this.mul() > 1.6 ? 0 : CartHuman.ticks(1.0 / this.mul() - 0.1, 0.45, 0);
         if (plan.rampBlockClick != null) this.steps.add(click(() -> plan.rampBlockSlot, plan.rampBlockClick));
         if (plan.upperClick != null) this.steps.add(click(CartPlanner::railSlot, plan.upperClick));
         if (plan.railClick != null) this.steps.add(click(CartPlanner::railSlot, plan.railClick));
@@ -451,17 +486,23 @@ public final class XbowCartModule extends Module {
             class_243 start = new class_243(p.method_23317(), p.method_23320() - 0.1, p.method_23321());
             CartPlanner.Trace tr = CartPlanner.trace(start, CartPlanner.dir(p.method_36454(), p.method_36455()).method_1021(3.15), cart);
             boolean good = tr.hitsCart && (!this.useFire.getValue() || CartPlanner.passesFire(tr));
+            // the crosshair rests on the cart for a moment before the shot, like a player who makes sure
+            if (!good || dist >= 1.0) this.goodSince = -1;
+            else if (this.goodSince < 0) this.goodSince = age;
+            if (good && dist < 1.0 && age - this.goodSince < this.hold) return;
             if (good && dist < 1.0) {
                 this.mc.field_1761.method_2919((class_1657) p, this.seqHand);
                 if (CartTest.ENABLED) CartTest.shot();
                 this.next(age);
                 return;
             }
-            // very high sensitivity: one mouse step is bigger than the window that hits - land the last bit exactly
+            // very high sensitivity: one mouse step is nearly as big as the window that hits - take the step next to it that does hit
             if (!good && dist <= CartHuman.gcd() * 0.75 + 0.05 && waited > 2) {
-                p.method_36456(p.method_36454() + net.minecraft.class_3532.method_15393(s.rot[0] - p.method_36454()));
-                p.method_36457(s.rot[1]);
-                return;
+                float[] a = this.reachable(p, s.rot, cart, tr2 -> !this.useFire.getValue() || CartPlanner.passesFire(tr2));
+                if (a != null) {
+                    hook.utils.MouseTurn.to(p, a[0], a[1]);
+                    return;
+                }
             }
             // arrived but it would miss (you moved, the cart sits a bit different): aim again
             if (dist < 0.2 && age - s.searchedAt >= 4) {
@@ -481,7 +522,7 @@ public final class XbowCartModule extends Module {
         boolean on = ch instanceof class_3965 bh && bh.method_17783() == class_239.class_240.field_1332
             && bh.method_17777().equals(s.block) && (s.face == null || bh.method_17780() == s.face);
         class_3965 hit = null;
-        if (on && dist < 3.0) hit = (class_3965) ch; // fast players click as soon as the crosshair is on it
+        if (on && dist < s.near) hit = (class_3965) ch; // fast players click as soon as the crosshair is on it
         else if (waited > 14 && dist < 3.0) hit = s.fallback; // crosshair never landed exactly (odd shapes): planned click
         else if (waited > 45) { this.abort("could not reach the spot"); return; }
         if (hit == null) return;
@@ -558,6 +599,18 @@ public final class XbowCartModule extends Module {
     }
 
     /** Aim at the cart that is there now, from where you stand now (you may have moved during the sequence). */
+    /** The closest view in whole mouse steps that still hits the cart, null when none of the steps around it does. */
+    private float[] reachable(class_746 p, float[] aim, class_238 cart, java.util.function.Predicate<CartPlanner.Trace> accept) {
+        class_243 start = new class_243(p.method_23317(), p.method_23320() - 0.1, p.method_23321());
+        for (int ring = 0; ring <= 3; ring++) for (int x = -ring; x <= ring; x++) for (int y = -ring; y <= ring; y++) {
+            if (Math.max(Math.abs(x), Math.abs(y)) != ring) continue;
+            float[] a = hook.utils.MouseTurn.near(p, aim[0], aim[1], x, y);
+            CartPlanner.Trace t = CartPlanner.trace(start, CartPlanner.dir(a[0], a[1]).method_1021(3.15), cart);
+            if (t.hitsCart && accept.test(t)) return a;
+        }
+        return null;
+    }
+
     private float[] shotAim(class_746 p) {
         class_238 box = this.cartBox();
         if (box == null) box = CartPlanner.cartBox(this.seqPlan.rail, this.seqPlan.slope);
@@ -579,8 +632,10 @@ public final class XbowCartModule extends Module {
         class_746 p = this.mc.field_1724;
         if (crossbowSlot >= 0) InventoryUtil.swap(crossbowSlot);
         float yaw = p.method_36454(), pitch = p.method_36455();
-        p.method_36456(plan.aim[0]);
-        p.method_36457(plan.aim[1]);
+        float[] aim = this.reachable(p, plan.aim, CartPlanner.cartBox(plan.rail, plan.slope), t -> plan.fire == null || t.depth.getOrDefault(plan.fire, 0.0) >= 0.05);
+        if (aim == null) aim = hook.utils.MouseTurn.near(p, plan.aim[0], plan.aim[1]);
+        p.method_36456(aim[0]);
+        p.method_36457(aim[1]);
         // the use packet carries this rotation; the camera is put straight back
         this.mc.field_1761.method_2919((class_1657) p, hand);
         p.method_36456(yaw);

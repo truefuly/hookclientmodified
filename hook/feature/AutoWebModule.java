@@ -33,7 +33,7 @@ public final class AutoWebModule extends Module {
     private final NumberSetting angle = new NumberSetting(EncryptedString.of("Aim Angle"), 10.0, 180.0, 60.0, 5.0).getValue(EncryptedString.of("How far from your crosshair the enemy may be, in degrees"));
     private final NumberSetting back = new NumberSetting(EncryptedString.of("Switch Back Delay"), 0.0, 10.0, 1.0, 1.0).getValue(EncryptedString.of("Ticks before your previous item comes back"));
     private final BooleanSetting ignoreFriends = Friends.setting(true, "Never webs players on your friends list");
-    private final BooleanSetting flick = new BooleanSetting(EncryptedString.of("Flick"), true).setDescription(EncryptedString.of("Your camera quickly turns to the web spot, places, and snaps straight back"));
+    private final BooleanSetting flick = new BooleanSetting(EncryptedString.of("Flick"), true).setDescription(EncryptedString.of("Your camera quickly turns to the web spot like a hand would, places, and turns back"));
     private final BooleanSetting messages = new BooleanSetting(EncryptedString.of("Messages"), true).setDescription(EncryptedString.of("Tells you above the hotbar why no web was placed"));
 
     /** A key press keeps trying this many ticks for a good spot, so a moment too early still works. */
@@ -46,7 +46,9 @@ public final class AutoWebModule extends Module {
     private String why;
     private int returnSlot = -1;
     private int ticks;
-    /** A flick in progress: the spot to web next tick and the view to snap back to. */
+    /** A flick in progress: the spot to web and the view to go back to. */
+    private final CartHuman.Turner turner = new CartHuman.Turner();
+    private int flickTicks;
     private class_3965 flickSpot;
     private float flickYaw, flickPitch;
     private int flickSelected;
@@ -59,7 +61,8 @@ public final class AutoWebModule extends Module {
 
     @Override
     public void onDisable() {
-        this.snapBack();
+        this.flickSpot = null;
+        this.turner.stop();
         this.restore();
         this.tryTicks = 0;
         this.speed.clear();
@@ -73,6 +76,7 @@ public final class AutoWebModule extends Module {
             this.returnSlot = -1;
             this.tryTicks = 0;
             this.flickSpot = null;
+            this.turner.stop();
             this.speed.clear();
             return;
         }
@@ -81,12 +85,25 @@ public final class AutoWebModule extends Module {
         this.lastAge = p.field_6012;
         if (fresh) this.track(p);
         if (this.flickSpot != null) {
-            // the view already reached the spot last tick: web it now, then snap back
             if (!fresh) return;
-            class_3965 spot = this.flickSpot;
-            if (p.method_31548().method_5438(this.webSlot).method_7909() == class_1802.field_8786 && p.method_5805()) this.place(spot, this.flickSelected);
-            this.snapBack();
+            this.turner.tickFallback(p);
+            // the enemy ran on while the view turned: go for the better spot
+            class_3965 better = this.plan(p);
+            if (better != null && !better.method_17777().equals(this.flickSpot.method_17777())) this.flickSpot = better;
+            float[] to = this.view(p, this.flickSpot);
+            this.turner.retarget(to[0], to[1]);
+            double left = this.turner.dist(p);
+            if (left > 1.0 && ++this.flickTicks < 10) return;
+            if (left < 6.0 && p.method_31548().method_5438(this.webSlot).method_7909() == class_1802.field_8786 && p.method_5805()) this.place(this.flickSpot, this.flickSelected);
+            this.flickSpot = null;
+            // and back, unless you move the mouse yourself
+            this.flickTicks = 0;
+            this.turner.aim(p, this.flickYaw, this.flickPitch, 130.0, true);
             return;
+        }
+        if (fresh && this.turner.active()) {
+            this.turner.tickFallback(p);
+            if (++this.flickTicks > 12 || this.turner.dist(p) < 0.05) this.turner.stop();
         }
         if (fresh && this.returnSlot >= 0 && --this.ticks <= 0) this.restore();
         if (this.returnSlot >= 0 || this.mc.field_1755 != null || p.method_7325() || !p.method_5805()) {
@@ -121,29 +138,29 @@ public final class AutoWebModule extends Module {
         }
         this.tryTicks = 0;
         if (this.flick.getValue()) {
-            // turn to the spot now (the server gets this view at the end of the tick), place next tick
+            // turn to the spot at the speed of a hand, place once the crosshair is there
             this.flickSpot = spot;
             this.flickYaw = p.method_36454();
             this.flickPitch = p.method_36455();
             this.flickSelected = selected;
-            class_243 d = spot.method_17784().method_1020(p.method_33571());
-            double h = Math.sqrt(d.field_1352 * d.field_1352 + d.field_1350 * d.field_1350);
-            float yaw = (float) Math.toDegrees(Math.atan2(d.field_1350, d.field_1352)) - 90.0f;
-            float pitch = (float) -Math.toDegrees(Math.atan2(d.field_1351, h));
-            p.method_36456(this.flickYaw + net.minecraft.class_3532.method_15393(yaw - this.flickYaw));
-            p.method_36457(Math.max(-90.0f, Math.min(90.0f, pitch)));
+            this.flickTicks = 0;
+            float[] to = this.view(p, spot);
+            this.turner.aim(p, to[0], to[1], 130.0, false);
             return;
         }
         this.place(spot, selected);
     }
 
-    private void snapBack() {
-        class_746 p = this.mc.field_1724;
-        if (this.flickSpot != null && p != null) {
-            p.method_36456(this.flickYaw);
-            p.method_36457(this.flickPitch);
-        }
-        this.flickSpot = null;
+    /** The view from here to where the web is clicked. */
+    private float[] view(class_746 p, class_3965 spot) {
+        class_243 d = spot.method_17784().method_1020(p.method_33571());
+        double h = Math.sqrt(d.field_1352 * d.field_1352 + d.field_1350 * d.field_1350);
+        return new float[]{(float) Math.toDegrees(Math.atan2(d.field_1350, d.field_1352)) - 90.0f, (float) -Math.toDegrees(Math.atan2(d.field_1351, h))};
+    }
+
+    @EventListener
+    public void onFrame(hook.event.events.Render3DEvent event) {
+        if (this.turner.active() && this.mc.field_1724 != null) this.turner.frame(this.mc.field_1724);
     }
 
     private void place(class_3965 spot, int selected) {

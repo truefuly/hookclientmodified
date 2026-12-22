@@ -57,7 +57,7 @@ public abstract class UiRenderer {
     }
 
     public void image(String var1, float var2, float var3, float var4, int var5) {
-        int var6 = this.mul(var5);
+        int var6 = this.fade(var5);
         float var7 = this.scale();
         int var8 = Math.max(4, Math.round(var4 * var7));
         UiTextureData var9 = UiImageCache.get(var1, var8);
@@ -73,7 +73,7 @@ public abstract class UiRenderer {
     }
 
     public void textureRegion(UiTextureData var1, float var2, float var3, float var4, float var5, int var6, int var7, int var8, int var9, int var10) {
-        int var11 = this.mul(var10);
+        int var11 = this.fade(var10);
         if (var1 != null && var11 >>> 24 != 0 && var4 > 0.0f && var5 > 0.0f) {
             float var12 = this.scale();
             float var13 = Math.max(1.0E-4f, var12);
@@ -95,6 +95,11 @@ public abstract class UiRenderer {
     }
 
     protected int mul(int var1) {
+        return this.fade(UiPalette.paint(var1));
+    }
+
+    /** Only the transparency; for pictures, shadows and lights, which keep their colors in every theme. */
+    protected int fade(int var1) {
         if (this.alpha >= 0.999f) {
             return var1;
         }
@@ -202,7 +207,7 @@ public abstract class UiRenderer {
     }
 
     public void shadow(float var1, float var2, float var3, float var4, float var5, float var6, int var7) {
-        int var8 = this.mul(var7);
+        int var8 = this.fade(var7);
         if (var8 >>> 24 != 0) {
             int var9 = Math.round(var1);
             int var10 = Math.round(var2);
@@ -234,7 +239,7 @@ public abstract class UiRenderer {
     }
 
     public void glow(float var1, float var2, float var3, int var4) {
-        int var5 = this.mul(var4);
+        int var5 = this.fade(var4);
         if (var5 >>> 24 != 0 && var3 >= 1.0f) {
             int var6 = Math.round(var3);
             this.blitRaw(UiProceduralTextures.radial(), Math.round(var1) - var6, Math.round(var2) - var6, var6 * 2, var6 * 2, 0, 0, 128, 128, var5);

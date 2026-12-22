@@ -29,7 +29,7 @@ public final class AimAssistModule extends Module {
 
     public enum When { Always, HoldingAttack }
 
-    private final NumberSetting strength = new NumberSetting(EncryptedString.of("Strength"), 1.0, 10.0, 4.0, 1.0).getValue(EncryptedString.of("How strongly the camera is pulled: 1 = barely, 5 = strong, 10 = very strong"));
+    private final NumberSetting strength = new NumberSetting(EncryptedString.of("Strength"), 1.0, 10.0, 4.0, 1.0).getValue(EncryptedString.of("How strongly the camera is pulled: 1 = barely, 5 = strong, 10 = very strong. Always as fast as a hand can be"));
     private final NumberSetting range = new NumberSetting(EncryptedString.of("Range"), 2.0, 8.0, 4.5, 0.1).getValue(EncryptedString.of("Only helps with enemies closer than this (blocks)"));
     private final NumberSetting angle = new NumberSetting(EncryptedString.of("Aim Angle"), 5.0, 120.0, 40.0, 5.0).getValue(EncryptedString.of("How far from your crosshair the enemy may be, in degrees"));
     private final ModeSetting<AimAt> aimAt = new ModeSetting<AimAt>(EncryptedString.of("Aim At"), AimAt.Nearest, AimAt.class).setDescription(EncryptedString.of("Nearest: the closest part of the enemy to your crosshair"));
@@ -42,8 +42,10 @@ public final class AimAssistModule extends Module {
     private final BooleanSetting reachable = new BooleanSetting(EncryptedString.of("Reachable Only"), true).setDescription(EncryptedString.of("Skips enemies behind walls, stuck in cobwebs or out of hit range"));
     private final BooleanSetting yield = new BooleanSetting(EncryptedString.of("Mouse Wins"), true).setDescription(EncryptedString.of("Lets go while you move the mouse away from the enemy"));
 
+    private final hook.utils.MouseTurn.Rest rest = new hook.utils.MouseTurn.Rest();
     private class_1309 target, fight;
     private int fightAge = -1000;
+    private double speedYaw, speedPitch;
     private float ease, letGo, lastYaw, lastPitch;
     private long lastNanos;
 
@@ -94,6 +96,7 @@ public final class AimAssistModule extends Module {
         class_1309 next = this.pick(p, eye, tick, yaw, pitch);
         if (next != this.target) {
             this.target = next;
+            this.still();
             this.ease = 0.0f;
             this.letGo = 0.0f;
         }
@@ -105,21 +108,38 @@ public final class AimAssistModule extends Module {
         if (this.yield.getValue() && mouseYaw * dy + mousePitch * dp < 0.0f && Math.abs(mouseYaw) + Math.abs(mousePitch) > 4.0f * dt) this.letGo = 0.15f;
         else this.letGo = Math.max(0.0f, this.letGo - dt);
         if (this.letGo > 0.0f) {
+            this.still();
             this.ease = 0.0f;
             return;
         }
         this.ease = Math.min(1.0f, this.ease + dt * 8.0f);
         float r = this.strength.getFloatValue();
-        // 5 pulls clearly harder than the old 10, above 5 it ramps up to a near lock at 10
-        float s = 0.8f * r * r; // quadratic: 1 = barely, 5 = strong, 10 = near lock
-        float part = (1.0f - (float) Math.exp(-s * 1.3f * dt)) * this.ease;
-        float max = s * 30.0f * dt;
-        float stepYaw = class_3532.method_15363(dy * part, -max, max), stepPitch = class_3532.method_15363(dp * part * 0.7f, -max, max);
-        if (stepYaw == 0.0f && stepPitch == 0.0f) return;
-        // the way the mouse turns you, so it stays smooth between ticks
-        p.method_5872(stepYaw / 0.15, stepPitch / 0.15);
+        // 1 = barely, 5 = strong, 10 = very strong; the speeds stay in what a hand does while it follows someone
+        float s = 0.8f * r * r;
+        double pull = Math.min(s * 1.3, 5.0 + r) * this.ease, most = Math.min(s * 30.0, 250.0 + 75.0 * r);
+        // never quite the same strength
+        double t = now / 1.0e9;
+        pull *= 1.0 + 0.08 * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 7.1);
+        double wantYaw = dy * pull, wantPitch = dp * pull * 0.7, fast = Math.hypot(wantYaw, wantPitch);
+        if (fast > most) {
+            wantYaw *= most / fast;
+            wantPitch *= most / fast;
+        }
+        // a hand has to build up its speed and to slow down again
+        double build = 1.0 - Math.exp(-30.0 * dt);
+        this.speedYaw += (wantYaw - this.speedYaw) * build;
+        this.speedPitch += (wantPitch - this.speedPitch) * build;
+        if (dy == 0.0f && Math.abs(this.speedYaw) < 1.0) this.speedYaw = 0.0;
+        if (dp == 0.0f && Math.abs(this.speedPitch) < 1.0) this.speedPitch = 0.0;
+        // whole mouse steps, what is too small now is kept for the next frame
+        hook.utils.MouseTurn.by(p, this.speedYaw * dt, this.speedPitch * dt, this.rest);
         this.lastYaw = p.method_36454();
         this.lastPitch = p.method_36455();
+    }
+
+    private void still() {
+        this.rest.clear();
+        this.speedYaw = this.speedPitch = 0.0;
     }
 
     private boolean ready(class_746 p) {

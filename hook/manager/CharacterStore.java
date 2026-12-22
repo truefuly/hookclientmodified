@@ -20,12 +20,15 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /**
  * The files of the 3D characters. They are not in the mod: at launch everything that is missing is fetched from the
- * HookVisuals server in the background and then stays on this PC (one folder for all game profiles).
+ * HookVisuals repository on GitHub in the background and then stays on this PC (one folder for all game profiles).
  * A file is only used when its SHA-256 matches the one below, so a changed or broken download is never loaded.
  *
- * New or changed character: put the file on the server under its SHA-256 (tools in the private folder), change the line here.
+ * They lie in an older commit of the repository, so they cost the mod no space. New or changed character: commit the file, then change the line here.
  */
 public final class CharacterStore {
+    private static final String BASE = "https://raw.githubusercontent.com/truefuly/hookclientmodified/80a856d2c50a928d44428519fdc34935317d272f/assets/hook/characters/";
+    private static final java.net.http.HttpClient WEB = java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+
     private record Entry(String id, String hash, long size) {
         Path file() {
             return folder().resolve(id + "-" + hash.substring(0, 12) + ".anc");
@@ -169,7 +172,7 @@ public final class CharacterStore {
         // own name per game, so two games starting together do not write into the same file
         Path part = folder().resolve(e.id + "-" + ProcessHandle.current().pid() + ".part");
         try {
-            HttpResponse<InputStream> r = ConfigShare.client().send(HttpRequest.newBuilder(URI.create(System.getProperty("hook.characterBase", ConfigShare.base()) + "/v1/assets/" + e.hash)).timeout(Duration.ofSeconds(20)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> r = WEB.send(HttpRequest.newBuilder(URI.create(BASE + (e.id.equals("tung_sahur") ? "tung_tung_sahur" : e.id) + ".anc")).timeout(Duration.ofSeconds(20)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             long got = 0;
             try (InputStream in = r.body(); OutputStream out = Files.newOutputStream(part)) {

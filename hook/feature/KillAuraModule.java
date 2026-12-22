@@ -92,6 +92,11 @@ public final class KillAuraModule extends Module {
     private int sinceHit = 1000, switchWait, lastSlot = -1, oldSlot = -1, lastTick = -1;
     private boolean ready, turned;
     private float realYaw, realPitch;
+    /** The view the server sees while it differs from ours. */
+    private final hook.utils.MouseTurn.Hand hand = new hook.utils.MouseTurn.Hand();
+    private float seenYaw, seenPitch;
+    private boolean turning, fresh;
+    private class_1309 handFor;
     private volatile long timeAt;
     private volatile double tps = 20.0;
 
@@ -303,17 +308,57 @@ public final class KillAuraModule extends Module {
         return new float[]{(float) Math.toDegrees(Math.atan2(z, x)) - 90.0f, class_3532.method_15363((float) -Math.toDegrees(Math.atan2(y, Math.sqrt(x * x + z * z))), -90.0f, 90.0f)};
     }
 
-    /** Right before the movement of this tick goes out: looks at the target. */
+    /** Right before the movement of this tick goes out: the server sees a hand turning us to the target, and back again afterwards. */
     public static void before(class_746 p) {
         KillAuraModule m = instance;
-        if (m == null || !m.isEnabled() || p != m.mc.field_1724 || m.targets.isEmpty() || m.rotate.isMode(Rotate.None) || m.rotate.isMode(Rotate.OnHit) && !m.ready) return;
+        if (m == null || p != m.mc.field_1724) return;
+        class_1309 at = m.isEnabled() && !m.targets.isEmpty() && !p.method_5765() && (m.rotate.isMode(Rotate.Always) || m.rotate.isMode(Rotate.OnHit) && m.soon(p)) ? m.targets.getFirst() : null;
+        if (at == null && !m.turning) return;
         m.realYaw = p.method_36454();
         m.realPitch = p.method_36455();
+        if (!m.turning) {
+            m.turning = true;
+            m.seenYaw = m.realYaw;
+            m.seenPitch = m.realPitch;
+            m.hand.stop();
+            m.handFor = null;
+            m.fresh = true;
+        }
+        float[] a = at == null ? new float[]{m.realYaw, m.realPitch} : angles(p, at);
+        // back the way it came, not all the way round
+        double y = at == null && Math.abs(a[0] - m.seenYaw) < 270.0f ? a[0] - m.seenYaw : class_3532.method_15393(a[0] - m.seenYaw), x = a[1] - m.seenPitch, left = Math.hypot(y, x);
+        if (at == null && left < hook.utils.MouseTurn.step() * 0.75) {
+            m.turning = false;
+            // the server may have seen a full turn: go on from there, on the screen it looks the same
+            float round = Math.round((m.seenYaw - m.realYaw) / 360.0f) * 360.0f;
+            if (round != 0.0f) {
+                p.method_36456(m.realYaw + round);
+                p.field_5982 += round;
+            }
+            return;
+        }
+        if (at != m.handFor || m.fresh) m.hand.start(130.0, left);
+        m.handFor = at;
+        m.fresh = false;
+        double[] go = m.hand.move(y, x, 0.05);
+        float[] to = hook.utils.MouseTurn.from(m.seenYaw, m.seenPitch, go[0], go[1]);
+        // close to the end a step may be all that is left
+        if (to[0] == m.seenYaw && to[1] == m.seenPitch) to = hook.utils.MouseTurn.from(m.seenYaw, m.seenPitch, y, x);
         m.turned = true;
-        float[] a = angles(p, m.targets.getFirst());
-        // the short way round, a jump of 360 degrees stands out
-        p.method_36456(m.realYaw + class_3532.method_15393(a[0] - m.realYaw));
-        p.method_36457(a[1]);
+        p.method_36456(m.seenYaw = to[0]);
+        p.method_36457(m.seenPitch = to[1]);
+    }
+
+    /** Is the next hit so close that the hand has to start now? */
+    private boolean soon(class_746 p) {
+        return this.ready || (this.customDelay.getValue() ? this.sinceHit >= this.hitDelay.getIntValue() - 6 : p.method_7261(6.5f) >= 1.0f);
+    }
+
+    /** Does the server see us looking at them? */
+    private boolean facing(class_746 p, class_1309 e) {
+        class_243 eye = p.method_33571();
+        class_238 b = e.method_5829().method_1014(0.1);
+        return b.method_1006(eye) || b.method_992(eye, eye.method_1019(class_243.method_1030(this.seenPitch, this.seenYaw).method_1021(8.0))).isPresent();
     }
 
     /** Right after it: the hit, then our own view again. */
@@ -333,6 +378,7 @@ public final class KillAuraModule extends Module {
 
     private void hits(class_746 p) {
         if (!this.ready) return;
+        if (!this.rotate.isMode(Rotate.None) && !p.method_5765() && (!this.turning || this.targets.isEmpty() || !this.facing(p, this.targets.getFirst()))) return;
         this.ready = false;
         class_12125 spear = p.method_6047().method_58694(class_9334.field_63631);
         boolean hit = false;

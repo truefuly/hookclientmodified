@@ -46,6 +46,7 @@ extends class_742 {
     private void onSendMovementPackets(CallbackInfo ci) {
         EventManager.b(new SendMovementPacketsEvent());
         class_746 self = (class_746)(Object)this;
+        if (hook.feature.CorzBots.anyOn()) hook.utils.MouseTurn.settle(self);
         hook.feature.KillAuraModule.before(self);
         if (hook.feature.FlyModule.dip(self)) {
             hook.feature.KillAuraModule.after(self);
@@ -55,6 +56,7 @@ extends class_742 {
 
     @Inject(method={"sendMovementPackets"}, at={@At(value="RETURN")})
     private void onMovementSent(CallbackInfo ci) {
+        hook.utils.MouseTurn.sent((class_746)(Object)this);
         hook.feature.KillAuraModule.after((class_746)(Object)this);
     }
 

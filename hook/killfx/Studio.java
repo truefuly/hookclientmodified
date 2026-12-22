@@ -72,7 +72,7 @@ final class Studio {
     private static GpuTextureView skyView, blankView;
 
     static {
-        for (String s : new String[]{"rocket", "pad", "moon", "space", "donkey", "party", "debris", "temple", "monk", "dragon", "grave", "hats"}) MODELS.put(s, new Model(s, s.equals("moon")));
+        for (String s : new String[]{"rocket", "pad", "moon", "space", "donkey", "party", "debris", "temple", "monk", "dragon", "grave"}) MODELS.put(s, new Model(s, s.equals("moon")));
     }
 
     static Model.Part part(String model, String part) {

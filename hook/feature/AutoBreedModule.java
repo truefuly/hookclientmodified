@@ -189,6 +189,7 @@ public final class AutoBreedModule extends Module {
         class_1429 target = c.animal;
         // look at the visible spot server side, then click exactly there like a real right click
         float[] aim = aimAt(p.method_33571(), c.point);
+        aim = hook.utils.MouseTurn.near(p, aim[0], aim[1]);
         this.mc.method_1562().method_52787(new class_2828.class_2831(aim[0], aim[1], p.method_24828(), p.field_5976));
         class_3966 hit = new class_3966(target, c.point);
         net.minecraft.class_1269 result = this.mc.field_1761.method_2917(p, target, hit, useHand);

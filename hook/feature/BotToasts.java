@@ -49,7 +49,8 @@ final class BotToasts implements com.corz.client.gui.DisabledEnabled.Painter {
 
     @Override
     public void render(class_332 ctx) {
-        if (this.toasts.isEmpty()) return;
+        if (this.toasts.isEmpty() || AntiScreenshareModule.CLEAN_PASS) return;
+        AntiScreenshareModule.drew(false);
         this.toasts.removeIf(t -> t.closing != 0 && ms(t.closing) > 180f);
         long now = System.nanoTime();
         float dt = Math.min(0.05f, (now - this.last) / 1.0e9f);

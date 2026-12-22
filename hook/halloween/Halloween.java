@@ -236,7 +236,7 @@ public final class Halloween {
         boolean var3 = true;
         try {
             HookClickGuiScreen var4 = Hook.INSTANCE != null ? Hook.INSTANCE.GUI : null;
-            var1 = var4 != null && var4.showing() && UiPalette.selected() == UiPalette.Halloween && hook.module.modules.client.Hook.halloweenMusic.getValue();
+            var1 = var4 != null && var4.showing() && false && hook.module.modules.client.Hook.halloweenMusic.getValue();
             var2 = (float)(hook.module.modules.client.Hook.halloweenVolume.getValue() / 100.0);
             var3 = hook.module.modules.client.Hook.beatShake.getValue();
         }

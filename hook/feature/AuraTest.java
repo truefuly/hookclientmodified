@@ -113,9 +113,9 @@ final class AuraTest {
                 any = true;
             }
             if (any) { hits++; when.append(at - 25).append(' '); }
-            if (p.method_36454() != yaw || p.method_36455() != pitch) viewMoved = true;
+            if (Math.abs(net.minecraft.class_3532.method_15393(p.method_36454() - yaw)) > 0.01f || Math.abs(p.method_36455() - pitch) > 0.01f) { if (!viewMoved) System.out.println("CARTTEST AURA moved at " + at + " yaw " + yaw + ">" + p.method_36454() + " pitch " + pitch + ">" + p.method_36455()); viewMoved = true; }
             mc.method_1576().execute(() -> { class_3222 s = mc.method_1576().method_3760().method_14566(p.method_5820()); if (s != null) serverYaw = s.method_36454(); });
-            if (Math.abs(serverYaw - yaw) > 60) turnedServer++;
+            if (Math.abs(net.minecraft.class_3532.method_15393(serverYaw - yaw)) > 60) turnedServer++;
         }
         if (at < 125) return;
         aura.toggle();

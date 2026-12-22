@@ -626,6 +626,8 @@ public final class TripleTapModule extends Module {
             // a hand needs longer for a wide turn than for a small one
             double turn = Math.hypot(wrap(yaw - flickYaw), pitch - flickPitch);
             flickMs = (float) ((11 - speed.getIntValue()) * 12 * Math.max(0.55, Math.min(1.5, 0.5 + turn / 75)));
+            // the fastest a hand can do: about 1800 degrees a second in the middle of a wide flick
+            flickMs = (float) Math.max(flickMs, 30 + turn * 0.85);
         }
         float way = Math.min(1f, (now - flickAt + Math.max(4, frameTime)) / flickMs);
         // starts and lands softly, without a corner in the movement
@@ -642,7 +644,9 @@ public final class TripleTapModule extends Module {
     /** Like the mouse does it: the picture between two ticks turns with it. */
     private void turn(float yaw, float pitch) {
         class_746 p = mc.field_1724;
-        float dy = wrap(yaw - p.method_36454()), dp = pitch - p.method_36455();
+        // only whole mouse steps
+        float[] to = hook.utils.MouseTurn.near(p, yaw, pitch);
+        float dy = to[0] - p.method_36454(), dp = to[1] - p.method_36455();
         p.method_36456(p.method_36454() + dy);
         p.method_36457(Math.max(-90f, Math.min(90f, p.method_36455() + dp)));
         p.field_5982 += dy;

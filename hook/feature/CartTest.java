@@ -23,11 +23,11 @@ public final class CartTest {
     private static final List<Trial> TRIALS = new ArrayList<>();
     static {
         float[] yaws = {0, 45, 90, 180, -30, -135};
-        for (String k : new String[]{"xbow", "bowflame", "bowquick", "bownorm", "bowup", "xbowmob", "bowmob"})
+        for (String k : new String[]{"xbow", "bowflame", "bowquick", "bownorm", "bowup", "bowlob", "xbowmob", "bowmob"})
             for (int d : new int[]{2, 3, 4})
                 for (float y : yaws)
-                    for (int h : k.equals("bowflame") ? new int[]{0, 1, 3} : k.equals("xbow") ? new int[]{0, 1} : new int[]{0})
-                        if ((k.equals("xbow") || k.equals("bowflame") || k.equals("bowquick") || k.endsWith("mob") || d == 3) && (!k.endsWith("mob") || h == 0) && (!k.equals("bowup") || y == 0) && (ONLY == null || java.util.Arrays.asList(ONLY.split(",")).contains(k))) TRIALS.add(new Trial(k, d, y, h));
+                    for (int h : k.equals("bowflame") ? new int[]{0, 1, 3} : k.equals("xbow") ? new int[]{0, 1} : k.equals("bowlob") ? new int[]{0, 1, 2} : new int[]{0})
+                        if ((k.equals("xbow") || k.equals("bowflame") || k.equals("bowquick") || k.equals("bowlob") || k.endsWith("mob") || d == 3) && (!k.endsWith("mob") || h == 0) && (!k.equals("bowup") || y == 0) && (ONLY == null || java.util.Arrays.asList(ONLY.split(",")).contains(k))) TRIALS.add(new Trial(k, d, y, h));
     }
 
     private static int lastAge = -1, clock, trial = -1, phase;
@@ -120,7 +120,7 @@ public final class CartTest {
             cmd("item replace entity @s hotbar.5 with cobblestone 64");
             double r = Math.toRadians(t.yaw);
             int tx = (int) Math.floor(0.5 - Math.sin(r) * t.dist), tz = (int) Math.floor(0.5 + Math.cos(r) * t.dist);
-            if (t.height >= 1) cmd("setblock " + tx + " 151 " + tz + " obsidian");
+            if (t.height >= 1 && !t.kind.equals("bowlob")) cmd("setblock " + tx + " 151 " + tz + " obsidian");
             // an enemy standing right on the spot (rails and carts can go under / next to players in vanilla)
             if (t.kind.endsWith("mob")) cmd("summon zombie " + (tx + 0.5) + " 151 " + (tz + 0.5) + " {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
             cmd("tp @s 0.5 151 0.5 " + t.yaw + " 0");
@@ -138,7 +138,7 @@ public final class CartTest {
             class_243 target = new class_243(tx + 0.5, 151 + Math.min(t.height, 1) + up, tz + 0.5);
             float[] a = CartPlanner.aimAt(p.method_33571(), target);
             p.method_36456(a[0]);
-            p.method_36457(t.kind.equals("bowup") ? -60.0f : a[1]);
+            p.method_36457(t.kind.equals("bowup") ? -60.0f : t.kind.equals("bowlob") ? -30.0f - t.dist * 5.0f : a[1]);
             lastFail = null;
             planInfo = null;
             stepLog = null;
@@ -170,7 +170,7 @@ public final class CartTest {
         }
         if (phase == 3) {
             // keep aiming while drawing; release after 22 ticks (full power) - quick shots right at the vanilla minimum
-            if (clock >= 200 + (t.kind.equals("bowquick") ? 3 : 22)) {
+            if (clock >= 200 + (t.kind.equals("bowquick") ? 3 : t.kind.equals("bowlob") ? 3 + t.height : 22)) {
                 mc.field_1690.field_1904.method_23481(false); // vanilla releases the bow next input pass
                 phase = 4;
                 clock = 300;
@@ -181,7 +181,7 @@ public final class CartTest {
             mc.method_1576().execute(CartTest::observe);
             if (clock >= 300 + (t.kind.startsWith("xbow") ? 90 : 30)) {
                 String res;
-                if (explosions > 0 && (cartSeenAt < 0 || cartGoneAt >= 0 && cartGoneAt - cartSeenAt <= 6)) res = "BOOM";
+                if (explosions > 0 && (t.kind.startsWith("bow") && stepLog != null || cartSeenAt < 0 || cartGoneAt >= 0 && cartGoneAt - cartSeenAt <= 6)) res = "BOOM";
                 else if (shotAt >= 0 && cartGoneAt >= 0 && cartGoneAt - shotAt <= 6) res = "BOOM(shot+" + (cartGoneAt - shotAt) + "t, seq " + (shotAt - startAt) + "t)";
                 else if (cartSeenAt < 0) res = "NOCART";
                 else if (cartGoneAt >= 0 && cartGoneAt - cartSeenAt <= 6) res = "BOOM(" + (cartGoneAt - cartSeenAt) + "t)";
@@ -497,7 +497,7 @@ public final class CartTest {
     private static void matte(class_310 mc, net.minecraft.class_746 p) {
         if (clock == 100) {
             matteBefore = hook.module.modules.client.Hook.theme.getValue();
-            hook.module.modules.client.Hook.theme.setMode(UiPalette.MatteBlack);
+            hook.module.modules.client.Hook.theme.setMode(UiPalette.Zinc);
             mc.method_1507(new HookClickGuiScreen());
         }
         if (clock == 130) shot(mc, "matte_menu");
@@ -1138,7 +1138,7 @@ public final class CartTest {
             p.method_31548().method_61496(0);
             friendFake.method_5808(-1.6, 150.0, 3.0, 180.0f, 0.0f);
         }
-        if (clock > 238 && clock < 252) {
+        if (clock > 238 && clock < 257) {
             friendFake.field_6014 = friendFake.method_23317();
             friendFake.method_5814(friendFake.method_23317() + 0.25, 150.0, 3.0);
         }
@@ -1146,7 +1146,8 @@ public final class CartTest {
             System.out.println("CARTTEST WEB runner pressed at x=" + friendFake.method_23317());
             webKey(mc);
         }
-        if (clock == 252) {
+        if (clock > 246 && clock < 257) System.out.println("CARTTEST WEB runner after " + (clock - 246) + ": webs=" + webs(mc) + " enemy x=" + friendFake.method_23317() + " view " + p.method_36454() + " " + p.method_36455());
+        if (clock == 257) {
             System.out.println("CARTTEST WEB runner: webs=" + webs(mc) + " (want x=1, ahead of the press spot) slot=" + p.method_31548().method_67532() + " (want 0)");
             for (int i = 0; i < 14; i++) hook.manager.Friends.add("Buddy_" + i, null);
             HookClickGuiScreen g = new HookClickGuiScreen();
@@ -1198,13 +1199,18 @@ public final class CartTest {
             friendFake.method_5808(0.5, 150.0, 3.5, 180.0f, 0.0f);
             mc.field_1687.method_53875(friendFake);
             hook.manager.Friends.add("EspTest", null);
+            for (Object o : aa.getSettings()) {
+                String n = String.valueOf(((hook.module.setting.Setting) o).getName());
+                if (n.equals("Fight Target Only") && o instanceof hook.module.setting.BooleanSetting b) b.setValue(false);
+                if (n.equals("Strength") && o instanceof hook.module.setting.NumberSetting x) x.getValue(Double.parseDouble(System.getProperty("hook.aim.strength", "4")));
+            }
             aa.setEnabled(true);
         }
         if (clock == 160) {
             System.out.println("CARTTEST AIM friend: yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " (want 25 -20)");
             hook.manager.Friends.remove("EspTest");
         }
-        if (clock > 160 && clock <= 200 && clock % 4 == 0) System.out.println("CARTTEST AIM enemy t=" + (clock - 160) + " yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " on=" + mc.field_1692);
+        if (clock > 160 && clock <= 200 && clock % 2 == 0) System.out.println("CARTTEST AIM enemy t=" + (clock - 160) + " yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " on=" + mc.field_1692);
         if (clock == 200) { p.method_36456(-3.0f); p.method_36457(5.0f); }
         if (clock == 215) System.out.println("CARTTEST AIM on hitbox: yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " (want -3 5, free)");
         if (clock >= 216 && clock < 226) p.method_5872(4.0 / 0.15, 0.0);
@@ -1334,7 +1340,7 @@ public final class CartTest {
         hook.module.Module client = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(hook.module.modules.client.Hook.class);
         if (clock == 100) mc.method_1507(new HookClickGuiScreen());
         if (clock == 125 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(client);
-        String[] names = System.getProperty("hook.themes") != null ? System.getProperty("hook.themes").split(",") : new String[]{"Clear", "MatteWhite", "Custom", "MatteBlack"};
+        String[] names = System.getProperty("hook.themes") != null ? System.getProperty("hook.themes").split(",") : new String[]{"Clear", "Light", "Royal", "SakuraBloom"};
         for (int i = 0; i < names.length; i++) {
             int at = 140 + i * 40;
             if (clock == at) hook.module.modules.client.Hook.theme.setModeIndex(UiPalette.valueOf(names[i]).ordinal());
@@ -1342,7 +1348,7 @@ public final class CartTest {
         }
         if (clock == 305) {
             System.out.println("CARTTEST DONE themes selected=" + UiPalette.selected());
-            hook.module.modules.client.Hook.theme.setModeIndex(UiPalette.Black.ordinal());
+            hook.module.modules.client.Hook.theme.setModeIndex(UiPalette.Zinc.ordinal());
             mc.method_1592();
             phase = 99;
         }

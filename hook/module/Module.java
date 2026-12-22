@@ -26,7 +26,7 @@ implements Serializable {
     private boolean enabled;
     private int keybind;
     private Category category;
-    /** Drawn by the client (registered as Render / Visuals): hidden in Anti Screenshare's clean frame wherever the layout files it. */
+    /** Drawn by the client (registered as Render / Visuals): hidden in Stream Proof's clean frame wherever the layout files it. */
     private final boolean visual;
     /** Section inside the category tab (Sword, Crystal, Entities...), set by ModuleLayout. */
     private String sub = "Other";
@@ -66,7 +66,7 @@ implements Serializable {
     }
 
     public boolean isEnabled() {
-        // Anti Screenshare clean frame: render / visual modules count as off, so their drawing (ESP, nametags...) is skipped
+        // Stream Proof clean frame: render / visual modules count as off, so their drawing (ESP, nametags...) is skipped
         if (this.enabled && this.visual) {
             if (hook.feature.AntiScreenshareModule.CLEAN_PASS) return false;
             if (hook.feature.AntiScreenshareModule.FULL_PASS) {

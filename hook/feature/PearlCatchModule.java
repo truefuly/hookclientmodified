@@ -188,6 +188,7 @@ public final class PearlCatchModule extends Module {
         int previous = p.method_31548().method_67532();
         float yaw = p.method_36454(), pitch = p.method_36455();
         InventoryUtil.swap(windSlot);
+        aim = hook.utils.MouseTurn.near(p, aim[0], aim[1]);
         p.method_36456(aim[0]);
         p.method_36457(aim[1]);
         // the use packet carries this rotation; the camera is put straight back
