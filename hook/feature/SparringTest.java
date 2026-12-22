@@ -23,15 +23,31 @@ final class SparringTest {
     // the view of the bot
     private static float yaw0, pitch0, turnYaw0, turnPitch0;
     private static int looks, down30, down45, back, off;
-    private static double shakeUp, shake, pitchSum, pitchMax, speedMax, wantShake, wy0, wt0, gapSum, move, wasted;
+    private static double shakeUp, shake, pitchSum, pitchMax, speedMax, wantShake, wy0, wt0, gapSum, hpSum, move, wasted;
     private static int[] gaps = new int[8];
 
+    private static boolean deaths;
     static void start(String name) {
+        // the other test player gets up again at once when it dies: only this event shows that the fight is over
+        if (!deaths) net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((who, by) -> {
+            if (!(who instanceof class_3222 p) || !p.method_5477().getString().equals("SlamBot") || tick < 5) return;
+            foeDeaths++;
+            if (!ENDLESS) foeDead = true;
+        });
+        deaths = true;
+        foeDeaths = 0;
         style = name;
         tick = looks = down30 = down45 = back = off = hits = crits = sprintHits = hurts = foeSwings = dealtRow = takenRow = bestRow = worstRow = 0;
         reset = 0;
         dealt = taken = 0;
-        shakeUp = shake = pitchSum = pitchMax = speedMax = wantShake = gapSum = 0;
+        shakeUp = shake = pitchSum = pitchMax = speedMax = wantShake = gapSum = hpSum = 0;
+        foeUsed = refill = mePops = nextCrystal = 0;
+        meTotems = -1;
+        why.clear();
+        foeDead = false;
+        mine = null;
+        mineAt = null;
+        stuck = foePlaced = foeNoSpot = 0;
         foeHp = meHp = -1;
         gaps = new int[8];
         rate(Integer.getInteger("hook.duel.rate", 20));
@@ -59,6 +75,7 @@ final class SparringTest {
             speedMax = Math.max(speedMax, Math.hypot(ty, tp) * 20);
             if (Math.abs(class_3532.method_15338(wy - yaw)) > 25) off++;
             gapSum += dist;
+            hpSum += p.method_6032() + p.method_6067();
             gaps[(int) Math.min(7, dist)]++;
         }
         yaw0 = yaw;
@@ -71,15 +88,16 @@ final class SparringTest {
     }
 
     static boolean done() {
-        return tick >= LONG;
+        return tick >= LONG || style.startsWith("duelcpvp") && foeDead;
     }
 
     static boolean won() {
-        return dealt > taken * 1.15F;
+        return style.startsWith("duelcpvp") ? foeDead || foeUsed > mePops * (ENDLESS ? 1.15 : 1) : dealt > taken * 1.15F;
     }
 
     static String result() {
         int n = Math.max(1, looks);
+        if (style.startsWith("duelcpvp")) return String.format(Locale.ROOT, "%s ratio %.2f he used %d totems%s, I used %d (own fault %d, health %.1f), after %.1f s | his crystals %d (no spot %d) | sword hits %d got %d | pitch avg %.0f shake %.2f gap %.1f %s", style, foeUsed / (double) Math.max(1, mePops), foeUsed, foeDead ? " and DIED" : "", mePops, why.getOrDefault("me:explosion.player by me", 0) + why.getOrDefault("me:badRespawnPoint", 0), hpSum / n, tick / 20.0, foePlaced, foeNoSpot, hits, hurts, pitchSum / n, shake / n, gapSum / n, why);
         return String.format(Locale.ROOT, "%s dealt %.1f taken %.1f | hits %d (crit %d, sprint %d) got %d of %d swings, best combo %d, worst %d | pitch avg %.0f max %.0f, over 30: %d%%, over 45: %d%% | shake %.2f (up/down %.2f, needed %.2f) turns back %d%% top %.0f/s, off target %d%% | gap %.1f %s",
             style, dealt, taken, hits, crits, sprintHits, hurts, foeSwings, bestRow, worstRow, pitchSum / n, pitchMax, down30 * 100 / n, down45 * 100 / n, shake / n, shakeUp / n, wantShake / n, back * 100 / n, speedMax, off * 100 / n, gapSum / n, java.util.Arrays.toString(gaps));
     }
@@ -91,8 +109,10 @@ final class SparringTest {
         srv.execute(() -> {
             class_3222 b = srv.method_3760().method_14566("SlamBot"), me = null;
             for (class_3222 x : srv.method_3760().method_14571()) if (x != b) me = x;
+            if (b == null && tick > 40) foeDead = true;
             if (b == null || me == null) return;
             count(b, me);
+            if (style.startsWith("duelcpvp")) crystals(srv, b, me);
             if (Boolean.getBoolean("hook.duel.log")) {
                 if (hits != lastHits) { lastHits = hits; since = 0; }
                 if (++since == 1 || since == 3 || since == 6 || since == 9) System.out.println(String.format(Locale.ROOT, "CARTTEST BACK %d +%d moved %.2f speed %.2f up %.2f", tick, since, Math.hypot(b.method_23317() - hx, b.method_23321() - hz), b.method_18798().method_37267(), b.method_18798().field_1351));
@@ -142,7 +162,136 @@ final class SparringTest {
         if (Boolean.getBoolean("hook.duel.log")) System.out.println(String.format(Locale.ROOT, "CARTTEST FIGHT %d %s%.1f dist %.2f me y %.2f %s foe y %.2f charge %.2f", tick, what, d, Math.hypot(b.method_23317() - me.method_23317(), b.method_23321() - me.method_23321()) - 0.3, me.method_23318() - 200, me.method_24828() ? "ground" : "air", b.method_23318() - 200, b.method_7261(0.5F)));
     }
 
-    private static int lastHits, since;
+    // ---- a crystal fight with real health: totems for both, and the other player uses crystals too
+    static final int TOTEMS = 12;
+    private static final boolean HARD = Boolean.getBoolean("hook.duel.hard"), ENDLESS = Boolean.getBoolean("hook.duel.endless");
+    private static final int PAUSE = Integer.getInteger("hook.duel.pause", 14);
+    private static int foeUsed, refill, meTotems, mePops, nextCrystal;
+    static volatile boolean foeDead;
+    private static volatile int foeDeaths;
+    private static net.minecraft.class_1511 mine;
+
+    private static final java.util.Map<String, Integer> why = new java.util.TreeMap<>();
+    private static String cause(class_3222 who, class_3222 foe) {
+        var d = who.method_6081();
+        if (d == null) return "?";
+        var by = d.method_5529();
+        return d.method_5525() + (by == null ? "" : by == foe ? " by him" : " by me");
+    }
+
+    private static int totems(class_3222 p) {
+        int n = 0;
+        for (int i = 0; i < p.method_31548().method_5439(); i++) if (p.method_31548().method_5438(i).method_31574(net.minecraft.class_1802.field_8288)) n++;
+        return n;
+    }
+
+    private static void crystals(MinecraftServer srv, class_3222 b, class_3222 me) {
+        if (!b.method_5805() || b.method_6032() <= 0) { if (tick > 40) foeDead = true; return; }
+        int mt = totems(me);
+        if (meTotems >= 0 && mt < meTotems) { mePops += meTotems - mt; why.merge("me:" + cause(me, b), 1, Integer::sum); }
+        if (ENDLESS && me.method_5805()) { // supplies never run out: the pops of both sides in the same time show who is better
+            for (class_3222 p : new class_3222[]{me, b}) for (var slot : new net.minecraft.class_1304[]{net.minecraft.class_1304.field_6169, net.minecraft.class_1304.field_6174, net.minecraft.class_1304.field_6172, net.minecraft.class_1304.field_6166}) p.method_6118(slot).method_7974(0);
+            var inv = me.method_31548();
+            for (int i = 9; i < 15; i++) if (inv.method_5438(i).method_7960()) inv.method_5447(i, new net.minecraft.class_1799(net.minecraft.class_1802.field_8288));
+            for (int i = 0; i < 9; i++) { var st = inv.method_5438(i); if (st.method_7914() > 1 && st.method_7947() < 8 && !st.method_7960()) st.method_7939(16); }
+            mt = totems(me);
+        }
+        meTotems = mt;
+        // a new totem is back in his hand 5 ticks after the old one was used
+        if (!b.method_6079().method_31574(net.minecraft.class_1802.field_8288)) {
+            if (refill == 0) { refill = 5; foeUsed++; why.merge("him:" + cause(b, b), 1, Integer::sum); }
+            else if (--refill == 0 && (ENDLESS || foeUsed < TOTEMS)) b.method_6122(net.minecraft.class_1268.field_5810, new net.minecraft.class_1799(net.minecraft.class_1802.field_8288));
+            else if (refill == 0) refill = 1;
+        } else refill = 0;
+        net.minecraft.class_3218 w = (net.minecraft.class_3218) b.method_51469();
+        if (mine != null) {
+            if (nextCrystal <= 0) {
+                if (!HARD) {
+                    if (mine.method_5805() && mine.method_5739(b) < 5.0) mine.method_64397(w, w.method_48963().method_48802(b), 1.0F);
+                } else if (mine.method_5805() && mine.method_5739(b) < 5.0) {
+                    // he stands covered from his own blast: only what the bot does costs him something
+                    float hp = b.method_6032();
+                    int safe = b.field_6008;
+                    var speed = b.method_18798();
+                    var hand = b.method_6079().method_7972();
+                    mine.method_64397(w, w.method_48963().method_48802(b), 1.0F);
+                    b.method_6122(net.minecraft.class_1268.field_5810, hand);
+                    if (b.method_5805()) b.method_6033(hp);
+                    b.field_6008 = safe;
+                    b.method_18799(speed);
+                }
+                mine = null;
+                nextCrystal = PAUSE + random.nextInt(12);
+            } else nextCrystal--;
+            return;
+        }
+        if (tick < 30 || --nextCrystal > 0) return;
+        if (mineAt != null) { // the obsidian lies there, now the crystal on it
+            var box = new net.minecraft.class_238(mineAt.method_10084()).method_1012(0, 1, 0);
+            if (w.method_22347(mineAt.method_10084()) && w.method_8335(null, box).isEmpty()) {
+                mine = new net.minecraft.class_1511(w, mineAt.method_10263() + 0.5, mineAt.method_10264() + 1, mineAt.method_10260() + 0.5);
+                mine.method_6839(false);
+                w.method_8649(mine);
+                foePlaced++;
+                nextCrystal = 2 + random.nextInt(3);
+            } else nextCrystal = 2;
+            mineAt = null;
+            return;
+        }
+        // next to the other player where it hurts them more than himself; in reach and in sight, on obsidian that lies there or that he places
+        net.minecraft.class_2338 best = null, feet = me.method_24515();
+        double score = -99;
+        var eye = b.method_33571();
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int y = -3; y <= 1; y++) {
+            var at = feet.method_10069(x, y, z);
+            var st = w.method_8320(at);
+            boolean there = st.method_27852(net.minecraft.class_2246.field_9987) || st.method_27852(net.minecraft.class_2246.field_10540);
+            if (!w.method_22347(at.method_10084())) continue;
+            if (!there && (!w.method_22347(at) || w.method_22347(at.method_10074()) || !w.method_8335(null, new net.minecraft.class_238(at)).isEmpty())) continue;
+            var c = new net.minecraft.class_243(at.method_10263() + 0.5, at.method_10264() + 1, at.method_10260() + 0.5);
+            double toMe = c.method_1022(me.method_73189()), toHim = c.method_1022(b.method_73189());
+            if (eye.method_1022(c) > 4.5 || !w.method_8335(null, new net.minecraft.class_238(at.method_10084()).method_1012(0, 1, 0)).isEmpty()) continue;
+            double hurtsMe = (1 - toMe / 12) * net.minecraft.class_9892.method_61731(c, me), hurtsHim = (1 - toHim / 12) * net.minecraft.class_9892.method_61731(c, b);
+            if (hurtsMe < 0.35 || !HARD && hurtsHim > hurtsMe - 0.05) continue;
+            if (w.method_17742(new net.minecraft.class_3959(eye, c.method_1031(0, 0.5, 0), net.minecraft.class_3959.class_3960.field_17558, net.minecraft.class_3959.class_242.field_1348, b)).method_17783() != net.minecraft.class_239.class_240.field_1333) continue;
+            double v = hurtsMe * 1.5 - hurtsHim + (there ? 0.1 : 0);
+            if (v > score) { score = v; best = at; }
+        }
+        if (best == null) { nextCrystal = 2; foeNoSpot++; return; }
+        if (!w.method_22347(best)) nextCrystal = 1;
+        else { w.method_8652(best, net.minecraft.class_2246.field_10540.method_9564(), 3); nextCrystal = 2; }
+        mineAt = best;
+    }
+    private static net.minecraft.class_2338 mineAt;
+    private static int foePlaced, foeNoSpot;
+
+    /** A meadow with 200 layers of earth below it. kind 1: flat, 2: they start in a big crater, 3: both stand deep in a narrow pit. */
+    static volatile boolean ground;
+    static void ground(int kind) {
+        ground = false;
+        MinecraftServer srv = class_310.method_1551().method_1576();
+        srv.execute(() -> {
+            long t = System.nanoTime();
+            var w = srv.method_30002();
+            var grass = net.minecraft.class_2246.field_10219.method_9564();
+            var dirt = net.minecraft.class_2246.field_10566.method_9564();
+            var air = net.minecraft.class_2246.field_10124.method_9564();
+            var p = new net.minecraft.class_2338.class_2339();
+            Random r = new Random(77);
+            double[][] holes = new double[14][];
+            for (int i = 0; i < holes.length; i++) holes[i] = new double[]{r.nextInt(40) - 20, 200 - r.nextInt(3), r.nextInt(40) - 14, 2.5 + r.nextInt(3)};
+            for (int x = -44; x <= 44; x++) for (int z = -44; z <= 44; z++) for (int y = 0; y < 216; y++) {
+                var want = y > 199 ? air : y == 199 ? grass : dirt;
+                if (kind == 2 && y > 190) for (double[] h : holes) if ((x - h[0]) * (x - h[0]) + (y - h[1]) * (y - h[1]) + (z - h[2]) * (z - h[2]) < h[3] * h[3]) want = air;
+                if (kind == 3 && y > 191 && x >= -3 && x <= 3 && z >= -1 && z <= 14) want = air;
+                if (w.method_8320(p.method_10103(x, y, z)) != want) w.method_8652(p, want, 2 | 16);
+            }
+            System.out.println("CARTTEST BOT ground " + kind + " in " + (System.nanoTime() - t) / 1000000 + " ms");
+            ground = true;
+        });
+    }
+
+    private static int lastHits, since, calm, stuck;
     private static double hx, hz;
     private static boolean wasCrit, wasSprint;
 
@@ -165,7 +314,7 @@ final class SparringTest {
         float charge = b.method_7261(0.5F);
         boolean ground = b.method_24828(), falling = !ground && b.field_6017 > 0;
         String mode = style;
-        if (mode.endsWith("mixed") || mode.endsWith("crystal")) mode = new String[]{"duelrush", "duelcrit", "duelspace"}[(tick / 90 + (int) (style.hashCode() & 7)) % 3];
+        if (mode.endsWith("mixed") || mode.endsWith("crystal")) mode = new String[]{"duelrush", "duelcrit", "duelspace", "duelselect"}[(tick / 150 + (int) (style.hashCode() & 7)) % 4];
         if (--sideFor <= 0) {
             side = -side;
             sideFor = 8 + random.nextInt(16);
@@ -181,6 +330,15 @@ final class SparringTest {
             if (falling && charge > 0.85F) sprint = false;
             if (!ground) hit &= falling && !b.method_5624();
             else if (charge < 0.99F) hit = false;
+        } else if (mode.equals("duelselect")) {
+            // waits just out of reach, takes the hit and gives it back while he is still flying; comes himself when nothing happens
+            across = side > 0 ? "left" : "right";
+            boolean answer = b.field_6235 > 0 && b.field_6235 < 9, bored = ++calm > 30;
+            if (answer) calm = 0;
+            hit &= answer || bored || dist < 2.4;
+            step = answer || bored ? "forward" : dist < 3.1 ? "backward" : dist > 3.7 ? "forward" : "";
+            sprint = step.equals("forward");
+            if (hit && bored) calm = 0;
         } else if (mode.equals("duelspace")) {
             across = side > 0 ? "left" : "right";
             if (charge < 0.7F) {
@@ -195,6 +353,15 @@ final class SparringTest {
             swing = false;
             run(srv, "attack once");
             foeSwings++;
+        }
+        if (style.startsWith("duelcpvp")) {
+            jump |= ground && b.field_5976;
+            stuck = b.method_73189().method_1022(me.method_73189()) > 4.5 ? stuck + 1 : 0;
+            if (stuck > 60 && me.method_24828()) { // a pearl to the player costs him five health, like for everybody
+                stuck = 0;
+                b.method_5859(me.method_23317() + 0.6, me.method_23318() + 0.1, me.method_23321() + 0.6);
+                b.method_64397((net.minecraft.class_3218) b.method_51469(), b.method_51469().method_48963().method_48827(), 5);
+            }
         }
         run(srv, "move");
         if (!step.isEmpty()) run(srv, "move " + step);

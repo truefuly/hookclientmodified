@@ -30,6 +30,7 @@ public final class CartTest {
                         if ((k.equals("xbow") || k.equals("bowflame") || k.equals("bowquick") || k.equals("bowlob") || k.endsWith("mob") || d == 3) && (!k.endsWith("mob") || h == 0) && (!k.equals("bowup") || y == 0) && (ONLY == null || java.util.Arrays.asList(ONLY.split(",")).contains(k))) TRIALS.add(new Trial(k, d, y, h));
     }
 
+    private static int deadFor;
     private static int lastAge = -1, clock, trial = -1, phase;
     private static int ok, total;
     static volatile String lastFail;
@@ -48,6 +49,7 @@ public final class CartTest {
         class_310 mc = class_310.method_1551();
         var p = mc.field_1724;
         if (p == null || mc.method_1576() == null) return;
+        if (p.method_29504() && "bots".equals(ONLY) && ++deadFor % 20 == 5) p.method_7331(); // a test that ended in death
         if (p.field_6012 == lastAge || phase == 99) return;
         lastAge = p.field_6012;
         clock++;

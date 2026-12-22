@@ -123,7 +123,7 @@ final class BotPages {
         Map.entry("SwordPvpBot", """
             Fight: Playstyle; Fight Range = Fight Distance; Strafe = Circle Around Enemy
             MORE
-            Fine Tuning: Turn Speed; Jump Reset = Less Knockback; Crit Hits = Critical Hits
+            Fine Tuning: Turn Speed; Jump Reset = Less Knockback; Crit Hits = Critical Hits; Learn Opponents
             """));
 
     private static final Map<String, Map<String, Spot>> SPOTS = new HashMap<>();
