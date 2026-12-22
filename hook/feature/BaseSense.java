@@ -43,7 +43,7 @@ final class BaseSense {
     record Hidden(class_2338 place, String type, boolean natural) {
     }
 
-    enum Sort { Container, Somebody, Building, Machine, Workstation }
+    enum Sort { Container, Somebody, Building, Machine, Workstation, Far }
 
     /** Something somebody did a moment ago. */
     record Ping(class_243 place, Sort sort, String what, String who, long since) {
@@ -107,7 +107,12 @@ final class BaseSense {
         } else if (pk instanceof class_2673 e) {
             int t = e.method_11532();
             class_2338 p = e.method_11531();
-            if (t == 2001) TODO.add(() -> ping(mid(p), Sort.Building, "Block broken"));
+            if (e.method_11533()) {
+                // the whole server hears these. Close by it is the exact place, else a point 32 blocks away in the right direction
+                String what = t == 1023 ? "Wither spawned" : t == 1028 ? "Ender Dragon died" : t == 1038 ? "End portal opened" : null;
+                if (what != null) TODO.add(() -> far(mid(p), what));
+            }
+            else if (t == 2001) TODO.add(() -> ping(mid(p), Sort.Building, "Block broken"));
             else if (t == 1000 || t == 1001 || t == 1002 || t == 1049 || t == 1050) TODO.add(() -> ping(mid(p), Sort.Machine, "Dispenser or crafter"));
             else if (t == 1029 || t == 1030 || t == 1031 || t == 1042 || t == 1043 || t == 1044) TODO.add(() -> ping(mid(p), Sort.Workstation, "Anvil or workstation"));
         }
@@ -129,6 +134,16 @@ final class BaseSense {
         else if (player || id.startsWith("entity.player.") || id.startsWith("item.") || id.startsWith("entity.ender_pearl") || id.startsWith("entity.fishing_bobber"))
             ping(at, Sort.Somebody, id.endsWith(".step") ? "Somebody walks" : id.contains("eat") || id.contains("drink") ? "Somebody eats" : "Player");
         else if (id.contains("door.") || id.contains("fence_gate") || id.contains("button") || id.contains("lever")) ping(at, Sort.Building, "Door or button");
+    }
+
+    static final String[] WAYS = {"south", "south west", "west", "north west", "north", "north east", "east", "south east"};
+
+    private static void far(class_243 at, String what) {
+        class_746 me = class_310.method_1551().field_1724;
+        double dx = at.field_1352 - me.method_23317(), dy = at.field_1351 - me.method_23318(), dz = at.field_1350 - me.method_23321(), d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        // right on top of us: it was in another dimension
+        String where = d < 3 ? " in another dimension" : d < 30 ? "" : " far to the " + WAYS[Math.floorMod((int) Math.round(Math.toDegrees(Math.atan2(-dx, dz)) / 45), 8)];
+        PINGS.addLast(new Ping(at, Sort.Far, what + where, null, System.currentTimeMillis()));
     }
 
     private static void ping(class_243 at, Sort sort, String what) {

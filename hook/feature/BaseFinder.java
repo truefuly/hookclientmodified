@@ -50,7 +50,7 @@ public final class BaseFinder {
     // ------------------------------------------------------------------ kinds
     static final int BASE = 0, BASE_W = 1, STORAGE = 2, STORAGE_W = 3, LIGHT = 4, LIGHT_W = 5, PORTAL = 6, SIGN = 7,
             KELP_GROWN = 8, KELP = 9, AMETHYST_FULL = 10, AMETHYST_BUD = 11, BERRY_PICKED = 12, BERRY = 13, TUNNEL = 14,
-            LIT_CAVE = 15, NATURAL_LIGHT = 16, STRUCT = 17, TURNED = 18, KINDS = 19;
+            LIT_CAVE = 15, NATURAL_LIGHT = 16, STRUCT = 17, TURNED = 18, OBSIDIAN = 19, VINE = 20, KINDS = 21;
 
     /** Blocks that look player-made. Whether one is "weak" depends on {@link #IN_STRUCTURES}. */
     private static final Set<String> PLAYER_BLOCKS = Set.of(
@@ -208,6 +208,8 @@ public final class BaseFinder {
             if (emit > 0 || NATURAL_LIGHT_EXTRA.contains(id)) bits |= 1 << NATURAL_LIGHT;
         }
         if (id.equals("nether_portal") || id.equals("end_portal")) bits |= 1 << PORTAL;
+        if (id.equals("obsidian")) bits |= 1 << OBSIDIAN;
+        if (id.equals("vine")) bits |= 1 << VINE;
         if (id.endsWith("_sign")) bits |= 1 << SIGN;
         if (id.equals("kelp")) bits |= 1 << KELP;
         if (id.equals("amethyst_cluster")) bits |= 1 << AMETHYST_FULL;
@@ -605,6 +607,19 @@ public final class BaseFinder {
                     d.hits[KELP].add(pos);
                     if (age >= 24) d.hits[KELP_GROWN].add(pos);
                     else if (blocked) d.kelpStuck++;
+                }
+                case OBSIDIAN -> {
+                    // lava lakes are full of it, only what stands upright can be a frame
+                    if (d.hits[OBSIDIAN].size() < 4000 && id(world.method_8320(pos.method_10084()).method_26204()).equals("obsidian")) d.hits[OBSIDIAN].add(pos);
+                }
+                case VINE -> {
+                    // trees come with at most 5 hanging free, longer ones grew down by themselves
+                    if (id(world.method_8320(pos.method_10074()).method_26204()).equals("vine")) continue;
+                    int free = 0;
+                    class_2338 up = pos;
+                    while (free < 40 && id(world.method_8320(up).method_26204()).equals("vine") && !solid(up.method_10263() + 1, up.method_10264(), up.method_10260()) && !solid(up.method_10263() - 1, up.method_10264(), up.method_10260())
+                            && !solid(up.method_10263(), up.method_10264(), up.method_10260() + 1) && !solid(up.method_10263(), up.method_10264(), up.method_10260() - 1)) { free++; up = up.method_10084(); }
+                    if (free >= 9) d.hits[VINE].add(pos);
                 }
                 case BERRY -> {
                     // worldgen bushes are all fully grown (age 3); a younger one was picked or planted

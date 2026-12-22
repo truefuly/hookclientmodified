@@ -166,6 +166,8 @@ public final class ModuleManager {
         this.in(Category.DONUT, new hook.feature.FinderModules.Farms());
         this.in(Category.DONUT, new hook.feature.FinderModules.Spawners());
         this.in(Category.DONUT, new hook.feature.FinderModules.Portals());
+        this.in(Category.DONUT, new hook.feature.FinderModules.Beings());
+        this.in(Category.RENDER, new hook.feature.FinderModules.Logouts());
         this.in(Category.RENDER, new hook.feature.FinderModules.Storage());
         // Render: seeing things in the world
         this.in(Category.RENDER, new FreecamModule());

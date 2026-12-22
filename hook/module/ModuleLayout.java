@@ -24,7 +24,7 @@ public final class ModuleLayout {
         tab(Category.COMBAT, "Totem", "Auto Totem", "Hover Totem");
 
         // ESP: marks things in the world
-        tab(Category.RENDER, "Players and Mobs", "Player ESP", "Nametags", "Mob ESP", "Clean Hitboxes", "Hit Glow");
+        tab(Category.RENDER, "Players and Mobs", "Player ESP", "Nametags", "Mob ESP", "Logout Spots", "Clean Hitboxes", "Hit Glow");
         tab(Category.RENDER, "Items and Blocks", "Storage ESP", "Block ESP", "Item ESP", "Block Notifier");
         tab(Category.RENDER, "Fight Info", "Target HUD", "Trajectories", "Effect Timer", "Armor HUD");
 
@@ -32,7 +32,7 @@ public final class ModuleLayout {
         tab(Category.DONUT, "Bases", "Base Finder", "Base Map", "Stash Finder");
         tab(Category.DONUT, "Signals", "Hidden Containers", "Activity Finder", "Visited Chunks");
         tab(Category.DONUT, "Underground", "Light Finder", "Tunnel Finder", "Placed Blocks");
-        tab(Category.DONUT, "Traces", "Growth Finder", "Farm Finder", "Spawner Finder", "Portal Finder");
+        tab(Category.DONUT, "Traces", "Growth Finder", "Farm Finder", "Spawner Finder", "Portal Finder", "Entity Finder");
         tab(Category.DONUT, "World", "Chunk Borders", "Slime Chunks");
         tab(Category.DONUT, "Seed", "Seed Cracker");
 

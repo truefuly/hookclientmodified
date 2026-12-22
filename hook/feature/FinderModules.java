@@ -83,6 +83,8 @@ public final class FinderModules {
 
         boolean caves() { return false; }
 
+        boolean scans() { return true; }
+
         boolean lights() { return false; }
 
         int every() { return 10; }
@@ -101,8 +103,10 @@ public final class FinderModules {
             this.world = this.mc.field_1687;
             if (this.me == null || this.world == null) { this.marks = List.of(); return; }
             if (this.lights()) BaseFinder.wantLit = true;
-            BaseFinder.tick(this.caves());
-            BaseSense.tick();
+            if (this.scans()) {
+                BaseFinder.tick(this.caves());
+                BaseSense.tick();
+            }
             int t = this.me.field_6012;
             if (t < this.refreshAt && this.refreshAt - t <= this.every()) return;
             this.refreshAt = t + this.every();
@@ -212,18 +216,19 @@ public final class FinderModules {
         CLUES.clear();
         SUM.clear();
         ONLY.clear();
-        Map<Long, int[]> extra = new HashMap<>(); // frames, stands, pets, hidden strong, hidden common, live, machines
+        Map<Long, int[]> extra = new HashMap<>(); // frames, stands, pets, hidden strong, hidden common, live, machines, carts, monsters
         for (class_1297 e : mc.field_1687.method_18112()) {
             int k = entityClue(e);
-            if (k >= 0) extra.computeIfAbsent(at(e.method_23317(), e.method_23321()), x -> new int[7])[k]++;
+            if (k < 0) k = e instanceof net.minecraft.class_1688 ? 7 : e instanceof net.minecraft.class_1569 ? 8 : -1;
+            if (k >= 0) extra.computeIfAbsent(at(e.method_23317(), e.method_23321()), x -> new int[9])[k]++;
         }
-        for (BaseSense.Hidden h : BaseSense.hidden()) extra.computeIfAbsent(at(h.place().method_10263(), h.place().method_10260()), x -> new int[7])[h.natural() ? 4 : 3]++;
-        for (BaseSense.Ping p : BaseSense.pings()) if (p.who() == null) extra.computeIfAbsent(at(p.place().field_1352, p.place().field_1350), x -> new int[7])[p.sort() == BaseSense.Sort.Machine ? 6 : 5]++;
+        for (BaseSense.Hidden h : BaseSense.hidden()) extra.computeIfAbsent(at(h.place().method_10263(), h.place().method_10260()), x -> new int[9])[h.natural() ? 4 : 3]++;
+        for (BaseSense.Ping p : BaseSense.pings()) if (p.who() == null && p.sort() != BaseSense.Sort.Far) extra.computeIfAbsent(at(p.place().field_1352, p.place().field_1350), x -> new int[9])[p.sort() == BaseSense.Sort.Machine ? 6 : 5]++;
         for (BaseFinder.ChunkData cd : BaseFinder.all()) {
             if (!BaseFinder.settled(cd)) continue;
             List<Clue> c = new ArrayList<>();
             boolean wild = !BaseFinder.natural(cd);
-            int[] x = extra.getOrDefault(BaseFinder.key(cd.cx, cd.cz), new int[7]);
+            int[] x = extra.getOrDefault(BaseFinder.key(cd.cx, cd.cz), new int[9]);
             int blocks = BaseFinder.baseScore(cd);
             if (blocks > 3) c.add(new Clue(Math.min(45, blocks * 3 / 2), cd.distinct + " kinds of player blocks"));
             int boxes = BaseFinder.finds(cd, BaseFinder.STORAGE, BaseFinder.STORAGE_W).size();
@@ -237,6 +242,9 @@ public final class FinderModules {
             int dug = cd.count(BaseFinder.TUNNEL);
             if (dug >= 4 && wild) c.add(new Clue(Math.min(15, 4 + dug / 2), "dug tunnel"));
             if (cd.count(BaseFinder.PORTAL) > 0) c.add(new Clue(12, "lit portal"));
+            if (!framesOf(cd).isEmpty()) c.add(new Clue(10, "portal frame"));
+            if (wild && x[7] >= 3) c.add(new Clue(Math.min(24, 6 + x[7] * 2), x[7] + " minecarts"));
+            if (wild && x[8] >= 20) c.add(new Clue(14, x[8] + " monsters in one place"));
             int turned = cd.count(BaseFinder.TURNED);
             if (turned > 0) c.add(new Clue(Math.min(35, 6 + turned * 5), turned + " placed deepslate"));
             int time = grown(cd);
@@ -283,7 +291,56 @@ public final class FinderModules {
         int full = cd.count(BaseFinder.AMETHYST_FULL), bud = cd.count(BaseFinder.AMETHYST_BUD);
         if (full + bud >= 12 && full * 2 > full + bud) s += 14;
         if (cd.count(BaseFinder.BERRY_PICKED) >= 3) s += 6;
+        if (cd.count(BaseFinder.VINE) >= 3) s += 12;
         return s;
+    }
+
+    private static final Map<Long, Object[]> FRAMES = new HashMap<>();
+    private static class_638 framesIn;
+
+    /** Obsidian frames without a portal in them: x, y, z of the lower corner inside, width, height, 1 = along x. */
+    static List<int[]> framesOf(BaseFinder.ChunkData cd) {
+        class_638 w = class_310.method_1551().field_1687;
+        if (framesIn != w) { framesIn = w; FRAMES.clear(); }
+        if (cd.hits[BaseFinder.OBSIDIAN].isEmpty()) return List.of();
+        Object[] was = FRAMES.get(BaseFinder.key(cd.cx, cd.cz));
+        if (was != null && (Long) was[0] == cd.scannedAt) return (List<int[]>) was[1];
+        List<int[]> out = new ArrayList<>();
+        for (class_2338 p : cd.hits[BaseFinder.OBSIDIAN]) for (int a = 0; a < 2; a++) {
+            int ax = a == 0 ? 1 : 0, az = 1 - ax, x = p.method_10263(), y = p.method_10264(), z = p.method_10260();
+            if (!obsidian(w, x, y + 2, z) || !free(w, x + ax, y, z + az)) continue;
+            int wide = 1;
+            while (wide <= 21 && free(w, x + ax * (wide + 1), y, z + az * (wide + 1))) wide++;
+            int rx = x + ax * (wide + 1), rz = z + az * (wide + 1);
+            if (wide < 2 || wide > 21 || !obsidian(w, rx, y, rz)) continue;
+            // the lowest row only
+            boolean lower = obsidian(w, x, y - 1, z) && obsidian(w, rx, y - 1, rz);
+            for (int i = 1; i <= wide && lower; i++) if (!free(w, x + ax * i, y - 1, z + az * i)) lower = false;
+            if (lower) continue;
+            int high = 0;
+            for (boolean ok = true; ok && high <= 21; ) {
+                if (!obsidian(w, x, y + high, z) || !obsidian(w, rx, y + high, rz)) break;
+                for (int i = 1; i <= wide && ok; i++) ok = free(w, x + ax * i, y + high, z + az * i);
+                if (ok) high++;
+            }
+            if (high < 3) continue;
+            int rows = 0;
+            for (int i = 1; i <= wide; i++) { if (obsidian(w, x + ax * i, y - 1, z + az * i)) rows++; if (obsidian(w, x + ax * i, y + high, z + az * i)) rows++; }
+            if (rows < wide) continue;
+            // ruined portals always come with weeping blocks
+            boolean ruin = false;
+            for (int i = -3; i <= wide + 4 && !ruin; i++) for (int s = -3; s <= 3 && !ruin; s++) for (int h = -3; h <= high + 2; h++) if (BaseFinder.id(w.method_8320(new class_2338(x + ax * i + az * s, y + h, z + az * i + ax * s)).method_26204()).equals("crying_obsidian")) { ruin = true; break; }
+            if (!ruin) out.add(new int[]{x + ax, y, z + az, wide, high, ax});
+        }
+        FRAMES.put(BaseFinder.key(cd.cx, cd.cz), new Object[]{cd.scannedAt, out});
+        return out;
+    }
+
+    private static boolean obsidian(class_638 w, int x, int y, int z) { return BaseFinder.id(w.method_8320(new class_2338(x, y, z)).method_26204()).equals("obsidian"); }
+
+    private static boolean free(class_638 w, int x, int y, int z) {
+        class_2680 s = w.method_8320(new class_2338(x, y, z));
+        return s.method_26215() || BaseFinder.id(s.method_26204()).equals("fire");
     }
 
     static int sumOf(int cx, int cz) { return SUM.getOrDefault(BaseFinder.key(cx, cz), 0); }
@@ -503,13 +560,13 @@ public final class FinderModules {
     // =================================================================== Activity Finder
     public static final class Activity extends Find {
         private final BooleanSetting boxes = flag("Containers", true, "Chests, barrels and shulkers being opened"), people = flag("Players", true, "Steps, eating and other sounds of players you don't see"),
-            building = flag("Building and Mining", true, "Blocks being placed, broken or mined, doors"), machines = flag("Machines", true, "Pistons, dispensers and crafters"), work = flag("Workstations", true, "Anvils, enchanting tables and the like");
+            building = flag("Building and Mining", true, "Blocks being placed, broken or mined, doors"), machines = flag("Machines", true, "Pistons, dispensers and crafters"), work = flag("Workstations", true, "Anvils, enchanting tables and the like"), world2 = flag("World Events", true, "Withers, dragons and end portals anywhere on the server, with the direction");
         private final NumberSetting stay = num("Keep For", 5, 600, 60, 5, "Seconds a signal stays on the screen");
         private final BooleanSetting seen = flag("Hide Visible Players", true, "Nothing from players you can see anyway");
 
         public Activity() {
             super("Activity Finder", "Shows what happens right now up to 64 blocks away, even behind walls: opened chests, mining, steps, machines");
-            this.addSettings(this.boxes, this.people, this.building, this.machines, this.work, this.stay, this.seen, this.beams, this.tags, this.lines, this.tell, this.sound);
+            this.addSettings(this.boxes, this.people, this.building, this.machines, this.work, this.world2, this.stay, this.seen, this.beams, this.tags, this.lines, this.tell, this.sound);
             this.moreSettings(this.lines, this.tags, this.seen);
             this.beams.setValue(false);
         }
@@ -524,6 +581,7 @@ public final class FinderModules {
                 case Somebody -> this.people;
                 case Building -> this.building;
                 case Machine -> this.machines;
+                case Far -> this.world2;
                 default -> this.work;
             }).getValue();
         }
@@ -534,6 +592,7 @@ public final class FinderModules {
                 case Somebody -> 0xFFFF5C6C;
                 case Building -> 0xFF5CC8FF;
                 case Machine -> 0xFFB48CFF;
+                case Far -> 0xFFFFE066;
                 default -> 0xFF5CFFA8;
             };
         }
@@ -544,6 +603,7 @@ public final class FinderModules {
                 case Somebody -> class_1802.field_8575;
                 case Building -> class_1802.field_8403;
                 case Machine -> class_1802.field_8249;
+                case Far -> class_1802.field_8137;
                 default -> class_1802.field_8782;
             };
         }
@@ -687,10 +747,11 @@ public final class FinderModules {
 
     // =================================================================== Tunnel Finder
     public static final class Tunnels extends Find {
-        private final BooleanSetting flat = flag("Tunnels", true, "Dead straight tunnels, caves never make those"), shafts = flag("Shafts", true, "1x1 holes straight down, often with a ladder or water");
+        private final BooleanSetting flat = flag("Tunnels", true, "Dead straight tunnels, caves never make those"), shafts = flag("Shafts", true, "1x1 holes straight down, often with a ladder or water. Says if somebody covered the top"), stairs = flag("Staircases", true, "Narrow stairs dug down through the stone");
         private final NumberSetting least = num("Shortest Tunnel", 6, 60, 10, 1, "Tunnel blocks that must belong together"), deep = num("Shortest Shaft", 4, 40, 8, 1, "How deep a hole must be");
         private final RgbSetting color = new RgbSetting(EncryptedString.of("Tunnel Color"), 0xFF66D9FF), shaftColor = new RgbSetting(EncryptedString.of("Shaft Color"), 0xFF7CFF9B);
         private final Map<Long, List<int[]>> holes = new HashMap<>();
+        private final Map<Long, List<int[]>> ways = new HashMap<>();
         private final Map<Long, Long> read = new HashMap<>();
         private final List<BaseFinder.ChunkData> queue = new ArrayList<>();
         private List<List<class_2338>> runs = List.of();
@@ -698,7 +759,7 @@ public final class FinderModules {
 
         public Tunnels() {
             super("Tunnel Finder", "Finds tunnels and shafts players dug and shows where they lead");
-            this.addSettings(this.flat, this.least, this.shafts, this.deep, this.color, this.shaftColor, this.reach, this.beams, this.tags, this.lines, this.tell, this.sound);
+            this.addSettings(this.flat, this.least, this.shafts, this.deep, this.stairs, this.color, this.shaftColor, this.reach, this.beams, this.tags, this.lines, this.tell, this.sound);
             this.moreSettings(this.lines, this.tags);
             SettingVisibility.set(this.least, this.flat::getValue);
             SettingVisibility.set(this.color, this.flat::getValue);
@@ -726,6 +787,50 @@ public final class FinderModules {
             if (s.method_26215()) return true;
             String id = BaseFinder.id(s.method_26204());
             return id.equals("ladder") || id.equals("water") || id.equals("scaffolding");
+        }
+
+        int testStairs() { int n = 0; for (List<int[]> l : this.ways.values()) n += l.size(); return n; }
+
+        int testCovered() { int n = 0; for (List<int[]> l : this.holes.values()) for (int[] h : l) if (this.covered(h)) n++; return n; }
+
+        /** Stone on top although the surface is right above it. */
+        private boolean covered(int[] h) {
+            int top = this.world.method_8624(class_2902.class_2903.field_13197, h[0], h[3]);
+            return top > h[2] + 1 && top - h[2] <= 6;
+        }
+
+        private boolean step(class_2338.class_2339 m, int x, int y, int z, int sx, int sz) {
+            if (!this.world.method_8320(m.method_10103(x, y, z)).method_26215() || !this.wall(m, x, y - 1, z) || !this.world.method_8320(m.method_10103(x, y + 1, z)).method_26215()) return false;
+            for (int h = 0; h < 2; h++) if (!this.wall(m, x + sx, y + h, z + sz) || !this.wall(m, x - sx, y + h, z - sz)) return false;
+            for (int h = 2; h <= 4; h++) if (this.wall(m, x, y + h, z)) return true;
+            return false;
+        }
+
+        /** One wide, a wall on both sides, one down with every step. */
+        private void stairsOf(BaseFinder.ChunkData cd) {
+            List<int[]> out = new ArrayList<>();
+            Object c = this.world.method_2935().method_2857(cd.cx, cd.cz, net.minecraft.class_2806.field_12803, false);
+            if (!(c instanceof class_2818 chunk)) return;
+            class_2338.class_2339 m = new class_2338.class_2339();
+            var secs = chunk.method_12006();
+            int x0 = cd.cx << 4, z0 = cd.cz << 4, low = chunk.method_31607();
+            for (int i = 0; i < secs.length; i++) {
+                if (secs[i].method_38292() || !secs[i].method_19523(class_2680::method_26215)) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    if (!secs[i].method_12254(x, y, z).method_26215()) continue;
+                    if (y > 0 && !secs[i].method_12254(x, y - 1, z).method_26225()) continue;
+                    int wx = x0 + x, wy = low + i * 16 + y, wz = z0 + z;
+                    for (class_2350 d : class_2350.class_2353.field_11062) {
+                        int dx = d.method_10148(), dz = d.method_10165();
+                        // begins at the top
+                        if (!this.step(m, wx, wy, wz, dz, dx) || this.step(m, wx - dx, wy + 1, wz - dz, dz, dx)) continue;
+                        int n = 1;
+                        while (n < 200 && this.step(m, wx + dx * n, wy - n, wz + dz * n, dz, dx)) n++;
+                        if (n >= 7) out.add(new int[]{wx, wy, wz, dx, dz, n});
+                    }
+                }
+            }
+            this.ways.put(BaseFinder.key(cd.cx, cd.cz), out);
         }
 
         /** Columns of air with stone on all four sides. */
@@ -766,8 +871,8 @@ public final class FinderModules {
         @Override
         public void onTick(TickEvent event) {
             super.onTick(event);
-            if (this.world == null || this.me == null || !this.shafts.getValue()) return;
-            if (this.of != this.world) { this.of = this.world; this.holes.clear(); this.read.clear(); }
+            if (this.world == null || this.me == null || !this.shafts.getValue() && !this.stairs.getValue()) return;
+            if (this.of != this.world) { this.of = this.world; this.holes.clear(); this.ways.clear(); this.read.clear(); }
             // one or two chunks per tick
             long end = hook.utils.Perf.deadline(1.5);
             if (this.me.field_6012 % 20 == 0 || this.queue.isEmpty()) {
@@ -782,6 +887,7 @@ public final class FinderModules {
                 if (was != null && was == cd.scannedAt || this.away(cd.centerX(), cd.centerZ()) > this.reach.getValue()) continue;
                 this.read.put(k, cd.scannedAt);
                 this.shaftsOf(cd);
+                this.stairsOf(cd);
             }
         }
 
@@ -818,14 +924,23 @@ public final class FinderModules {
                 int len = h[2] - h[1] + 1;
                 if (len < this.deep.getIntValue() || this.away(h[0], h[3]) > this.reach.getValue() || BaseFinder.naturalAt(h[0], h[3])) continue;
                 class_2338 top = new class_2338(h[0], h[2], h[3]);
-                this.news(top.method_10063(), "Shaft at " + xyz(top) + ", " + len + " deep");
-                out.add(new Mark(h[0] + 0.5, h[2] + 1.2, h[3] + 0.5, "Shaft", len + " deep", this.shaftColor.getArgb(), class_1802.field_8121));
+                String what = this.covered(h) ? "Covered shaft" : "Shaft";
+                this.news(top.method_10063(), what + " at " + xyz(top) + ", " + len + " deep");
+                out.add(new Mark(h[0] + 0.5, h[2] + 1.2, h[3] + 0.5, what, len + " deep", this.shaftColor.getArgb(), class_1802.field_8121));
+            }
+            if (this.stairs.getValue()) for (List<int[]> l : this.ways.values()) for (int[] w : l) {
+                if (this.away(w[0], w[2]) > this.reach.getValue() || BaseFinder.naturalAt(w[0], w[2])) continue;
+                class_2338 end = new class_2338(w[0] + w[3] * (w[5] - 1), w[1] - w[5] + 1, w[2] + w[4] * (w[5] - 1));
+                this.news(end.method_10063(), "Stairs at " + w[0] + " " + w[1] + " " + w[2] + ", down to " + xyz(end));
+                out.add(new Mark(end.method_10263() + 0.5, end.method_10264() + 1.5, end.method_10260() + 0.5, "Dug stairs", w[5] + " steps", this.shaftColor.getArgb(), class_1802.field_8310));
             }
         }
 
         @Override
         void shapes(BaseFinder.Draw d) {
             for (List<class_2338> r : this.runs) for (class_2338 p : r) d.block(p, BaseFinder.col(this.color.getArgb(), 150), 34);
+            if (this.stairs.getValue()) for (List<int[]> l : this.ways.values()) for (int[] w : l) if (this.away(w[0], w[2]) <= this.reach.getValue() && !BaseFinder.naturalAt(w[0], w[2]))
+                for (int i = 0; i < w[5]; i++) d.block(new class_2338(w[0] + w[3] * i, w[1] - i, w[2] + w[4] * i), BaseFinder.col(this.shaftColor.getArgb(), 190), 34);
             if (this.shafts.getValue()) for (List<int[]> l : this.holes.values()) for (int[] h : l) {
                 if (h[2] - h[1] + 1 < this.deep.getIntValue() || this.away(h[0], h[3]) > this.reach.getValue() || BaseFinder.naturalAt(h[0], h[3])) continue;
                 d.box(h[0] + 0.05, h[1], h[3] + 0.05, h[0] + 0.95, h[2] + 1, h[3] + 0.95, BaseFinder.col(this.shaftColor.getArgb(), 210), 40);
@@ -836,13 +951,13 @@ public final class FinderModules {
 
     // =================================================================== Growth Finder
     public static final class Growth extends Find {
-        private final BooleanSetting kelp = flag("Kelp", true, "Fresh kelp never gets older than 23, older kelp grew while a player was near"), stone = flag("Amethyst", true, "Geodes with mostly full crystals"), berry = flag("Berry Bushes", true, "Bushes somebody picked or planted");
+        private final BooleanSetting kelp = flag("Kelp", true, "Fresh kelp never gets older than 23, older kelp grew while a player was near"), stone = flag("Amethyst", true, "Geodes with mostly full crystals"), berry = flag("Berry Bushes", true, "Bushes somebody picked or planted"), vines = flag("Vines", true, "Vines that hang much longer than trees come with");
         private final RgbSetting color = new RgbSetting(EncryptedString.of("Color"), 0xFFC77DFF);
         private List<BaseFinder.ChunkData> show = List.of();
 
         public Growth() {
             super("Growth Finder", "Shows chunks where plants and crystals had hours to grow, so a player lives or waits there");
-            this.addSettings(this.kelp, this.stone, this.berry, this.color, this.reach, this.beams, this.tags, this.tell, this.sound);
+            this.addSettings(this.kelp, this.stone, this.vines, this.berry, this.color, this.reach, this.beams, this.tags, this.tell, this.sound);
             this.moreSettings(this.tags);
         }
 
@@ -862,6 +977,7 @@ public final class FinderModules {
                 if (this.kelp.getValue() && all >= 6 && old * 5 > all * 2) { why = old * 100 / all + "% old kelp"; p = cd.hits[BaseFinder.KELP_GROWN].get(0); }
                 else if (this.stone.getValue() && full + bud >= 12 && full * 2 > full + bud) { why = full * 100 / (full + bud) + "% full crystals"; p = cd.hits[BaseFinder.AMETHYST_FULL].get(0); }
                 else if (this.berry.getValue() && picked >= 3) { why = picked + " picked bushes"; p = cd.hits[BaseFinder.BERRY_PICKED].get(0); }
+                else if (this.vines.getValue() && cd.count(BaseFinder.VINE) >= 3) { why = cd.count(BaseFinder.VINE) + " long vines"; p = cd.hits[BaseFinder.VINE].get(0); }
                 if (why == null) continue;
                 l.add(cd);
                 this.news(BaseFinder.key(cd.cx >> 2, cd.cz >> 2), why + " at " + cd.centerX() + " " + cd.centerZ());
@@ -962,11 +1078,71 @@ public final class FinderModules {
     public static final class Portals extends Find {
         private final RgbSetting color = new RgbSetting(EncryptedString.of("Color"), 0xFFB050FF);
         private final BooleanSetting other = flag("Show Other Side", true, "Writes the coordinates of the place it leads to in the other dimension");
+        private final BooleanSetting empty = flag("Unlit Frames", true, "Obsidian frames without a portal, natural ruins are left out"), gone = flag("Removed Portals", true, "A clean hole in the rock just the size of a portal: somebody took the obsidian with them");
         private List<class_2338> show = List.of();
+        private List<int[]> frames = List.of();
+        private final Map<Long, List<int[]>> slots = new HashMap<>();
+        private final Map<Long, Long> read = new HashMap<>();
+        private final List<BaseFinder.ChunkData> queue = new ArrayList<>();
+        private class_638 of;
+
+        int testFrames() { return this.frames.size(); }
+
+        int testSlots() { int n = 0; for (List<int[]> l : this.slots.values()) n += l.size(); return n; }
+
+        private boolean rock(class_2338.class_2339 m, int x, int y, int z) { return this.world.method_8320(m.method_10103(x, y, z)).method_26225(); }
+
+        private boolean air(class_2338.class_2339 m, int x, int y, int z) { return this.world.method_8320(m.method_10103(x, y, z)).method_26215(); }
+
+        private void slotsOf(BaseFinder.ChunkData cd) {
+            List<int[]> out = new ArrayList<>();
+            Object c = this.world.method_2935().method_2857(cd.cx, cd.cz, net.minecraft.class_2806.field_12803, false);
+            if (!(c instanceof class_2818 chunk)) return;
+            class_2338.class_2339 m = new class_2338.class_2339();
+            var secs = chunk.method_12006();
+            int x0 = cd.cx << 4, z0 = cd.cz << 4, low = chunk.method_31607();
+            for (int i = 0; i < secs.length; i++) {
+                if (secs[i].method_38292() || !secs[i].method_19523(class_2680::method_26215)) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    if (!secs[i].method_12254(x, y, z).method_26215() || y > 0 && !secs[i].method_12254(x, y - 1, z).method_26225()) continue;
+                    for (int a = 0; a < 2; a++) if (this.slot(m, x0 + x, low + i * 16 + y, z0 + z, 1 - a, a)) out.add(new int[]{x0 + x, low + i * 16 + y, z0 + z, 1 - a});
+                }
+            }
+            this.slots.put(BaseFinder.key(cd.cx, cd.cz), out);
+        }
+
+        /** Four wide and five high, stone all around it, and in front of and behind where the frame was. */
+        private boolean slot(class_2338.class_2339 m, int x, int y, int z, int ax, int az) {
+            for (int h = 0; h < 5; h++) if (!this.rock(m, x - ax, y + h, z - az) || !this.rock(m, x + ax * 4, y + h, z + az * 4)) return false;
+            for (int i = 0; i < 4; i++) {
+                if (!this.rock(m, x + ax * i, y - 1, z + az * i) || !this.rock(m, x + ax * i, y + 5, z + az * i)) return false;
+                for (int h = 0; h < 5; h++) if (!this.air(m, x + ax * i, y + h, z + az * i)) return false;
+            }
+            int shut = 0;
+            for (int i = 0; i < 4; i++) for (int h = 0; h < 5; h++) if (i == 0 || i == 3 || h == 0 || h == 4) for (int s = -1; s <= 1; s += 2) if (this.rock(m, x + ax * i + az * s, y + h, z + az * i + ax * s)) shut++;
+            return shut >= 20;
+        }
+
+        @Override
+        public void onTick(TickEvent event) {
+            super.onTick(event);
+            if (this.world == null || this.me == null || !this.gone.getValue()) return;
+            if (this.of != this.world) { this.of = this.world; this.slots.clear(); this.read.clear(); this.queue.clear(); }
+            if (this.queue.isEmpty() && this.me.field_6012 % 20 == 0) {
+                for (BaseFinder.ChunkData cd : BaseFinder.all()) { Long was = this.read.get(BaseFinder.key(cd.cx, cd.cz)); if ((was == null || was != cd.scannedAt) && this.away(cd.centerX(), cd.centerZ()) <= this.reach.getValue()) this.queue.add(cd); }
+                this.queue.sort(java.util.Comparator.comparingDouble(cd -> -this.away(cd.centerX(), cd.centerZ())));
+            }
+            long end = hook.utils.Perf.deadline(1.0);
+            while (!this.queue.isEmpty() && System.nanoTime() < end) {
+                BaseFinder.ChunkData cd = this.queue.remove(this.queue.size() - 1);
+                Long was = this.read.put(BaseFinder.key(cd.cx, cd.cz), cd.scannedAt);
+                if (was == null || was != cd.scannedAt) this.slotsOf(cd);
+            }
+        }
 
         public Portals() {
-            super("Portal Finder", "Finds lit nether portals and opened end portals, only players make those");
-            this.addSettings(this.color, this.other, this.reach, this.beams, this.tags, this.lines, this.tell, this.sound);
+            super("Portal Finder", "Finds lit portals, frames nobody lit and the hole a removed portal leaves in the rock");
+            this.addSettings(this.empty, this.gone, this.color, this.other, this.reach, this.beams, this.tags, this.lines, this.tell, this.sound);
             this.moreSettings(this.lines, this.tags);
         }
 
@@ -988,12 +1164,198 @@ public final class FinderModules {
                 this.news(p.method_10063(), (end ? "End portal" : "Nether portal") + " at " + xyz(p) + (to.isEmpty() ? "" : ", " + to));
                 out.add(new Mark(p.method_10263() + 0.5, p.method_10264() + 3, p.method_10260() + 0.5, end ? "End portal" : "Nether portal", to, this.color.getArgb(), end ? class_1802.field_8449 : class_1802.field_8281));
             }
+            List<int[]> f = new ArrayList<>();
+            if (this.empty.getValue()) for (BaseFinder.ChunkData cd : BaseFinder.all()) if (BaseFinder.settled(cd) && !BaseFinder.natural(cd)) for (int[] r : framesOf(cd)) {
+                class_2338 p = new class_2338(r[0], r[1], r[2]);
+                if (!this.near(p)) continue;
+                f.add(new int[]{r[0], r[1], r[2], r[5], r[3], r[4]});
+                this.news(p.method_10063(), "Unlit portal at " + xyz(p));
+                out.add(new Mark(r[0] + r[5] * r[3] / 2.0, r[1] + r[4] + 1, r[2] + (1 - r[5]) * r[3] / 2.0, "Unlit portal", r[3] + "x" + r[4], this.color.getArgb(), class_1802.field_8281));
+            }
+            if (this.gone.getValue()) for (List<int[]> l : this.slots.values()) for (int[] r : l) {
+                class_2338 p = new class_2338(r[0], r[1], r[2]);
+                if (!this.near(p) || BaseFinder.naturalAt(r[0], r[2])) continue;
+                f.add(new int[]{r[0], r[1], r[2], r[3], 4, 5});
+                this.news(p.method_10063(), "A portal was removed at " + xyz(p));
+                out.add(new Mark(r[0] + r[3] * 2, r[1] + 5, r[2] + (1 - r[3]) * 2, "Removed portal", "", this.color.getArgb(), class_1802.field_22421));
+            }
+            this.frames = f;
         }
 
         @Override
         void shapes(BaseFinder.Draw d) {
             for (class_2338 p : this.show) d.block(p, BaseFinder.col(this.color.getArgb(), 230), 60);
+            for (int[] r : this.frames) d.box(r[0], r[1], r[2], r[0] + (r[3] == 1 ? r[4] : 1), r[1] + r[5], r[2] + (r[3] == 1 ? 1 : r[4]), BaseFinder.col(this.color.getArgb(), 210), 36);
             for (Mark m : this.marks) this.beam(d, m.px, m.py, m.pz, this.color.getArgb());
+        }
+    }
+
+    // =================================================================== class_1297 Finder
+    public static final class Beings extends Find {
+        private final BooleanSetting gear = flag("Player Gear", true, "Mobs that wear or hold things only a player had: somebody died or dropped it there"), carts = flag("Stacked Minecarts", true, "Several minecarts or boats in one spot, used for hidden storage and farms"),
+            crowd = flag("Mob Farms", true, "Many monsters packed together"), drops = flag("Item Piles", true, "Many dropped items in one spot");
+        private final NumberSetting stack = num("Smallest Stack", 2, 20, 3, 1, "Minecarts or boats in one spot"), many = num("Smallest Crowd", 5, 80, 15, 1, "Monsters in one spot"), pile = num("Smallest Pile", 2, 60, 8, 1, "Dropped items in one spot");
+        private final RgbSetting color = new RgbSetting(EncryptedString.of("Color"), 0xFFFFA25C);
+
+        public Beings() {
+            super("Entity Finder", "Finds mobs with player gear, stacked minecarts, mob farms and piles of items");
+            this.addSettings(this.gear, this.carts, this.stack, this.crowd, this.many, this.drops, this.pile, this.color, this.reach, this.beams, this.tags, this.lines, this.tell, this.sound);
+            this.moreSettings(this.lines, this.tags);
+            SettingVisibility.set(this.stack, this.carts::getValue);
+            SettingVisibility.set(this.many, this.crowd::getValue);
+            SettingVisibility.set(this.pile, this.drops::getValue);
+        }
+
+        String testNames() { StringBuilder b = new StringBuilder(); for (Mark m : this.marks) b.append(m.title).append(' ').append(m.note).append("; "); return b.toString(); }
+
+        @Override
+        int every() { return 20; }
+
+        private static final String[] SLOTS = {"MAINHAND", "OFFHAND", "HEAD", "CHEST", "LEGS", "FEET"};
+
+        /** Mobs never spawn with these, and monsters don't drop them either. */
+        private static boolean players(String id) {
+            return id.startsWith("netherite_") || id.endsWith("shulker_box") || id.endsWith("_pickaxe") || id.endsWith("_hoe") || id.endsWith("_planks")
+                || id.startsWith("diamond_") && !id.endsWith("helmet") && !id.endsWith("chestplate") && !id.endsWith("leggings") && !id.endsWith("boots")
+                || Set.of("elytra", "turtle_helmet", "mace", "totem_of_undying", "shield", "torch", "cobblestone", "cobbled_deepslate", "obsidian", "end_crystal", "golden_apple", "enchanted_golden_apple", "player_head", "tnt", "chest", "crafting_table", "furnace", "ender_chest", "wind_charge", "firework_rocket").contains(id);
+        }
+
+        private static String name(net.minecraft.class_1799 s) { return net.minecraft.class_7923.field_41178.method_10221(s.method_7909()).method_12832(); }
+
+        private static final class Heap {
+            final String kind;
+            int amount;
+            double sumX, sumY, sumZ;
+
+            Heap(String kind) { this.kind = kind; }
+        }
+
+        private static void heap(List<Heap> l, class_1297 e, String kind, double wide) {
+            Heap at = null;
+            for (Heap h : l) if (h.kind.equals(kind) && Math.abs(h.sumX / h.amount - e.method_23317()) < wide && Math.abs(h.sumY / h.amount - e.method_23318()) < wide && Math.abs(h.sumZ / h.amount - e.method_23321()) < wide) { at = h; break; }
+            if (at == null) l.add(at = new Heap(kind));
+            at.amount++; at.sumX += e.method_23317(); at.sumY += e.method_23318(); at.sumZ += e.method_23321();
+        }
+
+        @Override
+        void look(List<Mark> out) {
+            List<Heap> heaps = new ArrayList<>();
+            for (class_1297 e : this.world.method_18112()) {
+                if (this.away(e.method_23317(), e.method_23321()) > this.reach.getValue()) continue;
+                String id = BaseFinder.entityId(e);
+                if (this.carts.getValue() && (id.endsWith("minecart") || id.endsWith("_boat") || id.endsWith("_raft"))) heap(heaps, e, id.endsWith("minecart") ? "minecarts" : "boats", 1.5);
+                else if (this.drops.getValue() && id.equals("item")) heap(heaps, e, "items", 4);
+                else if (this.crowd.getValue() && e instanceof net.minecraft.class_1569 && !BaseFinder.naturalAt(e.method_23317(), e.method_23321())) heap(heaps, e, "monsters", 5);
+                if (!this.gear.getValue() || !(e instanceof class_1308 mob) || BaseFinder.naturalAt(e.method_23317(), e.method_23321())) continue;
+                for (String slot : SLOTS) {
+                    net.minecraft.class_1799 s = mob.method_6118(net.minecraft.class_1304.valueOf(slot));
+                    if (s.method_7960() || !players(name(s))) continue;
+                    String what = BaseSense.words(name(s));
+                    this.news(e.method_5667().getLeastSignificantBits(), BaseSense.words(id) + " with " + what + " at " + (int) e.method_23317() + " " + (int) e.method_23318() + " " + (int) e.method_23321());
+                    out.add(new Mark(e.method_23317(), e.method_23318() + e.method_17682() + 0.5, e.method_23321(), what, BaseSense.words(id), this.color.getArgb(), s.method_7909()));
+                    break;
+                }
+            }
+            for (Heap h : heaps) {
+                int least = switch (h.kind) { case "monsters" -> this.many.getIntValue(); case "items" -> this.pile.getIntValue(); default -> this.stack.getIntValue(); };
+                if (h.amount < least) continue;
+                double x = h.sumX / h.amount, y = h.sumY / h.amount, z = h.sumZ / h.amount;
+                String title = switch (h.kind) { case "monsters" -> "Mob farm"; case "items" -> "Item pile"; case "boats" -> "Stacked boats"; default -> "Stacked minecarts"; };
+                this.news(BaseFinder.key((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4) * 31 + title.hashCode(), title + " at " + (int) x + " " + (int) y + " " + (int) z + ", " + h.amount + " " + h.kind);
+                out.add(new Mark(x, y + 1.5, z, title, h.amount + " " + h.kind, this.color.getArgb(), switch (h.kind) { case "monsters" -> class_1802.field_8470; case "items" -> class_1802.field_27023; case "boats" -> class_1802.field_8533; default -> class_1802.field_8388; }));
+            }
+        }
+
+        @Override
+        void shapes(BaseFinder.Draw d) {
+            for (Mark m : this.marks) {
+                d.box(m.px - 0.8, m.py - 2, m.pz - 0.8, m.px + 0.8, m.py - 0.3, m.pz + 0.8, BaseFinder.col(this.color.getArgb(), 210), 30);
+                this.beam(d, m.px, m.py, m.pz, this.color.getArgb());
+            }
+        }
+    }
+
+    // =================================================================== Logout Spots
+    public static final class Logouts extends Find {
+        private final BooleanSetting life = flag("Show Health", true, "How much health they had left"), back = flag("Tell When Back", true, "Writes in the chat when they join again");
+        private final NumberSetting stay = num("Keep For", 1, 120, 30, 1, "Minutes a spot stays");
+        private final RgbSetting color = new RgbSetting(EncryptedString.of("Color"), 0xFFFF6B81);
+
+        private static final class Spot {
+            java.util.UUID who;
+            String name, realm;
+            double posX, posY, posZ;
+            float hp;
+            long at;
+        }
+
+        private final Map<java.util.UUID, Spot> seen = new HashMap<>(), spots = new LinkedHashMap<>();
+        private Object line;
+        private class_638 of;
+
+        public Logouts() {
+            super("Logout Spots", "Marks where players near you went offline, they come back in the same place", Category.RENDER);
+            this.addSettings(this.life, this.stay, this.color, this.back, this.reach, this.beams, this.tags, this.lines, this.tell, this.sound);
+            this.moreSettings(this.lines, this.tags);
+            this.beams.setValue(false);
+        }
+
+        int testCount() { return this.spots.size(); }
+
+        String testNames() { StringBuilder b = new StringBuilder(); for (Mark m : this.marks) b.append(m.title).append(' ').append(m.note).append("; "); return b.toString(); }
+
+        @Override
+        boolean scans() { return false; }
+
+        @Override
+        int every() { return 2; }
+
+        @Override
+        public void onDisable() { this.seen.clear(); this.spots.clear(); super.onDisable(); }
+
+        @Override
+        void look(List<Mark> out) {
+            var tab = this.mc.method_1562();
+            if (tab == null) return;
+            if (this.line != tab) { this.line = tab; this.spots.clear(); }
+            if (this.of != this.world) { this.of = this.world; this.seen.clear(); }
+            long now = System.currentTimeMillis();
+            for (class_1657 p : this.world.method_18456()) {
+                // server figures are not in the player list
+                if (p == this.me || tab.method_2871(p.method_5667()) == null) continue;
+                Spot s = this.seen.computeIfAbsent(p.method_5667(), u -> new Spot());
+                s.who = p.method_5667(); s.name = p.method_5820(); s.realm = BaseFinder.dimension(); s.posX = p.method_23317(); s.posY = p.method_23318(); s.posZ = p.method_23321(); s.hp = p.method_6032(); s.at = now;
+            }
+            for (var i = this.seen.values().iterator(); i.hasNext(); ) {
+                Spot s = i.next();
+                if (tab.method_2871(s.who) == null) {
+                    i.remove();
+                    // the list and the player go within a moment of each other, else they only walked off
+                    if (now - s.at > 1500 || s.hp <= 0) continue;
+                    this.spots.put(s.who, s);
+                    this.news(s.who.getLeastSignificantBits() + s.at, s.name + " logged out at " + (int) Math.floor(s.posX) + " " + (int) Math.floor(s.posY) + " " + (int) Math.floor(s.posZ) + ", " + Math.round(s.hp) + " health");
+                } else if (now - s.at > 1500) i.remove();
+            }
+            for (var i = this.spots.values().iterator(); i.hasNext(); ) {
+                Spot s = i.next();
+                if (tab.method_2871(s.who) != null) {
+                    if (this.back.getValue()) BaseFinder.chat("Logout Spots", s.name + " is back");
+                    i.remove();
+                    continue;
+                }
+                if (now - s.at > this.stay.getValue() * 60_000) { i.remove(); continue; }
+                if (!s.realm.equals(BaseFinder.dimension()) || this.away(s.posX, s.posZ) > this.reach.getValue()) continue;
+                long sec = (now - s.at) / 1000;
+                out.add(new Mark(s.posX, s.posY + 2.3, s.posZ, s.name, (this.life.getValue() ? Math.round(s.hp) + " health  " : "") + (sec < 60 ? sec + "s ago" : sec / 60 + "m ago"), this.color.getArgb(), class_1802.field_8575));
+            }
+        }
+
+        @Override
+        void shapes(BaseFinder.Draw d) {
+            for (Mark m : this.marks) {
+                d.box(m.px - 0.3, m.py - 2.3, m.pz - 0.3, m.px + 0.3, m.py - 0.5, m.pz + 0.3, BaseFinder.col(this.color.getArgb(), 230), 50);
+                this.beam(d, m.px, m.py, m.pz, this.color.getArgb());
+            }
         }
     }
 
