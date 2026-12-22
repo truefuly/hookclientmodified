@@ -31,6 +31,10 @@ final class SbPath {
         boolean scaffold = true;
         boolean breakObstacles = true;
         int maxNodes = 9000;
+        /** No way all the way: go as near as it gets. */
+        boolean partial = false;
+        /** May break the block over our head to dig stairs upwards. */
+        boolean stairs = false;
         Set<Long> avoid = Set.of();
         /** May this block be broken to get through (false for correct schematic blocks, storage...)? */
         Predicate<class_2338> mayBreak = p -> true;
@@ -91,6 +95,7 @@ final class SbPath {
                 open.add(new Node(pos, g, h(pos, hint), n, move, breaks));
             });
         }
+        if (r.partial && closest != null && closest.parent != null && closestH < h(start, hint) - 1.5) return build(closest);
         return null;
     }
 
@@ -165,8 +170,14 @@ final class SbPath {
             }
             // step up one block (jump): head room above you, room at the target
             class_2338 u = q.method_10084();
-            if (SbWorld.floor(w, q) && SbWorld.passable(w, p.method_10086(2))) {
+            class_2338 over = p.method_10086(2);
+            boolean head = SbWorld.passable(w, over), dig = !head && r.stairs && r.breakObstacles && !SbWorld.dangerous(w.method_8320(over)) && SbWorld.breakable(w, over) && r.mayBreak.test(over);
+            if (SbWorld.floor(w, q) && (head || dig)) {
                 List<class_2338> bu = clear(w, u, r);
+                if (bu != null && dig) {
+                    bu = new ArrayList<>(bu);
+                    bu.add(0, over);
+                }
                 if (bu != null && safeAt(w, u)) out.add(u, 2.0 + bu.size() * 4.0, Move.UP, bu);
             }
         }

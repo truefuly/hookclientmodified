@@ -7,13 +7,14 @@ import hook.utils.EncryptedString;
 
 public enum Category {
     COMBAT(EncryptedString.of("Combat")),
-    RENDER(EncryptedString.of("Vision")),
-    DONUT(EncryptedString.of("Base Hunting")),
-    MISC(EncryptedString.of("Player")),
-    AUTOMATION(EncryptedString.of("Automation")),
+    RENDER(EncryptedString.of("ESP")),
+    DONUT(EncryptedString.of("Base Finder")),
+    MISC(EncryptedString.of("Survival")),
+    AUTOMATION(EncryptedString.of("Utility")),
+    BOTS(EncryptedString.of("Bots")),
     MACROS(EncryptedString.of("Macros")),
     GLAZED(EncryptedString.of("Glazed")),
-    VISUALS(EncryptedString.of("Cosmetics")),
+    VISUALS(EncryptedString.of("Visuals")),
     CLIENT(EncryptedString.of("Client"));
 
     public final CharSequence name;

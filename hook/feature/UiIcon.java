@@ -52,7 +52,8 @@ public enum UiIcon {
     KEY,
     CHAT,
     GIFT,
-    HOME;
+    HOME,
+    BOT;
 
     private static final Map<Long, UiTextureData> CACHE;
 
@@ -80,6 +81,16 @@ public enum UiIcon {
     }
 
     private void paint(Graphics2D var1) {
+        if (this == BOT) {
+            var1.draw(new RoundRectangle2D.Double(3.5, 8.0, 17.0, 12.0, 5.0, 5.0));
+            UiIcon.line(var1, 12.0, 8.0, 12.0, 4.5);
+            var1.fill(new Ellipse2D.Double(10.6, 2.0, 2.8, 2.8));
+            UiIcon.line(var1, 9.0, 12.8, 9.0, 14.8);
+            UiIcon.line(var1, 15.0, 12.8, 15.0, 14.8);
+            UiIcon.line(var1, 1.6, 13.0, 1.6, 15.4);
+            UiIcon.line(var1, 22.4, 13.0, 22.4, 15.4);
+            return;
+        }
         switch (this.ordinal()) {
             case 0: {
                 var1.draw(UiIcon.poly(14.5, 17.5, 3.0, 6.0, 3.0, 3.0, 6.0, 3.0, 17.5, 14.5));

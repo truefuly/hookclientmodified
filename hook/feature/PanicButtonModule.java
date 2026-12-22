@@ -18,7 +18,12 @@ public final class PanicButtonModule extends Module {
 
     public static boolean shouldHide(Module module) {
         if (!panicActive || module == null || module instanceof PanicButtonModule) return false;
-        return module.getCategory() != Category.VISUALS;
+        return !stays(module);
+    }
+
+    /** What may stay on: only looks, nothing that shows more than the game does. */
+    private static boolean stays(Module module) {
+        return module.getCategory() == Category.VISUALS && !java.util.Set.of("Freecam", "Force Render", "No Render", "No Fog").contains(String.valueOf(module.getName()));
     }
 
     public static boolean isPanicActive() {
@@ -47,7 +52,7 @@ public final class PanicButtonModule extends Module {
         private static void disableNonVisual(PanicButtonModule panic, Map<Module, Boolean> states) {
             if (Hook.INSTANCE == null || Hook.INSTANCE.getModuleManager() == null) return;
             for (Module module : Hook.INSTANCE.getModuleManager().c()) {
-                if (module == panic || module.getCategory() == Category.VISUALS) continue;
+                if (module == panic || stays(module)) continue;
                 states.put(module, module.isEnabled());
                 if (module.isEnabled()) module.toggle(false);
             }

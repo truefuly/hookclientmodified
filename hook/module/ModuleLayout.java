@@ -23,38 +23,40 @@ public final class ModuleLayout {
         tab(Category.COMBAT, "Cart", "Xbow Cart", "Bow Cart");
         tab(Category.COMBAT, "Totem", "Auto Totem", "Hover Totem");
 
-        tab(Category.RENDER, "Entities", "Player ESP", "Mob ESP", "Item ESP", "Clean Hitboxes", "Hit Glow");
-        tab(Category.RENDER, "Info", "Nametags", "Target HUD", "Trajectories", "Effect Timer", "Armor HUD");
-        tab(Category.RENDER, "Blocks", "Block ESP", "Block Notifier");
-        tab(Category.RENDER, "Cleanup", "No Fog", "No Particles", "No Render", "Force Render");
-        tab(Category.RENDER, "Camera", "Freecam");
-        tab(Category.RENDER, "World", "Chunk Borders", "Slime Chunks");
+        // ESP: marks things in the world
+        tab(Category.RENDER, "Players and Mobs", "Player ESP", "Nametags", "Mob ESP", "Clean Hitboxes", "Hit Glow");
+        tab(Category.RENDER, "Items and Blocks", "Item ESP", "Block ESP", "Block Entity ESP", "Block Notifier", "Spawner Beam", "Portal ESP");
+        tab(Category.RENDER, "Fight Info", "Target HUD", "Trajectories", "Effect Timer", "Armor HUD");
 
-        tab(Category.DONUT, "Finders", "Sus Chunk Finder", "Cluster ESP", "Media Base Finder", "Base Radar", "Entity Clues");
-        tab(Category.DONUT, "Blocks", "Block Entity ESP", "Portal ESP", "Light ESP");
-        tab(Category.DONUT, "Spawners", "Spawner Beam");
-        tab(Category.DONUT, "Chunks", "New Chunks", "Growth Detector", "Kelp ESP", "Amethyst ESP");
-        tab(Category.DONUT, "Underground", "Cave Analyzer", "Tunnel Base Finder", "Tunnel ESP", "Hole ESP", "Deepslate Rotation ESP", "Bedrock ESP");
+        // Base Finder: clues that lead to bases
+        tab(Category.DONUT, "Bases", "Base Radar", "Sus Chunk Finder", "Cluster ESP", "Media Base Finder", "Light ESP", "Entity Clues");
+        tab(Category.DONUT, "Underground", "Tunnel Base Finder", "Cave Analyzer", "Tunnel ESP", "Hole ESP", "Deepslate Rotation ESP", "Bedrock ESP");
+        tab(Category.DONUT, "Chunks", "New Chunks", "Growth Detector", "Kelp ESP", "Amethyst ESP", "Chunk Borders", "Slime Chunks");
         tab(Category.DONUT, "Seed", "Seed Cracker");
 
+        // Survival: moving, mining, staying alive
         tab(Category.MISC, "Movement", "Fly", "No Fall", "Creative");
         tab(Category.MISC, "Mining", "Auto Miner", "Auto Tool", "Anti Break", "Fast Use");
-        tab(Category.MISC, "Survival", "Auto Eat", "Auto Respawn");
-        tab(Category.MISC, "Privacy", "Name Protect", "Skin Protect", "Resource Blocker");
-        tab(Category.MISC, "Tools", "Quick Utilities", "Phone");
+        tab(Category.MISC, "Staying Alive", "Auto Eat", "Auto Respawn", "Auto Breed");
 
-        tab(Category.AUTOMATION, "Building", "Schematic Builder");
-        tab(Category.AUTOMATION, "Farming", "Auto Breed");
-        tab(Category.AUTOMATION, "Server", "Auto Tpa", "XP Shop", "Crate Opener", "Auto Reconnect");
+        // Utility: small helpers
+        tab(Category.AUTOMATION, "Server", "Auto Reconnect", "XP Shop", "Crate Opener");
+        tab(Category.AUTOMATION, "Privacy", "Name Protect", "Skin Protect", "Resource Blocker");
+        tab(Category.AUTOMATION, "Tools", "Phone", "Quick Utilities");
 
-        tab(Category.VISUALS, "Camera", "Freelook", "Fullbright");
+        tab(Category.BOTS, "Work", "Schematic Builder", "Area Miner", "Ore Miner", "Tree Farmer", "Villager Trader", "Auto Tpa");
+        tab(Category.BOTS, "Scout", "Elytra Finder", "Elytra Pilot", "Base Alert", "Anchor Hunter");
+        tab(Category.BOTS, "Fight", "Crystal Bot", "Sword Bot", "Mace Bot", "UHC Bot", "SMP Bot");
+
+        // Visuals: how the game and you look
+        tab(Category.VISUALS, "Clear View", "Fullbright", "No Fog", "No Particles", "No Render", "Force Render");
+        tab(Category.VISUALS, "Camera", "Freecam", "Freelook");
         tab(Category.VISUALS, "World", "Custom Skys", "custom-skys", "Block Overlay", "block-overlay");
-        tab(Category.VISUALS, "Player", "Visuals", "3D Character", "character-3d", "Halloween", "Kill Animation");
+        tab(Category.VISUALS, "You", "Visuals", "3D Character", "character-3d", "Kill Animation", "Halloween");
         tab(Category.VISUALS, "Hands", "Item Outline", "Swing Speed", "Custom Tools", "Custom Totem");
-        tab(Category.VISUALS, "Music", "HUD Lyrics");
 
         tab(Category.CLIENT, "General", "HookVisuals", "Panic Button");
-        tab(Category.CLIENT, "HUD", "HUD");
+        tab(Category.CLIENT, "HUD", "HUD", "HUD Lyrics");
         tab(Category.CLIENT, "Music", "Music");
     }
 
@@ -67,7 +69,7 @@ public final class ModuleLayout {
     private ModuleLayout() {
     }
 
-    /** Moves the module into its tab and section. Macros from the old Macros tab go to Automation › Server. */
+    /** Moves the module into its tab and section. Macros from the old Macros tab go to Utility › Server. */
     public static void apply(Module module) {
         Spot spot = SPOTS.get(module.getName().toString().toLowerCase(java.util.Locale.ROOT));
         if (spot != null) {

@@ -575,13 +575,14 @@ public final class HookUiController {
         return switch (var0) {
             default -> throw new MatchException(null, null);
             case Category.COMBAT -> UiIcon.SWORD;
-            case Category.MISC -> UiIcon.USER;
+            case Category.MISC -> UiIcon.HEART;
             case Category.MACROS -> UiIcon.BOLT;
-            case Category.DONUT -> UiIcon.GLOBE;
+            case Category.DONUT -> UiIcon.HOME;
             case Category.GLAZED -> UiIcon.ACTIVITY;
             case Category.RENDER -> UiIcon.EYE;
             case Category.VISUALS -> UiIcon.LAYOUT;
-            case Category.AUTOMATION -> UiIcon.BOLT;
+            case Category.AUTOMATION -> UiIcon.GRID;
+            case Category.BOTS -> UiIcon.BOT;
             case Category.CLIENT -> UiIcon.MONITOR;
         };
     }
@@ -797,6 +798,16 @@ public final class HookUiController {
         float var18 = this.d(32.0f);
         float var19 = var16 - this.d(12.0f) - var18;
         float var20 = var4 + (var6 - var18) / 2.0f;
+        // bots: their item in a tile on the left, it lights up while the bot runs
+        Object tile = botTile(var2);
+        if (tile != null) {
+            float ts = this.d(46.0f), tx = var3 + this.d(18.0f), ty = var4 + (var6 - ts) / 2.0f, is = this.d(28.0f) * (1.0f + 0.06f * var11);
+            if (var12 > 0.01f) var1.glow(tx + ts / 2.0f, ty + ts / 2.0f, this.d(44.0f), UiPalette.accent((0.16f + 0.06f * (float)Math.sin(this.time * 3.0f)) * var12));
+            var1.round(tx, ty, ts, ts, this.d(14.0f), UiEasing.mix(UiRenderer.white(0.05f + 0.03f * var11), UiPalette.accent(0.16f), var12));
+            var1.outline(tx, ty, ts, ts, this.d(14.0f), Math.max(1.0f, this.u * 0.9f), UiEasing.mix(UiRenderer.white(0.08f + 0.06f * var11), UiPalette.accent(0.6f), var12));
+            var1.item(tile, tx + (ts - is) / 2.0f, ty + (ts - is) / 2.0f, is);
+            var13 = this.d(78.0f);
+        }
         float var21 = var19 - this.d(10.0f) - (var3 + var13);
         int var22 = UiEasing.mix(UiRenderer.white(0.86f), TEXT, var12);
         if (var12 > 0.01f) {
@@ -810,12 +821,12 @@ public final class HookUiController {
         float var27 = var1.text(var26, var23, var4 + this.d(20.0f), this.d(15.0f), 1, var22);
         if (var24) {
             float var28 = 0.5f + 0.5f * (float)Math.sin(this.time * 1.8f);
-            var1.outline(var3, var4, var5, var6, this.d(18.0f), Math.max(1.0f, this.u * 1.1f), UiEasing.mix(UiRenderer.argb(0.2f + 0.12f * var28, 255, 150, 70), UiRenderer.argb(0.2f + 0.12f * var28, 170, 110, 255), var28));
+            if (tile == null) var1.outline(var3, var4, var5, var6, this.d(18.0f), Math.max(1.0f, this.u * 1.1f), UiEasing.mix(UiRenderer.argb(0.2f + 0.12f * var28, 255, 150, 70), UiRenderer.argb(0.2f + 0.12f * var28, 170, 110, 255), var28));
             HalloweenGhostOverlay.newBadge(var1, var23 + var27 + this.d(8.0f), var4 + this.d(19.0f), this.d(17.0f), this.time, 1.0f);
         }
-        List<String> var32 = this.wrap(var1, var2.getDescription() == null ? "" : var2.getDescription().toString(), var21, this.d(11.8f), 2);
+        List<String> var32 = this.wrap(var1, describe(var2), var21, this.d(11.8f), 2);
         for (int var29 = 0; var29 < var32.size(); ++var29) {
-            var1.text(var32.get(var29), var3 + var13, var4 + this.d(45.0f) + (float)var29 * this.d(16.0f), this.d(11.8f), 0, SUB);
+            var1.text(var32.get(var29), var3 + var13, var4 + this.d(45.0f) + (float)var29 * this.d(16.0f), this.d(11.8f), 0, tile != null && var12 > 0.5f ? UiPalette.accent(0.95f) : SUB);
         }
         boolean bare = var2.getSettings().isEmpty(); // nothing to set: no gear, no page
         boolean var33 = !bare && var7 && this.hot(var19, var20, var18, var18);
@@ -834,6 +845,19 @@ public final class HookUiController {
             });
             if (!bare) this.hit(var19, var20, var18, var18, var2x -> this.openPage(var2));
         }
+    }
+
+    /** A running bot says what it is doing right now. */
+    private static String describe(Module m) {
+        if (m instanceof Bot b && b.live() != null) return b.live();
+        return m.getDescription() == null ? "" : m.getDescription().toString();
+    }
+
+    /** The item that stands for a bot, null for every other module. */
+    private static Object botTile(Module m) {
+        if (m instanceof Bot b) return b.tile;
+        if (m.getCategory() != Category.BOTS) return null;
+        return m instanceof SchematicBuilderModule ? net.minecraft.class_1802.field_20390 : net.minecraft.class_1802.field_8449;
     }
 
     private void toggle(UiRenderer var1, float var2, float var3, float var4, float var5, float var6, float var7) {
@@ -879,7 +903,7 @@ public final class HookUiController {
 
     private void drawSettingsPage(UiRenderer var1, Module var2, float var3, float var4, float var5, float var6, boolean var7) {
         String var8;
-        String string = var8 = var2.getDescription() == null ? "" : var2.getDescription().toString();
+        String string = var8 = describe(var2);
         if (var7) {
             this.hit(var3, var4, var5, this.d(78.0f), var1x -> this.startDrag());
         }
