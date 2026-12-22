@@ -73,7 +73,7 @@ public final class AutoTotemModule extends Module {
     }
 
     private boolean hasTotem() {
-        return mc.field_1724.method_6079().method_31574(class_1802.field_8288);
+        return CorzBots.totemsTaken() || mc.field_1724.method_6079().method_31574(class_1802.field_8288);
     }
 
     // ------------------------------------------------------------------ with the inventory, every frame

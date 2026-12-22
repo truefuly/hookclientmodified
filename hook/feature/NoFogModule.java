@@ -26,6 +26,7 @@ public final class NoFogModule extends Module {
     private static final float FAR = 1.0E7f;
     private static NoFogModule instance;
 
+    private final BooleanSetting all = new BooleanSetting(EncryptedString.of("Remove All Fog"), true).setDescription(EncryptedString.of("No fog anywhere, also with blindness and darkness, and no other mod can bring it back. Turn off to choose for each kind of fog"));
     private final ModeSetting<Mode> mode = new ModeSetting<Mode>(EncryptedString.of("Mode"), Mode.Remove, Mode.class).setDescription(EncryptedString.of("Remove fog completely or move it to a custom distance"));
     private final NumberSetting start = new NumberSetting(EncryptedString.of("Fog Start"), 0.0, 300.0, 90.0, 5.0).getValue(EncryptedString.of("Where fog begins, in percent of your render distance"));
     private final NumberSetting end = new NumberSetting(EncryptedString.of("Fog End"), 10.0, 400.0, 150.0, 5.0).getValue(EncryptedString.of("Where fog is fully thick, in percent of your render distance"));
@@ -45,10 +46,12 @@ public final class NoFogModule extends Module {
 
     public NoFogModule() {
         super(EncryptedString.of("No Fog"), EncryptedString.of("Removes or customizes every kind of fog"), -1, Category.RENDER);
-        this.addSettings(this.mode, this.start, this.end, this.distance, this.environment, this.sky, this.clouds, this.darkSky,
+        this.addSettings(this.all, this.mode, this.start, this.end, this.distance, this.environment, this.sky, this.clouds, this.darkSky,
                 this.water, this.lava, this.snow, this.blindness, this.darkness, this.tint, this.color, this.tintStrength);
-        SettingVisibility.set(this.start, () -> this.mode.getValue() == Mode.Custom);
-        SettingVisibility.set(this.end, () -> this.mode.getValue() == Mode.Custom);
+        for (hook.module.setting.Setting single : java.util.List.of(this.mode, this.distance, this.environment, this.sky, this.clouds, this.darkSky, this.water, this.lava, this.snow, this.blindness, this.darkness))
+            SettingVisibility.set(single, () -> !this.all.getValue());
+        SettingVisibility.set(this.start, () -> !this.all.getValue() && this.mode.getValue() == Mode.Custom);
+        SettingVisibility.set(this.end, () -> !this.all.getValue() && this.mode.getValue() == Mode.Custom);
         SettingVisibility.set(this.color, this.tint::getValue);
         SettingVisibility.set(this.tintStrength, this.tint::getValue);
         this.moreSettings(this.sky, this.clouds, this.darkSky, this.snow, this.blindness, this.darkness, this.tint, this.color, this.tintStrength);
@@ -57,15 +60,46 @@ public final class NoFogModule extends Module {
 
     /** Self-test: set mode / custom distances like a user config. */
     void testConfig(int modeIndex, double startPct, double endPct) {
+        this.all.setValue(false);
         this.mode.setModeIndex(modeIndex);
         this.start.getValue(startPct);
         this.end.getValue(endPct);
     }
 
+    void testAll() {
+        this.all.setValue(true);
+    }
+
+    /** Blindness and darkness neither blacken the fog nor hide the sky. */
+    public static boolean removesEffects() {
+        NoFogModule m = instance;
+        return m != null && m.isEnabled() && m.all.getValue();
+    }
+
+    /** The values decided for this frame (order as in {@link #apply}); NaN = left to the game. */
+    private static final float[] DECIDED = {Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN};
+
+    /**
+     * Has the last word on a fog distance, wherever it is read: on the upload to the shaders and inside Sodium.
+     * Values that switch fog off (as for menus) stay as they are.
+     */
+    public static float force(int i, float value) {
+        NoFogModule m = instance;
+        float d = DECIDED[i];
+        return m == null || !m.isEnabled() || Float.isNaN(d) || value >= 1.0E30f ? value : d;
+    }
+
+    /** {@link #apply} for the game's own values; what it changes is kept for the rest of the frame. */
+    public static void decide(class_4184 camera, float[] fog) {
+        float[] before = fog.clone();
+        apply(camera, fog, null);
+        for (int i = 0; i < 6; i++) DECIDED[i] = fog[i] == before[i] ? Float.NaN : fog[i];
+    }
+
     /** Whether the black sky disc and void darkness should be skipped. */
     public static boolean removesDarkSky() {
         NoFogModule m = instance;
-        return m != null && m.isEnabled() && m.darkSky.getValue();
+        return m != null && m.isEnabled() && (m.all.getValue() || m.darkSky.getValue());
     }
 
     /**
@@ -75,6 +109,11 @@ public final class NoFogModule extends Module {
     public static void apply(class_4184 camera, float[] fog, Vector4f fogColor) {
         NoFogModule m = instance;
         if (m == null || !m.isEnabled() || camera == null) return;
+        if (m.all.getValue()) {
+            for (int i = 0; i < 6; i++) fog[i] = i == 1 || i == 3 ? FAR + 1.0f : FAR;
+            tint(camera, fogColor);
+            return;
+        }
         class_5636 medium = camera.method_19334();
         boolean air = medium == class_5636.field_27888 || medium == class_5636.field_60563;
         boolean effect = false;

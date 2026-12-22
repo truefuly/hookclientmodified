@@ -28,6 +28,7 @@ final class CorzBotsTest {
     private static final String RUNS = System.getProperty("hook.bots.runs", "").replace('_', ' ');
     private static class_310 mc;
     private static int clock, run, at, ok, done;
+    private static int pops, gap = -1, turns, still;
     private static float foeStart;
     private static boolean died;
     private static final List<String> SENT = new ArrayList<>();
@@ -41,6 +42,7 @@ final class CorzBotsTest {
     private static final Run[] ALL = {
         new Run("sword", "SwordPvpBot", 500, s(FOE, ARMOR, "item replace entity @s hotbar.0 with diamond_sword"), null, () -> hurt() > 50),
         new Run("crystal", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s hotbar.3 with ender_pearl 16", "item replace entity @s hotbar.4 with golden_apple 32", "item replace entity @s hotbar.5 with respawn_anchor 16", "item replace entity @s hotbar.6 with glowstone 64", "item replace entity @s hotbar.7 with totem_of_undying", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying"), null, () -> hurt() > 60),
+        new Run("totem", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s hotbar.8 with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying", "item replace entity @s inventory.1 with totem_of_undying", "item replace entity @s inventory.2 with totem_of_undying", "item replace entity @s inventory.3 with totem_of_undying", "item replace entity @s inventory.4 with totem_of_undying", "item replace entity @s inventory.5 with totem_of_undying"), null, () -> pops >= 6 && gap < 0),
         new Run("miner", "AutoAreaMiner", 2600, s("fill -2 200 4 2 202 8 stone", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cobblestone 64"), new String[][]{{"Corner 1", "\"-2 200 4\""}, {"Corner 2", "\"2 202 8\""}}, () -> solid(-2, 200, 4, 2, 202, 8) == 0),
         new Run("builder", "AutoBuilder", 1500, s("item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
         new Run("villager", "VillagerTradeBot", 900, s("summon villager 0.5 200 3.5 {NoAI:1b,VillagerData:{profession:farmer,level:2,type:plains},Offers:{Recipes:[{buy:{id:wheat,count:20},sell:{id:emerald,count:1},maxUses:16,uses:0,rewardExp:1b,xp:1,priceMultiplier:0.05f}]}}", "item replace entity @s inventory.0 with wheat 64", "item replace entity @s inventory.1 with wheat 64", "TRADE"), null, () -> have("emerald") > 0),
@@ -72,6 +74,26 @@ final class CorzBotsTest {
     }
 
     private static boolean own;
+    private static float yaw0, turn0, jerk, jerkSum;
+
+    /** Totem popped: how many ticks the off hand stays empty. Flying: how softly the view turns. */
+    private static void watch(class_746 p, Run r, int t) {
+        if (t == 1) { pops = 0; gap = -1; turns = still = 0; jerk = jerkSum = turn0 = 0; }
+        if (r.label.equals("totem")) {
+            boolean has = p.method_6079().method_31574(net.minecraft.class_1802.field_8288);
+            if (!has && gap < 0) { gap = 0; pops++; }
+            else if (!has) gap++;
+            else if (gap >= 0) { say("  pop " + pops + " re-totem after " + (gap + 1) * 50 + " ms, left " + have("totem_of_undying") + ", slot 9 " + p.method_31548().method_5438(8)); gap = -1; }
+            if (t % 50 == 30 && has) cmd("damage @s 1000 magic");
+        }
+        if (p.method_6128()) {
+            float turn = net.minecraft.class_3532.method_15393(p.method_36454() - yaw0), change = Math.abs(turn - turn0);
+            if (turns++ > 2) { jerk = Math.max(jerk, change); jerkSum += change; if (turn == 0) still++; }
+            turn0 = turn;
+            if (turns % 400 == 0) say(String.format(Locale.ROOT, "  view: biggest change of turn speed %.1f, average %.2f, perfectly still %d%%", jerk, jerkSum / turns, still * 100 / turns));
+        }
+        yaw0 = p.method_36454();
+    }
 
     private static void cmd(String c) {
         own = true;
@@ -166,6 +188,7 @@ final class CorzBotsTest {
         if (run >= ALL.length) {
             if (run == 999) return;
             if (RUNS.contains("menu") && !menu()) return;
+            if (RUNS.contains("look") && !look()) return;
             System.out.println("CARTTEST DONE bots ok=" + ok + "/" + done);
             cmd("execute in overworld run tp @s 0.5 202 0.5");
             cmd("kill @e[type=!player]");
@@ -219,6 +242,7 @@ final class CorzBotsTest {
         if (t > 5 && mc.field_1755 == null && behind.equals("chat")) mc.method_1507(new net.minecraft.class_408("hello", false));
         if (t > 5 && mc.field_1755 == null && behind.equals("pause")) mc.method_1507(new net.minecraft.class_433(true));
         if (!p.method_5805()) died = true;
+        watch(p, r, t);
         if (t % 40 == 5) say("  " + r.label + " " + t + " on=" + m.isEnabled() + (mc.field_1755 == null ? "" : " [" + mc.field_1755.getClass().getSimpleName() + "]") + String.format(Locale.ROOT, " at %.1f %.1f %.1f hp %.0f foe %.0f | ", p.method_23317(), p.method_23318(), p.method_23321(), p.method_6032(), hurt()) + state(m));
         if (t == 60 || t == 300) shot("corz_" + r.label + "_" + t);
         boolean good = t > 20 && r.good.getAsBoolean();
@@ -234,8 +258,33 @@ final class CorzBotsTest {
 
     private static int ui, warm;
 
+    /** Pictures of the announcements and the arrival screen in some themes. */
+    private static boolean look() {
+        UiPalette[] themes = {UiPalette.Black, UiPalette.Purple, UiPalette.Ocean, UiPalette.MatteWhite};
+        int k = ui++ / 60, t = ui % 60;
+        if (k > 4) return true;
+        if (k < 4) hook.module.modules.client.Hook.theme.setMode(themes[k]);
+        var toast = com.corz.client.gui.DisabledEnabled.getInstance();
+        if (k < 4 && t == 15) {
+            toast.handleDisabledEnabled("Elytra Finder", "Go to The End first.", false);
+            toast.handleDisabledEnabled("Module Enabled", "Elytra Pilot enabled", true);
+        }
+        if (k < 4 && t == 28) shot("look_toast_" + k);
+        if (t == 30) mc.method_1507(new BotArrivalScreen(null, new com.corz.client.utils.TripStats(k < 4, "", k < 4 ? "" : "Out of rockets", "X 0  Z 0", "Overworld", -17, 83, -10, 1040, 44, 5, 0, 0, k == 1 ? 2 : 0, k == 1 ? 125000 : 0, 46, 20)));
+        if (t == 34 && k == 0) shot("look_early");
+        if (t == 58) shot("look_screen_" + k);
+        if (t == 59) mc.method_1507(null);
+        return false;
+    }
+
     private static boolean menu() {
         ui++;
+        String theme = System.getProperty("hook.bots.look");
+        if (ui == 1 && theme != null) {
+            hook.module.modules.client.Hook.theme.setMode(UiPalette.valueOf(theme));
+            ui = 59 + 30 * CorzBots.BOTS.size();
+            return false;
+        }
         if (ui == 1) mc.method_1507(new HookClickGuiScreen());
         if (ui == 5 && mc.field_1755 instanceof HookClickGuiScreen g) g.testTab(hook.module.Category.BOTS);
         if (ui == 40) shot("corz_menu");
@@ -249,12 +298,12 @@ final class CorzBotsTest {
         }
         int k = ui - 60 - 30 * CorzBots.BOTS.size();
         if (k == 0) com.corz.client.gui.SideNudgeSchematic.handleScreenInstance((AutoBuilder) bot("AutoBuilder"));
-        if (k == 40) shot("corz_screen_builder");
+        if (k == 40) shot("corz_screen_builder" + System.getProperty("hook.bots.look", ""));
         if (k == 45) {
             mc.method_1507(null);
             com.corz.client.inventory.VillagerTrader.handleScreenInstance((com.corz.client.categories.bots.VillagerTradeBot) bot("VillagerTradeBot"));
         }
-        if (k == 85) shot("corz_screen_trader");
+        if (k == 85) shot("corz_screen_trader" + System.getProperty("hook.bots.look", ""));
         if (k == 95) mc.method_1507(null);
         return k > 100;
     }

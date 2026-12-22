@@ -123,8 +123,6 @@ public final class CorzBots {
         @Override
         public void onEnable() {
             if (!started) return;
-            Module builder = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(SchematicBuilderModule.class);
-            if (builder != null && builder.isEnabled()) builder.toggle();
             this.bot.setEnabled(true);
         }
 
@@ -147,12 +145,53 @@ public final class CorzBots {
                 }
             }
             CorzClient.onStarted = () -> started = true;
-            CorzClient.onTick = CorzBots::sync;
+            CorzClient.onTick = () -> {
+                sync();
+                com.corz.client.render.MatrixEspUtils.updateFlagTime();
+            };
+            // announcements, arrival screen and card colors in the look of HookVisuals
+            com.corz.client.render.MatrixEspUtils.accent = CorzBots::cardColor;
+            com.corz.client.render.MatrixEspUtils.panel = CorzBots::windowColor;
+            com.corz.client.render.MatrixEspUtils.glow = CorzBots::windowGlow;
+            com.corz.client.gui.DisabledEnabled.painter = new BotToasts();
+            com.corz.client.gui.ArrivalScreen.maker = BotArrivalScreen::new;
         } catch (Throwable t) {
             System.err.println("Hook: the bots could not be loaded");
             t.printStackTrace(System.err);
         }
         return new ArrayList<>(BOTS);
+    }
+
+    /** The theme color, dark enough for the white text on the bots' own buttons. */
+    private static int cardColor() {
+        int c = UiPalette.accent(1f);
+        float r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, k = Math.min(1f, 140f / Math.max(1f, 0.299f * r + 0.587f * g + 0.114f * b));
+        return Math.round(r * k) << 16 | Math.round(g * k) << 8 | Math.round(b * k);
+    }
+
+    /** Color of the bots' windows: the theme's panel color, always dark enough for white text. */
+    private static int windowColor() {
+        int c = mix(UiPalette.glass(1f), UiPalette.matteColor(1f), 0.35f);
+        float light = 0.299f * (c >> 16 & 255) + 0.587f * (c >> 8 & 255) + 0.114f * (c & 255);
+        return light > 34f ? mix(0, c, 34f / light) : c;
+    }
+
+    /** The soft light in the corners of those windows. */
+    private static int[] windowGlow() {
+        int a = UiPalette.accent(1f), b = UiPalette.light(1f);
+        return new int[]{0xFF000000 | b, 0xFF000000 | a, 0xFF000000 | mix(b, a, 0.5f), 0xFF000000 | windowColor()};
+    }
+
+    private static int mix(int a, int b, float t) {
+        int o = 0;
+        for (int s = 16; s >= 0; s -= 8) o |= Math.round((a >> s & 255) + ((b >> s & 255) - (a >> s & 255)) * t) << s;
+        return o;
+    }
+
+    /** The crystal bot handles its totems itself, so the totem modules leave them alone. */
+    static boolean totemsTaken() {
+        for (Bot b : BOTS) if (b.bot instanceof com.corz.client.categories.bots.CrystalPvpBot) return b.bot.isEnabled();
+        return false;
     }
 
     private CorzBots() {
@@ -161,7 +200,7 @@ public final class CorzBots {
     private static void settings(Bot w) {
         Set<String> used = new HashSet<>();
         if (w.bot instanceof com.corz.client.categories.bots.AutoBuilder b) {
-            w.addSetting(new ButtonSetting("Open Builder", () -> com.corz.client.gui.SideNudgeSchematic.handleScreenInstance(b)).setDescription("Pick a schematic, place it and start. Files go into the folder corzclient/schematics"));
+            w.addSetting(new ButtonSetting("Open Builder", () -> com.corz.client.gui.SideNudgeSchematic.handleScreenInstance(b)).setDescription("Pick a schematic, place it and start. Files go into the folder schematics"));
         }
         if (w.bot instanceof com.corz.client.categories.bots.VillagerTradeBot v) {
             w.addSetting(new ButtonSetting("Open Trader", () -> com.corz.client.inventory.VillagerTrader.handleScreenInstance(v)).setDescription("Add trades and mark your chests, then turn the bot on"));

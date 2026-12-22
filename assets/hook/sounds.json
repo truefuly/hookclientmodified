@@ -254,5 +254,10 @@
     "attenuation_distance": 48
    }
   ]
+ },
+ "bots.arrived": {
+  "sounds": [
+   "hook:bots/arrived"
+  ]
  }
 }

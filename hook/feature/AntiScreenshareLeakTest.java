@@ -29,7 +29,6 @@ public final class AntiScreenshareLeakTest {
     private static void modules(boolean on) {
         for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
             if (m instanceof AntiScreenshareModule || m instanceof FreecamModule || m instanceof FreelookModule || m instanceof SeedCrackerModule) continue;
-            if (on && m instanceof SchematicBuilderModule) continue;
             boolean mine = m.getCategory() == hook.module.Category.RENDER || m.getCategory() == hook.module.Category.VISUALS || m.getCategory() == hook.module.Category.DONUT || m instanceof HudModule;
             try {
                 if (on ? mine && !m.isEnabled() : m.isEnabled()) m.toggle(on);

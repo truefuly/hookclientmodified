@@ -137,7 +137,6 @@ public final class ModuleManager {
         this.in(Category.MISC, new AntiBreakModule());
         this.in(Category.MISC, new AutoMinerModule());
         this.in(Category.MISC, new AutoBreedModule());
-        this.in(Category.MISC, new hook.feature.SchematicBuilderModule());
         this.in(Category.MISC, new hook.feature.SeedCrackerModule());
         for (Module bot : hook.feature.CorzBots.create()) this.in(Category.BOTS, bot);
         this.in(Category.MISC, new hook.feature.CreativeModule());
@@ -226,7 +225,6 @@ public final class ModuleManager {
 
     public void d() {
         hook.Hook.INSTANCE.getEventBus().register(this);
-        hook.Hook.INSTANCE.getEventBus().register(new hook.feature.SbGhost());
         for (Module var2 : this.modules) {
             hook.module.SettingHelp.apply(var2);
             if (var2 instanceof hook.feature.CrystalOptimizerModule) continue; // only on and off, nothing to set

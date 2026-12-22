@@ -88,8 +88,6 @@ public final class CartTest {
         if ("friends".equals(ONLY)) { friends(mc, p); return; }
         if ("settingsdump".equals(ONLY)) { settingsDump(mc); return; }
         if ("sky".equals(ONLY)) { sky(mc, p); return; }
-        if ("builder".equals(ONLY)) { builder(mc, p); return; }
-        if ("ownsb".equals(ONLY)) { if (SbOwnTest.tick(mc, p, clock)) phase = 99; return; }
         if ("seedcracker".equals(ONLY)) { seedcracker(mc, p); return; }
         if (clock == 100) {
             cmd("gamemode creative");
@@ -328,7 +326,21 @@ public final class CartTest {
         if (clock == 235) nf.setEnabled(true);
         if (clock == 255) shot(mc, "fog_lava_on");
         if (clock == 260) System.out.println("CARTTEST FOG medium=" + mc.field_1773.method_19418().method_19334() + " enabled=" + nf.isEnabled());
-        if (clock == 270) { System.out.println("CARTTEST DONE ok=1/1"); mc.method_1592(); phase = 99; }
+        if (clock == 265) {
+            // the open world with a very near fog from another mod, blind and dark: off, then "Remove All Fog"
+            nf.testAll();
+            nf.setEnabled(false);
+            cmd("tp @s 0.5 202 0.5 0 5");
+            cmd("effect give @s blindness infinite 0 true");
+        }
+        if (clock == 310) shot(mc, "fog_blind_off");
+        if (clock == 315) nf.setEnabled(true);
+        if (clock == 340) shot(mc, "fog_blind_on");
+        if (clock == 345) { cmd("effect clear @s blindness"); nf.setEnabled(false); }
+        if (clock == 375) shot(mc, "fog_air_off");
+        if (clock == 380) nf.setEnabled(true);
+        if (clock == 400) shot(mc, "fog_air_on");
+        if (clock == 410) { System.out.println("CARTTEST DONE ok=1/1"); mc.method_1592(); phase = 99; }
     }
 
     /**
@@ -339,8 +351,6 @@ public final class CartTest {
         AutoMinerModule am = (AutoMinerModule) hook.Hook.INSTANCE.getModuleManager().getModuleByClass(AutoMinerModule.class);
         int k = clock - 100;
         if (k == 0) {
-            hook.module.Module sbm = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(SchematicBuilderModule.class);
-            if (sbm != null && sbm.isEnabled()) sbm.setEnabled(false);
             cmd("gamemode survival");
             cmd("time set noon");
             cmd("fill -4 150 -4 4 156 6 air");
@@ -396,8 +406,6 @@ public final class CartTest {
             cmd("weather clear");
             cmd("tp @s 0 151 0 0 0");
             cmd("effect give @s night_vision infinite 0");
-            hook.module.Module sbm = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(SchematicBuilderModule.class);
-            if (sbm != null && sbm.isEnabled()) sbm.setEnabled(false);
             hook.module.Module hud = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(HudModule.class);
             if (hud != null && hud.isEnabled()) hud.setEnabled(false);
             Character3dHelper.refresh();
@@ -551,8 +559,6 @@ public final class CartTest {
             cmd("effect give @s slow_falling infinite 0");
             hook.module.Module hud = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(HudModule.class);
             if (hud != null && !hud.isEnabled()) hud.setEnabled(true);
-            hook.module.Module sbm = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(SchematicBuilderModule.class);
-            if (sbm != null && sbm.isEnabled()) sbm.setEnabled(false);
             hook.module.Module et = hook.Hook.INSTANCE.getModuleManager().getModuleByClass(EffectTimerModule.class);
             if (et != null && !et.isEnabled()) et.setEnabled(true);
             com.spotifyclient.ModSettings.enableHudLyrics = true;
@@ -663,8 +669,6 @@ public final class CartTest {
             cmd("tp @s 0 200 0 0 -35");
             CustomSkysModule m = hook.module.ext.ModuleRegistry.get(CustomSkysModule.class);
             if (m != null && !m.isEnabled()) m.toggle(true);
-            for (hook.module.Module mm : hook.Hook.INSTANCE.getModuleManager().c())
-                if (mm instanceof SchematicBuilderModule && mm.isEnabled()) mm.setEnabled(false);
             System.out.println("CARTTEST SKY start enabled=" + (m != null && m.isEnabled()));
         }
         CustomSkysModule sky = hook.module.ext.ModuleRegistry.get(CustomSkysModule.class);
@@ -808,7 +812,7 @@ public final class CartTest {
             cmd("summon wolf 0 151 18 {NoAI:1b,Owner:[I;0,0,0,1]}");
             for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) {
                 if (m instanceof PlayerEspModule) { if (!m.isEnabled()) m.setEnabled(true); }
-                if ((m instanceof MobEspModule || m instanceof SchematicBuilderModule) && m.isEnabled()) m.setEnabled(false);
+                if (m instanceof MobEspModule && m.isEnabled()) m.setEnabled(false);
             }
             // a wall with two fake players behind it: Glow must show them through the wall
             cmd("fill -6 151 5 6 156 5 stone");
@@ -860,296 +864,6 @@ public final class CartTest {
         if (pg == 42) for (hook.module.setting.Setting st : nt.getSettings()) if (st instanceof hook.module.setting.BooleanSetting b && "More Settings".contentEquals(st.getName())) b.setValue(false);
         if (pg == 45) { System.out.println("CARTTEST DONE ok=1/1"); mc.method_1592(); phase = 99; }
     }
-
-    private static final boolean HOUSE = "house".equals(System.getProperty("hook.sb.scene"));
-    private static net.minecraft.class_2338 sbOrigin, sbChest;
-    private static Object sbSchematic;
-    private static int sbLastPct = -1;
-
-    /** -Dhook.carttest.only=builder: Schematic Builder builds a Litematica schematic in survival, part of it from a chest. */
-    private static void builder(class_310 mc, net.minecraft.class_746 p) {
-        SchematicBuilderModule sb = (SchematicBuilderModule) hook.Hook.INSTANCE.getModuleManager().getModuleByClass(SchematicBuilderModule.class);
-        int bx = 3000, bz = 3000;
-        if (clock == 100) {
-            cmd("gamemode survival");
-            cmd("time set noon");
-            cmd("weather clear");
-            cmd("gamerule doDaylightCycle false");
-            cmd("clear @s");
-            cmd("effect give @s resistance infinite 4 true");
-            cmd("effect give @s saturation infinite 0 true");
-            cmd("tp @s " + bx + " -60 " + bz + " 0 20");
-        }
-        if (clock == 140) {
-            // a clean flat test area (old test runs may have left blocks)
-            // vanilla /fill is limited to 32768 blocks: clear layer by layer
-            for (int y = -60; y <= -40; y++) cmd("fill " + (bx - 8) + " " + y + " " + (bz - 8) + " " + (bx + 24) + " " + y + " " + (bz + 24) + " air");
-            cmd("fill " + (bx - 6) + " -61 " + (bz - 6) + " " + (bx + 40) + " -61 " + (bz + 40) + " grass_block");
-            cmd("kill @e[type=item]");
-        }
-        if (clock == 150) {
-            // a small test build: floor, log pillars + a log beam, stairs in 4 directions, top / bottom slabs,
-            // an observer facing up, a piston facing west and a 9 high tower (needs climbing)
-            int ox = bx + 4, oy = -60, oz = bz + 4;
-            if (HOUSE) {
-                // a plain house like players really build: floor, plank walls with log corners, windows, a door, a stair roof
-                cmd("fill " + ox + " " + oy + " " + oz + " " + (ox + 10) + " " + oy + " " + (oz + 10) + " stone_bricks");
-                cmd("fill " + ox + " " + (oy + 1) + " " + oz + " " + (ox + 10) + " " + (oy + 4) + " " + (oz + 10) + " oak_planks hollow");
-                for (int[] c : new int[][]{{0, 0}, {10, 0}, {0, 10}, {10, 10}}) cmd("fill " + (ox + c[0]) + " " + (oy + 1) + " " + (oz + c[1]) + " " + (ox + c[0]) + " " + (oy + 4) + " " + (oz + c[1]) + " oak_log[axis=y]");
-                cmd("fill " + (ox + 1) + " " + (oy + 1) + " " + (oz + 1) + " " + (ox + 9) + " " + (oy + 4) + " " + (oz + 9) + " air");
-                for (int k : new int[]{2, 3, 7, 8}) {
-                    cmd("setblock " + (ox + k) + " " + (oy + 2) + " " + oz + " glass");
-                    cmd("setblock " + (ox + k) + " " + (oy + 2) + " " + (oz + 10) + " glass");
-                    cmd("setblock " + ox + " " + (oy + 2) + " " + (oz + k) + " glass");
-                    cmd("setblock " + (ox + 10) + " " + (oy + 2) + " " + (oz + k) + " glass");
-                }
-                cmd("setblock " + (ox + 5) + " " + (oy + 1) + " " + oz + " oak_door[facing=south,half=lower]");
-                cmd("setblock " + (ox + 5) + " " + (oy + 2) + " " + oz + " oak_door[facing=south,half=upper]");
-                for (int r = 0; r <= 5; r++) {
-                    int y = oy + 5 + r;
-                    if (r == 5) { cmd("fill " + (ox + 5) + " " + y + " " + oz + " " + (ox + 5) + " " + y + " " + (oz + 10) + " oak_slab[type=bottom]"); break; }
-                    cmd("fill " + (ox + r) + " " + y + " " + oz + " " + (ox + r) + " " + y + " " + (oz + 10) + " spruce_stairs[facing=east]");
-                    cmd("fill " + (ox + 10 - r) + " " + y + " " + oz + " " + (ox + 10 - r) + " " + y + " " + (oz + 10) + " spruce_stairs[facing=west]");
-                    if (r > 0) {
-                        cmd("fill " + (ox + r) + " " + (y - 1) + " " + oz + " " + (ox + 10 - r) + " " + (y - 1) + " " + oz + " oak_planks");
-                        cmd("fill " + (ox + r) + " " + (y - 1) + " " + (oz + 10) + " " + (ox + 10 - r) + " " + (y - 1) + " " + (oz + 10) + " oak_planks");
-                    }
-                }
-            } else {
-            cmd("fill " + ox + " " + oy + " " + oz + " " + (ox + 6) + " " + oy + " " + (oz + 6) + " stone_bricks");
-            for (int[] c : new int[][]{{0, 0}, {6, 0}, {0, 6}, {6, 6}}) cmd("fill " + (ox + c[0]) + " " + (oy + 1) + " " + (oz + c[1]) + " " + (ox + c[0]) + " " + (oy + 4) + " " + (oz + c[1]) + " oak_log[axis=y]");
-            cmd("fill " + (ox + 1) + " " + (oy + 4) + " " + oz + " " + (ox + 5) + " " + (oy + 4) + " " + oz + " oak_log[axis=x]");
-            cmd("setblock " + (ox + 2) + " " + (oy + 1) + " " + (oz + 2) + " oak_stairs[facing=north]");
-            cmd("setblock " + (ox + 4) + " " + (oy + 1) + " " + (oz + 2) + " oak_stairs[facing=east]");
-            cmd("setblock " + (ox + 2) + " " + (oy + 1) + " " + (oz + 4) + " oak_stairs[facing=south]");
-            cmd("setblock " + (ox + 4) + " " + (oy + 1) + " " + (oz + 4) + " oak_stairs[facing=west]");
-            cmd("setblock " + (ox + 3) + " " + (oy + 1) + " " + (oz + 1) + " smooth_stone_slab[type=top]");
-            cmd("setblock " + (ox + 3) + " " + (oy + 1) + " " + (oz + 5) + " smooth_stone_slab[type=bottom]");
-            cmd("setblock " + (ox + 1) + " " + (oy + 1) + " " + (oz + 3) + " observer[facing=up]");
-            cmd("setblock " + (ox + 5) + " " + (oy + 1) + " " + (oz + 3) + " piston[facing=west]");
-            cmd("fill " + (ox + 3) + " " + (oy + 1) + " " + (oz + 3) + " " + (ox + 3) + " " + (oy + 9) + " " + (oz + 3) + " bricks");
-            // blocks whose direction depends on where you stand and what you click
-            String[][] more = {
-                    {"1", "1", "1", "stone_bricks"},
-                    {"2", "1", "1", "hopper[facing=west]"},
-                    {"3", "2", "2", "oak_stairs[facing=south,half=top]"},
-                    {"2", "3", "3", "wall_torch[facing=west]"},
-                    {"3", "5", "2", "stone_button[face=wall,facing=north]"},
-                    {"1", "2", "6", "oak_trapdoor[facing=east,half=top]"},
-                    {"4", "1", "5", "furnace[facing=east]"},
-                    {"6", "3", "1", "dispenser[facing=down]"},
-                    {"6", "1", "3", "lever[face=wall,facing=east]"},
-                    {"6", "1", "5", "oak_log[axis=z]"},
-                    // a little water basin (farms): the source has to be placed with a bucket, last
-                    {"4", "1", "1", "stone_bricks"},
-                    {"6", "1", "1", "stone_bricks"},
-                    {"5", "1", "0", "stone_bricks"},
-                    {"5", "1", "2", "sand"},
-                    // farm plants: kelp in the basin (water first, then the kelp), sugar cane beside it, a cactus
-                    {"5", "1", "1", "kelp"},
-                    {"5", "2", "2", "sugar_cane"},
-                    {"5", "3", "2", "sugar_cane"},
-                    {"4", "1", "6", "sand"},
-                    {"4", "2", "6", "cactus"},
-                    // rotated by the look direction (16 steps) and a sign that opens its editor
-                    {"3", "1", "4", "oak_sign[rotation=6]"},
-                    {"1", "1", "2", "skeleton_skull[rotation=10]"},
-                    {"5", "1", "4", "white_banner[rotation=12]"},
-                    // states that need a click, a second item or a tool
-                    {"1", "1", "4", "smooth_stone_slab[type=double]"},
-                    {"2", "1", "5", "repeater[facing=north,delay=3]"},
-                    {"4", "1", "3", "comparator[facing=west,mode=subtract]"},
-                    {"1", "1", "5", "note_block[note=5]"},
-                    {"0", "1", "2", "candle[candles=3]"},
-                    {"0", "1", "4", "farmland"},
-                    {"0", "2", "4", "wheat"},
-                    {"6", "1", "2", "stripped_oak_log[axis=x]"},
-                    {"2", "1", "6", "oak_trapdoor[facing=south,half=bottom,open=true]"},
-                    // a short rail track (each rail first lies north-south on its own and must turn east-west);
-                    // its one extra item type also leaves the inventory full, so the shulker box needs room made
-                    // (x 1-2 stay free: the skull's rotation can only be clicked from there)
-                    {"3", "1", "0", "rail[shape=east_west]"},
-                    {"4", "1", "0", "rail[shape=east_west]"},
-            };
-            for (String[] b : more) cmd("setblock " + (ox + Integer.parseInt(b[0])) + " " + (oy + Integer.parseInt(b[1])) + " " + (oz + Integer.parseInt(b[2])) + " " + b[3]);
-            }
-        }
-        if (clock == 170) {
-            try {
-                sbOrigin = new net.minecraft.class_2338(bx + 4, -60, bz + 4);
-                Class<?> as = Class.forName("fi.dy.masa.litematica.selection.AreaSelection");
-                Object area = as.getConstructor().newInstance();
-                Class<?> boxC = Class.forName("fi.dy.masa.litematica.selection.Box");
-                Object box = boxC.getConstructor(net.minecraft.class_2338.class, net.minecraft.class_2338.class, String.class).newInstance(sbOrigin, HOUSE ? sbOrigin.method_10069(10, 10, 10) : sbOrigin.method_10069(6, 9, 6), "main");
-                as.getMethod("addSubRegionBox", boxC, boolean.class).invoke(area, box, false);
-                as.getMethod("setName", String.class).invoke(area, "sbtest");
-                as.getMethod("setExplicitOrigin", net.minecraft.class_2338.class).invoke(area, sbOrigin);
-                Class<?> info = Class.forName("fi.dy.masa.litematica.schematic.LitematicaSchematic$SchematicSaveInfo");
-                Object si = info.getConstructor(boolean.class, boolean.class).newInstance(false, false);
-                Class<?> isc = Class.forName("fi.dy.masa.malilib.interfaces.IStringConsumer");
-                Object sink = java.lang.reflect.Proxy.newProxyInstance(isc.getClassLoader(), new Class<?>[]{isc}, (o, m, a) -> null);
-                Class<?> ls = Class.forName("fi.dy.masa.litematica.schematic.LitematicaSchematic");
-                sbSchematic = ls.getMethod("createFromWorld", net.minecraft.class_1937.class, as, info, String.class, isc).invoke(null, mc.field_1687, area, si, "test", sink);
-                System.out.println("CARTTEST SB schematic captured " + sbSchematic);
-            } catch (Throwable t) {
-                System.out.println("CARTTEST SB capture failed " + t);
-            }
-        }
-        if (clock == 180) {
-            cmd("fill " + (bx + 4) + " -60 " + (bz + 4) + " " + (bx + 14) + " -49 " + (bz + 14) + " air");
-            cmd("kill @e[type=item]");
-        }
-        if (clock == 200 && sbSchematic != null) {
-            try {
-                Class<?> plc = Class.forName("fi.dy.masa.litematica.schematic.placement.SchematicPlacement");
-                Object pl = plc.getMethod("createFor", sbSchematic.getClass(), net.minecraft.class_2338.class, String.class, boolean.class, boolean.class).invoke(null, sbSchematic, sbOrigin, "sbtest", true, true);
-                Object mgr = Class.forName("fi.dy.masa.litematica.data.DataManager").getMethod("getSchematicPlacementManager").invoke(null);
-                mgr.getClass().getMethod("addSchematicPlacement", plc, boolean.class).invoke(mgr, pl, false);
-                mgr.getClass().getMethod("setSelectedSchematicPlacement", plc).invoke(mgr, pl);
-                System.out.println("CARTTEST SB placement loaded at " + sbOrigin.method_23854() + " box=" + java.util.Arrays.toString(SbLitematica.box(pl)) + " total=" + SbLitematica.totalBlocks(pl));
-            } catch (Throwable t) {
-                System.out.println("CARTTEST SB load failed " + t);
-            }
-        }
-        if (clock == 260) {
-            // materials: everything in the inventory except the most used block, which waits in a marked chest
-            Object pl = SbLitematica.placement(p.method_23317(), p.method_23318(), p.method_23321());
-            int[] b = pl == null ? null : SbLitematica.box(pl);
-            net.minecraft.class_1937 sw = SbLitematica.world();
-            java.util.Map<net.minecraft.class_1792, Integer> need = new java.util.LinkedHashMap<>();
-            if (b != null && sw != null) for (int x = b[0]; x <= b[3]; x++) for (int y = b[1]; y <= b[4]; y++) for (int z = b[2]; z <= b[5]; z++) {
-                net.minecraft.class_2680 st = sw.method_8320(new net.minecraft.class_2338(x, y, z));
-                if (st.method_26215() || SbWorld.secondaryPart(st)) continue;
-                String bid = SbFix.id(st.method_26204());
-                if (bid.equals("farmland")) { need.merge(SchematicBuilderModule.itemById("dirt"), 1, Integer::sum); continue; }
-                if (bid.startsWith("stripped_")) { need.merge(SchematicBuilderModule.itemById(bid.substring(9)), 1, Integer::sum); continue; }
-                net.minecraft.class_1792 it = st.method_26204().method_8389();
-                if (it instanceof net.minecraft.class_1747) need.merge(it, 1, Integer::sum);
-            }
-            net.minecraft.class_1792 most = null;
-            for (var e : need.entrySet()) if (most == null || e.getValue() > need.get(most)) most = e.getKey();
-            StringBuilder sb2 = new StringBuilder();
-            for (var e : need.entrySet()) {
-                String id = net.minecraft.class_7923.field_41178.method_10221(e.getKey()).toString();
-                sb2.append(id).append('=').append(e.getValue()).append(' ');
-                // the logs only come packed in a shulker box: it has to set it down, take them out and pick it up again
-                if (id.equals("minecraft:oak_log")) cmd("give @s shulker_box[container=[{slot:0,item:{id:\"minecraft:oak_log\",count:" + (e.getValue() + 2) + "}}]]");
-                else if (e.getKey() != most) cmd("give @s " + id + " " + (e.getValue() + 2));
-            }
-            cmd("give @s cobblestone 10");
-            // only an empty bucket: it has to fill it at the little pool next to the build
-            cmd("give @s bucket 1");
-            cmd("setblock " + (bx - 2) + " -61 " + (bz + 6) + " water");
-            cmd("setblock " + (bx - 2) + " -61 " + (bz + 7) + " water");
-            cmd("give @s bread 8");
-            cmd("give @s diamond_pickaxe");
-            cmd("give @s diamond_shovel");
-            cmd("give @s diamond_axe");
-            cmd("give @s diamond_hoe");
-            cmd("give @s diamond_sword");
-            cmd("give @s torch 16");
-            sbChest = new net.minecraft.class_2338(bx - 3, -60, bz);
-            cmd("setblock " + sbChest.method_10263() + " -60 " + sbChest.method_10260() + " chest");
-            if (most != null) {
-                String id = net.minecraft.class_7923.field_41178.method_10221(most).toString();
-                int left = need.get(most) + 2, slot = 0;
-                while (left > 0 && slot < 20) { int n = Math.min(64, left); cmd("item replace block " + sbChest.method_10263() + " -60 " + sbChest.method_10260() + " container." + slot++ + " with " + id + " " + n); left -= n; }
-            }
-            cmd("item replace block " + sbChest.method_10263() + " -60 " + sbChest.method_10260() + " container.25 with cobblestone 64");
-            cmd("item replace block " + sbChest.method_10263() + " -60 " + sbChest.method_10260() + " container.26 with cobblestone 64");
-            System.out.println("CARTTEST SB materials " + sb2 + "| in chest: " + (most == null ? "-" : net.minecraft.class_7923.field_41178.method_10221(most)));
-        }
-        if (clock == 300 && sb != null && !sb.isEnabled()) sb.setEnabled(true);
-        if (clock == 302 && sb != null) { sb.testMarkStorage(sbChest); sb.testLightUp(); }
-        // the pause menu (made non-pausing like on a server) open for the first minute (chest trip included): it must keep building
-        if (clock == 340) {
-            sbMenuDone = SchematicBuilderModule.progress() == null ? 0 : SchematicBuilderModule.progress().done();
-            mc.method_1507(new net.minecraft.class_433(true) {
-                @Override
-                public boolean method_25421() { return false; }
-
-                @Override
-                public void method_25432() {
-                    super.method_25432();
-                    System.out.println("CARTTEST SB menu removed by:");
-                    for (StackTraceElement e : Thread.currentThread().getStackTrace()) System.out.println("CARTTEST SB   at " + e);
-                }
-            });
-            System.out.println("CARTTEST SB menu opened done=" + sbMenuDone);
-        }
-        if (clock > 340 && clock < 300 + 20 * 60 && clock % 20 == 0) {
-            String sn = mc.field_1755 == null ? "none" : mc.field_1755 instanceof net.minecraft.class_433 ? "pause" : mc.field_1755.getClass().getSimpleName();
-            if (clock % 100 == 0) System.out.println("CARTTEST SB menu screen=" + sn);
-        }
-        // get hungry mid-build: it has to stop, eat and go on
-        if (clock == 300 + 20 * 70) { cmd("difficulty easy"); cmd("effect clear @s saturation"); cmd("effect give @s hunger 8 250 true"); }
-        if (clock == 300 + 20 * 110) { cmd("effect give @s saturation infinite 0 true"); cmd("difficulty peaceful"); }
-        // a zombie walks up mid-build: it has to fight it off
-        if (clock == 300 + 20 * 130) { cmd("difficulty easy"); cmd("summon zombie ~3 ~ ~ {PersistenceRequired:1b}"); System.out.println("CARTTEST SB zombie summoned"); }
-        if (clock == 300 + 20 * 150) {
-            int z = mc.field_1687.method_8390(net.minecraft.class_1309.class, p.method_5829().method_1014(30), e -> BaseFinder.entityId(e).equals("zombie") && e.method_5805()).size();
-            System.out.println("CARTTEST SB zombies alive after 20s: " + z);
-            cmd("difficulty peaceful");
-        }
-        if (clock == 300 + 20 * 60) {
-            int d = SchematicBuilderModule.progress() == null ? 0 : SchematicBuilderModule.progress().done();
-            System.out.println("CARTTEST SB menu closed placedWhileOpen=" + (d - sbMenuDone) + " screen=" + (mc.field_1755 == null ? "none" : mc.field_1755.getClass().getSimpleName()));
-            mc.method_1507(null);
-        }
-        if (clock > 300 && sb != null && clock % 100 == 0) {
-            SchematicBuilderModule.Progress pr = SchematicBuilderModule.progress();
-            System.out.println("CARTTEST SB t=" + (clock - 300) / 20 + "s fps=" + mc.method_47599() + " " + (pr == null ? "-" : String.format(java.util.Locale.ROOT, "%d/%d %.1f%% eta=[%s] state=[%s]", pr.done(), pr.total(), pr.percent(), pr.eta(), pr.state()))
-                    + " | " + sb.testStatus() + " pos=" + p.method_24515().method_23854() + " hp=" + p.method_6032() + " food=" + p.method_7344().method_7586());
-            int pct = pr == null ? 0 : (int) pr.percent();
-            if ((clock - 300) % 2000 == 0 || pct >= 100 && sbLastPct < 100) System.out.println("CARTTEST SB time" + sb.testTimes());
-            if (clock == 700 || clock == 1500 || clock == 2600 || pct >= 100 && sbLastPct < 100) shot(mc, "sb_" + (clock - 300) / 20);
-            sbLastPct = pct;
-            if (pr != null && pr.state().startsWith("Finished") || clock > 300 + 20 * (HOUSE ? 1200 : 540)) {
-                shot(mc, "sb_end");
-                // every block of the schematic: is it really what was wanted (states included)?
-                Object plc = SbLitematica.placement(p.method_23317(), p.method_23318(), p.method_23321());
-                int[] bb = plc == null ? null : SbLitematica.box(plc);
-                net.minecraft.class_1937 sw = SbLitematica.world();
-                int bad = 0, all = 0;
-                if (bb != null && sw != null) for (int x = bb[0]; x <= bb[3]; x++) for (int y = bb[1]; y <= bb[4]; y++) for (int z = bb[2]; z <= bb[5]; z++) {
-                    net.minecraft.class_2338 q = new net.minecraft.class_2338(x, y, z);
-                    net.minecraft.class_2680 want = sw.method_8320(q), have = mc.field_1687.method_8320(q);
-                    if (want.method_26215()) continue;
-                    all++;
-                    // rails: the track must also run the right way (the builder doesn't set it, the neighbours do)
-                    boolean railOk = true;
-                    for (var prop : want.method_28501()) {
-                        if (!prop.method_11899().equals("shape") || !have.method_28498(prop)) continue;
-                        if (!want.method_11654(prop).equals(have.method_11654(prop))) railOk = false;
-                    }
-                    if (railOk && SbWorld.matches(want, have) || want.method_26204() == net.minecraft.class_2246.field_10382 && have.method_26204() == want.method_26204()) continue;
-                    bad++;
-                    System.out.println("CARTTEST SB check BAD " + q.method_23854() + " want " + want + " have " + have);
-                }
-                System.out.println("CARTTEST SB check " + (all - bad) + "/" + all + " exact");
-                System.out.println("CARTTEST SB time" + sb.testTimes());
-                int boxes = 0;
-                for (int i = 0; i < 36; i++) if (p.method_31548().method_5438(i).method_7909() == net.minecraft.class_1802.field_8545) boxes++;
-                System.out.println("CARTTEST SB shulker boxes in inventory at the end: " + boxes);
-                int torches = 0;
-                if (bb != null) for (int x = bb[0] - 8; x <= bb[3] + 8; x++) for (int z = bb[2] - 8; z <= bb[5] + 8; z++) for (int y = bb[1] - 3; y <= bb[1] + 2; y++) {
-                    if (x >= bb[0] && x <= bb[3] && z >= bb[2] && z <= bb[5]) continue;
-                    if (mc.field_1687.method_8320(new net.minecraft.class_2338(x, y, z)).method_26204() == net.minecraft.class_2246.field_10336) torches++;
-                }
-                System.out.println("CARTTEST SB torches around the build: " + torches);
-                SbAcTest.report();
-                System.out.println("CARTTEST DONE ok=" + (pr != null && pr.state().startsWith("Finished") ? 1 : 0) + "/1");
-                sb.setEnabled(false);
-                mc.method_1592();
-                phase = 99;
-            }
-        }
-    }
-
-    private static int ncX;
-    private static int sbMenuDone;
-
-
 
     private static java.util.Map<String, float[]> hudSnap = new java.util.HashMap<>();
 

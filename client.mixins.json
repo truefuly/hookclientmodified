@@ -107,6 +107,8 @@
     "AttackHookMixin",
     "SplashOverlayMixin",
     "NoFogMixin",
+    "NoFogSodiumMixin",
+    "NoFogEffectMixin",
     "NoFogSkyMixin",
     "NoFogVoidMixin",
     "SwordcoreSoundMuteMixin",

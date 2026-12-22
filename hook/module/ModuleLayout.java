@@ -44,7 +44,7 @@ public final class ModuleLayout {
         // Utility: small helpers
         tab(Category.AUTOMATION, "Server", "Auto Reconnect", "Auto Tpa", "XP Shop", "Crate Opener");
         tab(Category.AUTOMATION, "Privacy", "Name Protect", "Skin Protect", "Resource Blocker");
-        tab(Category.AUTOMATION, "Tools", "Schematic Builder", "Phone", "Quick Utilities");
+        tab(Category.AUTOMATION, "Tools", "Phone", "Quick Utilities");
 
         tab(Category.BOTS, "Work", "Auto Builder", "Auto Area Miner", "Auto Villager Trade", "Auto Auction Flipper", "Spawner Protect", "Auto TPA Here");
         tab(Category.BOTS, "Scout", "Auto Elytra Finder", "Auto Elytra Pilot", "RTP Base Alert", "Anchor Hunter");
