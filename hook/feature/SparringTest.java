@@ -432,6 +432,27 @@ final class SparringTest {
     }
 
     private static int lastHits, since, calm, stuck;
+
+    /** The enemy really throws one: the angle that comes down nearest to the player. */
+    private static void pearl(net.minecraft.class_3222 b, net.minecraft.class_243 to) {
+        net.minecraft.class_243 from = b.method_33571().method_1031(0.0, -0.1, 0.0);
+        double x = to.field_1352 - from.field_1352, z = to.field_1350 - from.field_1350, flat = Math.hypot(x, z), up = to.field_1351 - from.field_1351, best = 1e9, pitch = 0;
+        for (double a = -60; a <= 45; a += 1) {
+            double vx = Math.cos(Math.toRadians(a)) * 1.5, vy = Math.sin(Math.toRadians(a)) * 1.5, px = 0, py = 0;
+            for (int i = 0; i < 60; i++) {
+                vy = (vy - 0.03) * 0.99;
+                vx *= 0.99;
+                px += vx;
+                py += vy;
+                double d = Math.hypot(px - flat, py - up);
+                if (d < best - 0.05) { best = d; pitch = a; }
+            }
+        }
+        net.minecraft.class_1684 e = new net.minecraft.class_1684(b.method_51469(), b, new net.minecraft.class_1799(net.minecraft.class_1802.field_8634));
+        double c = Math.cos(Math.toRadians(pitch));
+        e.method_7485(x / flat * c, Math.sin(Math.toRadians(pitch)), z / flat * c, 1.5F, 0.0F);
+        b.method_51469().method_8649(e);
+    }
     private static double hx, hz;
     private static boolean wasCrit, wasSprint;
 
@@ -515,6 +536,11 @@ final class SparringTest {
             stuck = b.method_73189().method_1022(me.method_73189()) > 4.5 ? stuck + 1 : 0;
             if (stuck > (foe.equals("pearl") ? 12 : 60) && me.method_24828()) { // a pearl to the player costs him five health, like for everybody
                 stuck = 0;
+                if (Boolean.getBoolean("hook.duel.realpearl")) {
+                    stuck = -25;
+                    pearl(b, me.method_73189());
+                    return;
+                }
                 b.method_5859(me.method_23317() + 0.6, me.method_23318() + 0.1, me.method_23321() + 0.6);
                 b.method_64397((net.minecraft.class_3218) b.method_51469(), b.method_51469().method_48963().method_48827(), 5);
             }
