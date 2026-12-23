@@ -28,7 +28,7 @@ final class CorzBotsTest {
     private static final String RUNS = System.getProperty("hook.bots.runs", "").replace('_', ' ');
     private static class_310 mc;
     private static int clock, run, at, ok, done;
-    private static int pops, gap = -1, turns, still;
+    private static int pops, slowest, totemsLeft, gap = -1, turns, still;
     private static float foeStart;
     private static boolean died;
     private static final List<String> SENT = new ArrayList<>();
@@ -96,7 +96,7 @@ final class CorzBotsTest {
         duel("duelrush"), duel("duelcrit"), duel("duelspace"), duel("duelselect"), duel("duelmixed"), duel("duelwalk"),
         new Run("crystal", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s hotbar.3 with ender_pearl 16", "item replace entity @s hotbar.4 with golden_apple 32", "item replace entity @s hotbar.5 with respawn_anchor 16", "item replace entity @s hotbar.6 with glowstone 64", "item replace entity @s hotbar.7 with totem_of_undying", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying"), null, () -> hurt() > 60),
         new Run("loot", "CrystalPvpBot", 1000, s("difficulty normal|gamemode survival SlamBot|clear @s|clear SlamBot|kill @e[type=!player]|gamerule natural_health_regeneration true|attribute SlamBot max_health base set 20|fill -30 199 -30 30 199 30 smooth_stone|tp @s 0.5 200 0.5 0 0|tp SlamBot 0.5 200 9.5 180 0", ARMOR.replace("enchantments={", "damage=300,enchantments={mending:1,"), "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 9", "item replace entity @s hotbar.2 with end_crystal 9", "item replace entity @s hotbar.3 with ender_pearl 4", "item replace entity @s hotbar.4 with golden_apple 4", "item replace entity @s hotbar.7 with shield", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s inventory.3 with totem_of_undying", "item replace entity @s inventory.8 with end_crystal 40", "item replace entity @s inventory.9 with obsidian 40", "item replace entity @s inventory.5 with experience_bottle 64", "item replace entity @s inventory.6 with experience_bottle 64", "item replace entity SlamBot inventory.0 with totem_of_undying", "item replace entity SlamBot inventory.1 with totem_of_undying", "item replace entity SlamBot inventory.2 with totem_of_undying", "item replace entity SlamBot inventory.3 with totem_of_undying", "item replace entity SlamBot inventory.4 with totem_of_undying", "item replace entity SlamBot inventory.5 with end_crystal 64", "item replace entity SlamBot inventory.6 with obsidian 64", "item replace entity SlamBot inventory.7 with golden_apple 16", "item replace entity SlamBot inventory.8 with ender_pearl 16", "item replace entity SlamBot inventory.9 with cobblestone 64"), null, CorzBotsTest::looted),
-        new Run("totem", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s hotbar.8 with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying", "item replace entity @s inventory.1 with totem_of_undying", "item replace entity @s inventory.2 with totem_of_undying", "item replace entity @s inventory.3 with totem_of_undying", "item replace entity @s inventory.4 with totem_of_undying", "item replace entity @s inventory.5 with totem_of_undying"), null, () -> pops >= 6 && gap < 0),
+        new Run("totem", "CrystalPvpBot", 700, s(FOE, ARMOR, "fill -12 199 -8 12 199 24 bedrock", "item replace entity @s hotbar.0 with netherite_sword", "item replace entity @s hotbar.1 with obsidian 64", "item replace entity @s hotbar.2 with end_crystal 64", "item replace entity @s weapon.offhand with totem_of_undying", "item replace entity @s hotbar.8 with totem_of_undying", "item replace entity @s inventory.0 with totem_of_undying", "item replace entity @s inventory.1 with totem_of_undying", "item replace entity @s inventory.2 with totem_of_undying", "item replace entity @s inventory.3 with totem_of_undying", "item replace entity @s inventory.4 with totem_of_undying", "item replace entity @s inventory.5 with totem_of_undying"), null, () -> pops >= 6 && gap < 0 && slowest <= 8),
         new Run("miner", "AutoAreaMiner", 2600, s("fill -2 200 4 2 202 8 stone", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cobblestone 64"), new String[][]{{"Pickaxe", "\"Normal Pickaxe\""}, {"Corner 1", "\"-2 200 4\""}, {"Corner 2", "\"2 202 8\""}}, () -> solid(-2, 200, 4, 2, 202, 8) == 0),
         new Run("dighand", "AutoAreaMiner", 2600, s(DIG), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"Normal Pickaxe\""}}, CorzBotsTest::dug),
         new Run("digthree", "AutoAreaMiner", 1700, s(DIG + "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"3x3 Drill\",enchantments={efficiency:5}]"), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"3x3 Drill\""}}, CorzBotsTest::dug),
@@ -138,12 +138,15 @@ final class CorzBotsTest {
     /** Totem popped: how many ticks the off hand stays empty. Flying: how softly the view turns. */
     private static void watch(class_746 p, Run r, int t) {
         if (t == 1) hits = 0;
-        if (t == 1) { pops = 0; gap = -1; turns = still = 0; jerk = jerkSum = turn0 = 0; }
+        if (t == 1) { pops = slowest = totemsLeft = 0; gap = -1; turns = still = 0; jerk = jerkSum = turn0 = 0; }
         if (r.label.equals("totem")) {
             boolean has = p.method_6079().method_31574(net.minecraft.class_1802.field_8288);
-            if (!has && gap < 0) { gap = 0; pops++; }
+            int all = (int)has(net.minecraft.class_1802.field_8288);
+            if (all < totemsLeft) { pops += totemsLeft - all; say("  popped in the " + (has ? "main" : "off") + " hand, " + pops); } // he often holds two, then the one in the main hand goes first
+            totemsLeft = all;
+            if (!has && gap < 0) gap = 0;
             else if (!has) gap++;
-            else if (gap >= 0) { say("  pop " + pops + " re-totem after " + (gap + 1) * 50 + " ms, left " + have("totem_of_undying") + ", slot 9 " + p.method_31548().method_5438(8)); gap = -1; }
+            else if (gap >= 0) { slowest = Math.max(slowest, gap + 1); say("  pop " + pops + " re-totem after " + (gap + 1) * 50 + " ms, left " + have("totem_of_undying") + ", slot 9 " + p.method_31548().method_5438(8)); gap = -1; }
             if (t % 50 == 30 && has) cmd("damage @s 1000 magic");
         }
         if (p.method_6128()) {
