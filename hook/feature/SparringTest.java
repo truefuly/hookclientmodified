@@ -58,25 +58,51 @@ final class SparringTest {
         }
     }
 
+    private static String anchorBy = "?";
+
+    /** Every blast that hurts one of the two: whose it was, how much, and what the one who is hit was doing. */
+    private static void blasts() {
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((p, w, hand, hit) -> {
+            if (!w.method_8608() && w.method_8320(hit.method_17777()).method_27852(net.minecraft.class_2246.field_23152)) anchorBy = p.method_5477().getString();
+            return net.minecraft.class_1269.field_5811;
+        });
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.register((e, d, base, took, blocked) -> {
+            if (!(e instanceof class_3222 p) || !style.startsWith("duelcpvp")) return;
+            String kind = d.method_5525(), by = d.method_5529() == null ? kind.startsWith("badRespawn") ? anchorBy : "-" : d.method_5529().method_5477().getString(), who = p.method_5477().getString();
+            boolean mine = by.equals(who);
+            if (kind.startsWith("badRespawn") || kind.startsWith("explosion")) {
+                if (who.equals("SlamBot")) { if (mine) foeSelf += took; } else if (who.equals("LoaderTest")) { if (mine) meSelf += took; else meFrom += took; }
+            }
+            var at = d.method_5510();
+            if (Boolean.getBoolean("hook.duel.log")) System.out.println(String.format(Locale.ROOT, "CARTTEST DMG %d %s %s by %s base %.1f took %.1f blocked %s left %.1f %s vy %.2f blast %s", tick, who, kind, mine ? "SELF" : by, base, took, blocked, p.method_6032() + p.method_6067(), p.method_24828() ? "ground" : "air",
+                p.method_18798().field_1351, at == null ? "?" : String.format(Locale.ROOT, "dy %.2f far %.2f", at.field_1351 - p.method_23318(), Math.hypot(at.field_1352 - p.method_23317(), at.field_1350 - p.method_23321()))));
+        });
+    }
+
+    private static float meSelf, meFrom, foeSelf;
+
     static void start(String name) {
+        meSelf = meFrom = foeSelf = 0;
         // the other test player gets up again at once when it dies: only this event shows that the fight is over
         if (!deaths) net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((who, by) -> {
             if (!(who instanceof class_3222 p) || !p.method_5477().getString().equals("SlamBot") || tick < 5) return;
             foeDeaths++;
             if (!ENDLESS) foeDead = true;
         });
+        if (!deaths) blasts();
         if (!deaths) line();
         deaths = true;
         sent = came = weak = safe = 0;
         foeDeaths = 0;
         style = name;
+        foeTotems = -1;
         tick = looks = down30 = down45 = back = off = hits = crits = sprintHits = hurts = foeSwings = dealtRow = takenRow = bestRow = worstRow = 0;
         reset = 0;
         dealt = taken = 0;
         shakeUp = shake = pitchSum = pitchMax = speedMax = wantShake = gapSum = hpSum = 0;
         near = farTicks = farDown = 0;
         farSum = farMax = 0;
-        foeUsed = refill = mePops = nextCrystal = 0;
+        covered = bare = bareNow = bareMost = emptyFor = both = taps = 0; foePopAt = -99; refills.clear(); foeUsed = refill = mePops = nextCrystal = 0;
         meTotems = -1;
         why.clear();
         foeDead = false;
@@ -140,7 +166,7 @@ final class SparringTest {
 
     static String result() {
         int n = Math.max(1, looks);
-        if (style.startsWith("duelcpvp")) return String.format(Locale.ROOT, "%s ratio %.2f he used %d totems%s, I used %d (own fault %d, health %.1f), after %.1f s | his crystals %d (no spot %d) | sword hits %d got %d | pitch avg %.0f shake %.2f gap %.1f %s", style, foeUsed / (double) Math.max(1, mePops), foeUsed, foeDead ? " and DIED" : "", mePops, why.getOrDefault("me:explosion.player by me", 0) + why.getOrDefault("me:badRespawnPoint", 0), hpSum / n, tick / 20.0, foePlaced, foeNoSpot, hits, hurts, pitchSum / n, shake / n, gapSum / n, why);
+        if (style.startsWith("duelcpvp")) return String.format(Locale.ROOT, "[self %.0f his %.0f | he self %.0f] ", meSelf, meFrom, foeSelf) + String.format(Locale.ROOT, "%s ratio %.2f he used %d totems%s, I used %d (own fault %d, health %.1f), after %.1f s | dtaps %d, no totem %d ticks (longest %d), refill %.1f, both hands %d%%, shield %d%% | his crystals %d (no spot %d) | sword hits %d got %d | pitch avg %.0f shake %.2f gap %.1f %s", style, foeUsed / (double) Math.max(1, mePops), foeUsed, foeDead ? " and DIED" : "", mePops, why.getOrDefault("me:explosion.player by me", 0) + why.getOrDefault("me:badRespawnPoint", 0), hpSum / n, tick / 20.0, taps, bare, bareMost, refills.stream().mapToInt(i -> i).average().orElse(0), both * 100 / Math.max(1, tick), covered * 100 / Math.max(1, tick), foePlaced, foeNoSpot, hits, hurts, pitchSum / n, shake / n, gapSum / n, why);
         return String.format(Locale.ROOT, "walk: below his head %.1f max %.0f, over 8: %d%% of %d | ", farSum / Math.max(1, farTicks), farMax, farDown * 100 / Math.max(1, farTicks), farTicks) + "sent " + sent + " came " + came + " weak " + weak + " too early " + safe + " | " + String.format(Locale.ROOT, "%s dealt %.1f taken %.1f | hits %d (crit %d, sprint %d) got %d of %d swings, best combo %d, worst %d | pitch avg %.0f max %.0f, over 30: %d%%, over 45: %d%% | shake %.2f (up/down %.2f, needed %.2f) turns back %d%% top %.0f/s, off target %d%% | gap %.1f %s",
             style, dealt, taken, hits, crits, sprintHits, hurts, foeSwings, bestRow, worstRow, pitchSum / n, pitchMax, down30 * 100 / n, down45 * 100 / n, shake / n, shakeUp / n, wantShake / n, back * 100 / n, speedMax, off * 100 / n, gapSum / n, java.util.Arrays.toString(gaps));
     }
@@ -151,7 +177,7 @@ final class SparringTest {
         if (srv == null) return;
         srv.execute(() -> {
             class_3222 b = srv.method_3760().method_14566("SlamBot"), me = null;
-            for (class_3222 x : srv.method_3760().method_14571()) if (x != b) me = x;
+            for (class_3222 x : srv.method_3760().method_14571()) if (x != b && !x.method_5477().getString().equals("SlamBoy")) me = x;
             if (b == null && tick > 40) foeDead = true;
             if (b == null || me == null) return;
             count(b, me);
@@ -162,7 +188,7 @@ final class SparringTest {
                 if (since == 1) { hx = b.method_23317(); hz = b.method_23321(); }
             }
             if (style.endsWith("walk") || style.equals("duelcpvp4")) away(b, me);
-            think(srv, b, me);
+            if (!MirrorTest.HOST) think(srv, b, me);
         });
     }
 
@@ -186,7 +212,12 @@ final class SparringTest {
         }
     }
 
+    private static float allBefore = -1;
     private static void count(class_3222 b, class_3222 me) {
+        float all = b.method_6032() + b.method_6067();
+        if (allBefore >= 0 && Math.abs(all - allBefore) > 0.3F && style.startsWith("duelcpvp") && b.method_6081() != null && Boolean.getBoolean("hook.duel.log"))
+            System.out.println(String.format(Locale.ROOT, "CARTTEST HURT %d %.1f -> %.1f %s up %.1f dist %.1f", tick, allBefore, all, cause(b, MirrorTest.HOST ? me : b).replace(' ', '_'), b.method_23318() - me.method_23318(), b.method_5739(me)));
+        allBefore = all;
         if (foeHp >= 0) {
             float d = foeHp - b.method_6032(), t = meHp - me.method_6032();
             if (d > 0.01F) {
@@ -197,9 +228,10 @@ final class SparringTest {
                 takenRow = 0;
                 bestRow = Math.max(bestRow, ++dealtRow);
                 // players without a client get no push from the game: the same two pushes as in the game, plain and sprint
-                push(b, 0.4, me.method_23317() - b.method_23317(), me.method_23321() - b.method_23321());
+                boolean blast = MirrorTest.HOST || cause(b, b).startsWith("explosion") || cause(b, b).startsWith("badRespawn");
+                if (!blast) push(b, 0.4, me.method_23317() - b.method_23317(), me.method_23321() - b.method_23321());
                 double yaw = Math.toRadians(me.method_36454());
-                if (wasSprint) push(b, 0.5, Math.sin(yaw), -Math.cos(yaw));
+                if (wasSprint && !blast) push(b, 0.5, Math.sin(yaw), -Math.cos(yaw));
                 log("HIT  " + (wasCrit ? "crit " : wasSprint ? "sprint " : "plain "), d, b, me);
             }
             if (t > 0.01F) {
@@ -230,7 +262,7 @@ final class SparringTest {
     static final int TOTEMS = 12;
     private static final boolean HARD = Boolean.getBoolean("hook.duel.hard"), ENDLESS = Boolean.getBoolean("hook.duel.endless");
     private static final int PAUSE = Integer.getInteger("hook.duel.pause", 14);
-    private static int foeUsed, refill, meTotems, mePops, nextCrystal;
+    private static int foeTotems = -1, foeUsed, refill, meTotems, mePops, nextCrystal;
     static volatile boolean foeDead;
     private static volatile int foeDeaths;
     private static net.minecraft.class_1511 mine;
@@ -249,7 +281,21 @@ final class SparringTest {
         return n;
     }
 
+    // how he holds his totems: ticks without one in either hand, ticks until the off-hand is full again, ticks with one in both hands; and pops shortly after another
+    private static int covered, bare, bareNow, bareMost, emptyFor, both, taps, foePopAt = -99;
+    private static final java.util.List<Integer> refills = new java.util.ArrayList<>();
+    private static void hands(class_3222 me) {
+        var totem = net.minecraft.class_1802.field_8288;
+        boolean off = me.method_6079().method_31574(totem), main = me.method_6047().method_31574(totem);
+        if (!off && !main) { bare++; bareMost = Math.max(bareMost, ++bareNow); } else bareNow = 0;
+        if (off && main) both++;
+        if (me.method_6039()) covered++;
+        if (!off) emptyFor++;
+        else if (emptyFor > 0) { refills.add(emptyFor); emptyFor = 0; }
+    }
+
     private static void crystals(MinecraftServer srv, class_3222 b, class_3222 me) {
+        if (me.method_5805()) hands(me);
         if (!b.method_5805() || b.method_6032() <= 0) { if (tick > 40) foeDead = true; return; }
         int mt = totems(me);
         if (meTotems >= 0 && mt < meTotems) { mePops += meTotems - mt; why.merge("me:" + cause(me, b), 1, Integer::sum); }
@@ -261,9 +307,15 @@ final class SparringTest {
             mt = totems(me);
         }
         meTotems = mt;
+        if (MirrorTest.HOST) { // the other one is a real player with the same bot: count what he really uses
+            int ft = totems(b);
+            if (foeTotems >= 0 && ft < foeTotems) { foeUsed += foeTotems - ft; if (tick - foePopAt <= 13) taps++; foePopAt = tick; why.merge("him:" + cause(b, me).replace("by him", "by ME").replace("by me", "by him").replace("by ME", "by me"), 1, Integer::sum); }
+            foeTotems = ft;
+            return;
+        }
         // a new totem is back in his hand 5 ticks after the old one was used
         if (!b.method_6079().method_31574(net.minecraft.class_1802.field_8288)) {
-            if (refill == 0) { refill = 5; foeUsed++; why.merge("him:" + cause(b, b), 1, Integer::sum); }
+            if (refill == 0) { refill = 5; foeUsed++; if (tick - foePopAt <= 13) taps++; foePopAt = tick; why.merge("him:" + cause(b, b), 1, Integer::sum); }
             else if (--refill == 0 && (ENDLESS || foeUsed < TOTEMS)) b.method_6122(net.minecraft.class_1268.field_5810, new net.minecraft.class_1799(net.minecraft.class_1802.field_8288));
             else if (refill == 0) refill = 1;
         } else refill = 0;

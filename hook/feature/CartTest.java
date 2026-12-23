@@ -48,6 +48,7 @@ public final class CartTest {
     static void tick() {
         class_310 mc = class_310.method_1551();
         var p = mc.field_1724;
+        if (MirrorTest.GUEST) { MirrorTest.tick(mc, p); return; }
         if (p == null || mc.method_1576() == null) return;
         if (p.method_29504() && "bots".equals(ONLY) && ++deadFor % 20 == 5) p.method_7331(); // a test that ended in death
         if (p.field_6012 == lastAge || phase == 99) return;
