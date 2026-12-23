@@ -59,6 +59,7 @@ final class FinderTest {
             run("fill 3190 120 3060 3196 120 3066 stone", "fill 3190 119 3062 3196 119 3062 stone");
             for (int i = 0; i < 4; i++) run("fill " + (3191 + i) + " 106 3063 " + (3191 + i) + " 119 3063 vine[up=true,north=true]");
             run("fill 2900 99 3060 2910 99 3070 stone");
+            run("kill @e[type=chest_minecart]");
             for (int i = 0; i < 4; i++) run("summon chest_minecart 2902.5 100 3062.5 {NoGravity:1b}");
             run("summon husk 2908 100 3068 {NoAI:1b,Silent:1b,PersistenceRequired:1b,equipment:{mainhand:{id:\"minecraft:netherite_pickaxe\"}}}", "summon husk 2905 100 3068 {NoAI:1b,Silent:1b,PersistenceRequired:1b,equipment:{mainhand:{id:\"minecraft:iron_sword\"},head:{id:\"minecraft:diamond_helmet\"}}}");
             run("fill 2900 99 3030 2910 99 3040 grass_block");
@@ -144,6 +145,7 @@ final class FinderTest {
             for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) if (m.isEnabled()) m.toggle();
             run("execute in overworld run tp @s 0.5 202 0.5", "player SlamBot kill", "kill @e[type=!player]", "effect clear @s", "gamerule spawn_mobs true");
         }
+        if (clock == 1645) run("kill @e[type=chest_minecart]");
         if (clock == 1650) { System.out.println("CARTTEST DONE finder ok=" + ok + "/" + all); mc.method_1592(); }
     }
 }

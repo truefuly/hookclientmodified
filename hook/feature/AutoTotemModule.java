@@ -77,7 +77,7 @@ public final class AutoTotemModule extends Module {
 
     private boolean hasTotem() {
         if (this.onlyLow.getValue() && mc.field_1724.method_6032() + mc.field_1724.method_6067() > this.below.getValue()) return true;
-        return CorzBots.totemsTaken() || mc.field_1724.method_6079().method_31574(class_1802.field_8288);
+        return ClientBots.totemsTaken() || mc.field_1724.method_6079().method_31574(class_1802.field_8288);
     }
 
     // ------------------------------------------------------------------ with the inventory, every frame
@@ -172,7 +172,7 @@ public final class AutoTotemModule extends Module {
         m.hook$setY(y);
         long window = mc.method_22683().method_4490();
         // the real mouse only while you are in the game
-        if (mc.method_1569() && GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == 1) GLFW.glfwSetCursorPos(window, x, y);
+        if (!Boolean.getBoolean("hook.apart") && mc.method_1569() && GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == 1) GLFW.glfwSetCursorPos(window, x, y);
     }
 
     private void finish() {

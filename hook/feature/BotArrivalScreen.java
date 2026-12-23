@@ -1,6 +1,6 @@
 package hook.feature;
 
-import com.corz.client.utils.TripStats;
+import hook.bots.utils.TripStats;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.class_1109;

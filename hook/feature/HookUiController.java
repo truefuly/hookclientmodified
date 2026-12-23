@@ -820,13 +820,13 @@ public final class HookUiController {
 
     /** A running bot says what it is doing right now. */
     private static String describe(Module m) {
-        if (m instanceof CorzBots.Bot b && b.live() != null) return b.live();
+        if (m instanceof ClientBots.Bot b && b.live() != null) return b.live();
         return m.getDescription() == null ? "" : m.getDescription().toString();
     }
 
     /** The picture that stands for a bot, null for every other module. */
     private static UiGlyph botTile(Module m) {
-        if (m instanceof CorzBots.Bot b) return b.tile;
+        if (m instanceof ClientBots.Bot b) return b.tile;
         return null;
     }
 

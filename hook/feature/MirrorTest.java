@@ -1,8 +1,8 @@
 package hook.feature;
 
-import ai.auth.Module;
-import ai.auth.ModuleRegistry;
-import com.corz.client.config.ConfigSetting;
+import hook.bots.base.Module;
+import hook.bots.base.ModuleRegistry;
+import hook.bots.config.ConfigSetting;
 import com.google.gson.JsonParser;
 import java.net.InetAddress;
 import net.minecraft.class_1802;
@@ -39,8 +39,8 @@ final class MirrorTest {
         ready = p.field_6012;
         Module m = null;
         for (Module x : ModuleRegistry.getModules()) if (x.getClass().getSimpleName().equals("CrystalPvpBot")) m = x;
-        CorzBots.Bot w = null;
-        for (CorzBots.Bot x : CorzBots.BOTS) if (x.bot == m) w = x;
+        ClientBots.Bot w = null;
+        for (ClientBots.Bot x : ClientBots.BOTS) if (x.bot == m) w = x;
         if (w == null) return;
         if (!p.method_5805()) {
             if (m.isEnabled()) w.toggle();
@@ -57,10 +57,12 @@ final class MirrorTest {
             for (String v : System.getProperty("hook.bots.set", "").split(";")) if (v.contains("=")) for (ConfigSetting c : m.getSettings())
                 if (c.getSettingName().replace(" ", "").equals(v.substring(0, v.indexOf('=')))) c.applyJsonValue(JsonParser.parseString("\"" + v.substring(v.indexOf('=') + 1).replace('_', ' ') + "\""));
             System.out.println("CARTTEST BOT guest fights");
+            if (!slowed) { slowed = true; SparringTest.slow(Integer.getInteger("hook.duel.ping", 0) / 2); }
             w.toggle();
             wait = 0;
         } else if (!kit && m.isEnabled()) w.toggle();
     }
 
     private static int wait;
+    private static boolean slowed;
 }

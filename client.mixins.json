@@ -129,6 +129,7 @@
     "AntiScreenshareTextMixins$ActionBar",
     "AntiScreenshareMixin",
     "AntiScreenshareMouseMixin",
+    "OwnMouseMixin",
     "AntiScreenshareGameRendererMixin",
     "AntiScreenshareLevelMixin",
     "ClientLevelPredictionAccessor"

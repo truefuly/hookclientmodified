@@ -74,7 +74,7 @@ public final class CartTest {
         if ("finder".equals(ONLY)) { FinderTest.tick(mc, p); return; }
         if ("mobkill".equals(ONLY)) { hook.killfx.MobKillTest.tick(mc, p); return; }
         if ("pages".equals(ONLY)) { PagesTest.tick(mc, p); return; }
-        if ("bots".equals(ONLY)) { CorzBotsTest.tick(mc); return; }
+        if ("bots".equals(ONLY)) { BotsTest.tick(mc); return; }
         if ("aura".equals(ONLY)) { AuraTest.tick(mc, p); return; }
         if ("trigger".equals(ONLY)) { ExtrasTest.tick(mc, p); return; }
         if ("pvp".equals(ONLY)) { PvpTest.tick(mc, p); return; }

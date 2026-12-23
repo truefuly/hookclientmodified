@@ -28,7 +28,7 @@ public class InGameHudMixin {
     @Inject(method={"render"}, at={@At(value="HEAD")})
     private void onRenderHud(class_332 ctx, class_9779 rtc, CallbackInfo ci) {
         // the bots' windows cover the whole screen: name tags and HUD parts would be drawn over them
-        if (net.minecraft.class_310.method_1551().field_1755 instanceof com.corz.client.gui.ScreenGuiApi) return;
+        if (net.minecraft.class_310.method_1551().field_1755 instanceof hook.bots.gui.ScreenGuiApi) return;
         RenderUtils.setContext(ctx);
         EventManager.b(new Render2DEvent(ctx, rtc.method_60637(true)));
     }

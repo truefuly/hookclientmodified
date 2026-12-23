@@ -13,7 +13,7 @@ import net.minecraft.class_332;
 import net.minecraft.class_437;
 
 /**
- * Proxies (like Meteor's): a list of saved SOCKS proxies, add / edit / delete / import, and a switch per proxy.
+ * Proxies: a list of saved SOCKS proxies, add / edit / delete / import, and a switch per proxy.
  * The one that is on carries every server connection, so you turn it on here and then join a server as usual.
  * Opened from the "Proxies" button at the top right of the multiplayer screen.
  */
@@ -455,7 +455,7 @@ public final class ProxyScreen extends class_437 {
 
     // ------------------------------------------------------------------ "Proxies" button on the multiplayer screen
 
-    /** Adds the "Proxies" button at the top right of the multiplayer screen (like Meteor). */
+    /** Adds the "Proxies" button at the top right of the multiplayer screen. */
     public static void registerButton() {
         try {
             net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {

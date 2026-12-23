@@ -15,7 +15,7 @@ import java.util.List;
 import net.minecraft.class_310;
 
 /**
- * Saved proxies (like Meteor's Proxies screen): a list you can add to, edit and remove from; the one that is turned
+ * Saved proxies: a list you can add to, edit and remove from; the one that is turned
  * on carries every server connection (joining and the server list pings). Stored in config/hook/proxies.json,
  * passwords encrypted for this Windows user (DPAPI).
  */

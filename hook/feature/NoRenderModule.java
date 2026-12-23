@@ -14,7 +14,7 @@ import net.minecraft.class_7923;
 
 import java.awt.Color;
 
-/** Like Meteor's No Render entity list: the ticked entity types are not drawn by your client at all. */
+/** The ticked entity types are not drawn by your client at all. */
 public final class NoRenderModule extends Module {
     private static NoRenderModule instance;
     private final StorageBlocksSetting entities = createList();

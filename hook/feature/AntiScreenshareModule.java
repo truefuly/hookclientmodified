@@ -93,7 +93,7 @@ public final class AntiScreenshareModule extends Module {
         try {
             return StackWalker.getInstance().walk(s -> s.limit(10).anyMatch(f -> {
                 String n = f.getClassName();
-                return n.startsWith("hook.") && !n.startsWith("hook.mixin.") && !n.startsWith("hook.phone.mixin.") || n.startsWith("com.corz.") || n.startsWith("ai.auth.");
+                return n.startsWith("hook.") && !n.startsWith("hook.mixin.") && !n.startsWith("hook.phone.mixin.");
             }));
         } catch (Throwable t) {
             return false;

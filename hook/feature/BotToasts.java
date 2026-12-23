@@ -6,7 +6,7 @@ import net.minecraft.class_310;
 import net.minecraft.class_332;
 
 /** The small announcements of the bots at the bottom right, in the look of the client menu and its theme. */
-final class BotToasts implements com.corz.client.gui.DisabledEnabled.Painter {
+final class BotToasts implements hook.bots.gui.DisabledEnabled.Painter {
     private static final long STAY = 2600;
 
     private static final class Toast {

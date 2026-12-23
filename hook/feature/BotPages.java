@@ -1,6 +1,6 @@
 package hook.feature;
 
-import corzbots.Server;
+import hookbots.Server;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -115,13 +115,13 @@ final class BotPages {
             Display: Notifications; Status Card; Show Path
             """),
         Map.entry("CrystalPvpBot", """
-            Fight: Playstyle | Terminator never lets go, Balanced is careful; Fight Range = Fight Distance; Combos; Use Anchors
+            Fight: Playstyle | Terminator never lets go, Balanced is careful; Detection Range; Combos; Use Anchors
             MORE
             Survival: Eat Gapples = Eat Golden Apples; Escape Pearls = Escape With Pearls; Protect Loot
             Fine Tuning: Turn Speed; Build Obsidian; Aggro Pearls = Chase With Pearls; Learn Opponents
             """),
         Map.entry("SwordPvpBot", """
-            Fight: Playstyle; Fight Range = Fight Distance; Strafe = Circle Around Enemy
+            Fight: Playstyle; Detection Range; Strafe = Circle Around Enemy
             MORE
             Fine Tuning: Turn Speed; Jump Reset = Less Knockback; Crit Hits = Critical Hits; Learn Opponents
             """));

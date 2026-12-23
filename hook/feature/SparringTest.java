@@ -42,6 +42,11 @@ final class SparringTest {
         });
         int lag = Integer.getInteger("hook.duel.lag", 0), ping = Integer.getInteger("hook.duel.ping", 0) / 2;
         if (lag > 0) net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(x -> { try { Thread.sleep(lag); } catch (InterruptedException e) { } });
+        slow(ping);
+    }
+
+    /** So many ms longer each way between this player and the server. */
+    static void slow(int ping) {
         if (ping <= 0) return;
         try {
             var net = class_310.method_1551().method_1562().method_48296();
@@ -82,6 +87,12 @@ final class SparringTest {
     private static float meSelf, meFrom, foeSelf;
 
     static void start(String name) {
+        ArenaTest.Fight f = ArenaTest.now = ArenaTest.of(name);
+        if (f != null) {
+            TOTEMS = f.totems();
+            HARD = f.skill() > 0;
+            PAUSE = new int[]{14, 8, 2}[f.skill()];
+        }
         meSelf = meFrom = foeSelf = 0;
         // the other test player gets up again at once when it dies: only this event shows that the fight is over
         if (!deaths) net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((who, by) -> {
@@ -187,7 +198,7 @@ final class SparringTest {
                 if (++since == 1 || since == 3 || since == 6 || since == 9) System.out.println(String.format(Locale.ROOT, "CARTTEST BACK %d +%d moved %.2f speed %.2f up %.2f", tick, since, Math.hypot(b.method_23317() - hx, b.method_23321() - hz), b.method_18798().method_37267(), b.method_18798().field_1351));
                 if (since == 1) { hx = b.method_23317(); hz = b.method_23321(); }
             }
-            if (style.endsWith("walk") || style.equals("duelcpvp4")) away(b, me);
+            if (style.endsWith("walk") || style.equals("duelcpvp4") || ArenaTest.now != null && ArenaTest.now.foe().equals("flee")) away(b, me);
             if (!MirrorTest.HOST) think(srv, b, me);
         });
     }
@@ -259,15 +270,16 @@ final class SparringTest {
     }
 
     // ---- a crystal fight with real health: totems for both, and the other player uses crystals too
-    static final int TOTEMS = 12;
-    private static final boolean HARD = Boolean.getBoolean("hook.duel.hard"), ENDLESS = Boolean.getBoolean("hook.duel.endless");
-    private static final int PAUSE = Integer.getInteger("hook.duel.pause", 14);
+    static int TOTEMS = 12;
+    private static boolean HARD = Boolean.getBoolean("hook.duel.hard");
+    private static final boolean ENDLESS = Boolean.getBoolean("hook.duel.endless");
+    private static int PAUSE = Integer.getInteger("hook.duel.pause", 14);
     private static int foeTotems = -1, foeUsed, refill, meTotems, mePops, nextCrystal;
     static volatile boolean foeDead;
     private static volatile int foeDeaths;
     private static net.minecraft.class_1511 mine;
 
-    private static final java.util.Map<String, Integer> why = new java.util.TreeMap<>();
+    private static final java.util.Map<String, Integer> why = java.util.Collections.synchronizedMap(new java.util.TreeMap<>());
     private static String cause(class_3222 who, class_3222 foe) {
         var d = who.method_6081();
         if (d == null) return "?";
@@ -292,6 +304,11 @@ final class SparringTest {
         if (me.method_6039()) covered++;
         if (!off) emptyFor++;
         else if (emptyFor > 0) { refills.add(emptyFor); emptyFor = 0; }
+    }
+
+    /** A hard enemy digs himself in and takes nothing from his own blasts; on a flat floor that cannot be broken nobody can do that. */
+    private static boolean covered(net.minecraft.class_3218 w, class_3222 b) {
+        return HARD && !(ArenaTest.now != null && ArenaTest.now.ground() == 5);
     }
 
     private static void crystals(MinecraftServer srv, class_3222 b, class_3222 me) {
@@ -322,7 +339,7 @@ final class SparringTest {
         net.minecraft.class_3218 w = (net.minecraft.class_3218) b.method_51469();
         if (mine != null) {
             if (nextCrystal <= 0) {
-                if (!HARD) {
+                if (!covered(w, b)) {
                     if (mine.method_5805() && mine.method_5739(b) < 5.0) mine.method_64397(w, w.method_48963().method_48802(b), 1.0F);
                 } else if (mine.method_5805() && mine.method_5739(b) < 5.0) {
                     // he stands covered from his own blast: only what the bot does costs him something
@@ -337,7 +354,7 @@ final class SparringTest {
                     b.method_18799(speed);
                 }
                 mine = null;
-                nextCrystal = PAUSE + random.nextInt(12);
+                nextCrystal = PAUSE + random.nextInt(PAUSE < 4 ? 5 : 12);
             } else nextCrystal--;
             return;
         }
@@ -368,7 +385,7 @@ final class SparringTest {
             double toMe = c.method_1022(me.method_73189()), toHim = c.method_1022(b.method_73189());
             if (eye.method_1022(c) > 4.5 || !w.method_8335(null, new net.minecraft.class_238(at.method_10084()).method_1012(0, 1, 0)).isEmpty()) continue;
             double hurtsMe = (1 - toMe / 12) * net.minecraft.class_9892.method_61731(c, me), hurtsHim = (1 - toHim / 12) * net.minecraft.class_9892.method_61731(c, b);
-            if (hurtsMe < 0.35 || !HARD && hurtsHim > hurtsMe - 0.05) continue;
+            if (hurtsMe < 0.35 || !covered(w, b) && hurtsHim > hurtsMe - 0.05) continue;
             if (w.method_17742(new net.minecraft.class_3959(eye, c.method_1031(0, 0.5, 0), net.minecraft.class_3959.class_3960.field_17558, net.minecraft.class_3959.class_242.field_1348, b)).method_17783() != net.minecraft.class_239.class_240.field_1333) continue;
             double v = hurtsMe * 1.5 - hurtsHim + (there ? 0.1 : 0);
             if (v > score) { score = v; best = at; }
@@ -397,8 +414,10 @@ final class SparringTest {
             Random r = new Random(77);
             double[][] holes = new double[14][];
             for (int i = 0; i < holes.length; i++) holes[i] = new double[]{r.nextInt(40) - 20, 200 - r.nextInt(3), r.nextInt(40) - 14, 2.5 + r.nextInt(3)};
+            var hard = (kind == 5 ? net.minecraft.class_2246.field_9987 : net.minecraft.class_2246.field_38420).method_9564();
             for (int x = -44; x <= 44; x++) for (int z = -44; z <= 44; z++) for (int y = 0; y < 216; y++) {
                 var want = y > 199 ? air : y == 199 ? grass : dirt;
+                if (kind >= 5 && y > 195 && y < 200) want = hard;
                 if (kind == 4) {
                     int top = 200 + (int) Math.floor(2.2 * Math.sin(x * 0.23 + 1) + 2.2 * Math.cos(z * 0.19) + 0.5);
                     want = y < top ? dirt : y == top ? grass : y <= top + 3 && Math.floorMod(x * 31 + z * 17, 53) == 0 ? log : air;
@@ -434,7 +453,8 @@ final class SparringTest {
         double dx = old[0] - b.method_23317(), dz = old[2] - b.method_23321(), dist = Math.max(0, Math.hypot(dx, dz) - 0.3);
         float charge = b.method_7261(0.5F);
         boolean ground = b.method_24828(), falling = !ground && b.field_6017 > 0;
-        String mode = style;
+        String mode = style, foe = ArenaTest.now == null ? "" : ArenaTest.now.foe();
+        if (!foe.isEmpty()) mode = "duel" + foe;
         if (mode.endsWith("mixed") || mode.endsWith("crystal")) mode = new String[]{"duelrush", "duelcrit", "duelspace", "duelselect"}[(tick / 150 + (int) (style.hashCode() & 7)) % 4];
         if (--sideFor <= 0) {
             side = -side;
@@ -470,6 +490,20 @@ final class SparringTest {
             if (dist < 3.5) across = side > 0 ? "left" : "right";
             if (dist < 1.2) step = "";
         }
+        double real = Math.hypot(me.method_23317() - b.method_23317(), me.method_23321() - b.method_23321());
+        switch (foe) {
+            case "jump" -> jump = ground;
+            case "still" -> { step = real > 4.5 ? "forward" : ""; across = ""; sprint = false; }
+            case "circle" -> { across = (tick / 60) % 2 == 0 ? "left" : "right"; step = real > 3.6 ? "forward" : real < 2.4 ? "backward" : ""; }
+            case "shield" -> { hit = false; sprint = real > 5; }
+            default -> { }
+        }
+        if (foe.equals("shield")) { // the shield is up whenever the player is near, and drops for a moment now and then
+            var held = b.method_6047();
+            if (!held.method_31574(net.minecraft.class_1802.field_8255)) b.method_6122(net.minecraft.class_1268.field_5808, new net.minecraft.class_1799(net.minecraft.class_1802.field_8255));
+            if (real < 6 && tick % 50 == 0) run(srv, "use continuous");
+            if (tick % 50 == 38) run(srv, "stop");
+        }
         if (swing) {
             swing = false;
             run(srv, "attack once");
@@ -479,7 +513,7 @@ final class SparringTest {
         if (style.startsWith("duelcpvp")) {
             jump |= ground && b.field_5976;
             stuck = b.method_73189().method_1022(me.method_73189()) > 4.5 ? stuck + 1 : 0;
-            if (stuck > 60 && me.method_24828()) { // a pearl to the player costs him five health, like for everybody
+            if (stuck > (foe.equals("pearl") ? 12 : 60) && me.method_24828()) { // a pearl to the player costs him five health, like for everybody
                 stuck = 0;
                 b.method_5859(me.method_23317() + 0.6, me.method_23318() + 0.1, me.method_23321() + 0.6);
                 b.method_64397((net.minecraft.class_3218) b.method_51469(), b.method_51469().method_48963().method_48827(), 5);

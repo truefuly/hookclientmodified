@@ -17,7 +17,7 @@ import net.minecraft.class_9334;
 
 /**
  * Fast Use: removes the 4 tick delay between right-click uses while you hold the use key
- * (XP bottles, snowballs, eggs, pearls, blocks...). Works like Meteor's Fast Use: the client's item
+ * (XP bottles, snowballs, eggs, pearls, blocks...). The client's item
  * use cooldown is lowered every tick and after every use.
  */
 public class FastPlaceModule

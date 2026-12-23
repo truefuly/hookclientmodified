@@ -177,7 +177,7 @@ public final class MouseTurn {
         double yaw = class_3532.method_15393(p.method_36454() - seenYaw), pitch = p.method_36455() - seenPitch, want = Math.hypot(yaw, pitch);
         if (!follows) lastWant = owed = pace = slant = strayYaw = strayPitch = 0.0;
         // a teleport is no turn
-        if (!follows || clicked || hook.feature.CorzBots.ownHand(p) || want > 75.0) {
+        if (!follows || clicked || hook.feature.ClientBots.ownHand(p) || want > 75.0) {
             lastWant = clicked ? want : 0.0;
             owed = 0.0;
             settle(p);
@@ -243,7 +243,7 @@ public final class MouseTurn {
     /** The movement of this tick went out with this view. */
     public static void sent(class_746 p) {
         if (WATCH) watch(p);
-        if (hook.feature.CorzBots.anyOn()) corzbots.BotView.sent(p, seenYaw, seenPitch);
+        if (hook.feature.ClientBots.anyOn()) hookbots.BotView.sent(p, seenYaw, seenPitch);
         clicked = false;
         seenYaw = p.method_36454();
         seenPitch = p.method_36455();

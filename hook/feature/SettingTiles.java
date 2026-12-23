@@ -65,7 +65,7 @@ final class SettingTiles {
 
     /** Replaces the plain settings of a page by topics. Pictures, previews and their headings stay where they are. */
     static List<Object> arrange(Module m, List<Object> items, java.util.function.Predicate<Object> own) {
-        if (m instanceof CorzBots.Bot b) return b.page(items);
+        if (m instanceof ClientBots.Bot b) return b.page(items);
         List<Object> out = new ArrayList<>();
         List<Setting> run = new ArrayList<>();
         String title = null;

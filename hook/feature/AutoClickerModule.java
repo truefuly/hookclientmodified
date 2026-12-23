@@ -13,7 +13,7 @@ import hook.utils.EncryptedString;
 import net.minecraft.class_304;
 
 /**
- * Automatically clicks for you (same options as Meteor's Auto Clicker). Instead of a tick delay you set how many
+ * Automatically clicks for you. Instead of a tick delay you set how many
  * clicks per second or per minute it should do.
  */
 public final class AutoClickerModule extends Module {

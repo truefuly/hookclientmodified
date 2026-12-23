@@ -139,7 +139,7 @@ public final class ModuleManager {
         this.in(Category.MISC, new AutoMinerModule());
         this.in(Category.MISC, new AutoBreedModule());
         this.in(Category.MISC, new hook.feature.SeedCrackerModule());
-        for (Module bot : hook.feature.CorzBots.create()) this.in(Category.BOTS, bot);
+        for (Module bot : hook.feature.ClientBots.create()) this.in(Category.BOTS, bot);
         this.in(Category.MISC, new hook.feature.CreativeModule());
         this.in(Category.DONUT, new hook.feature.FinderModules.Bases());
         this.in(Category.DONUT, new hook.feature.FinderModules.BaseMap());

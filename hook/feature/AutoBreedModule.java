@@ -38,7 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Like Meteor's Auto Breed, but never through walls: feeds every selected animal in reach that you can actually see,
+ * Never through walls: feeds every selected animal in reach that you can actually see,
  * pulls the right food from the hotbar, refeeds once the breeding cooldown is over and only uses vanilla-legal reach,
  * rotation and hit positions so it works on servers with anticheats.
  */
@@ -46,7 +46,7 @@ public final class AutoBreedModule extends Module {
     public enum BreedHand { MainHand, OffHand }
     public enum AgeFilter { Baby, Adult, Both }
 
-    /** Meteor's default list plus the newer breedable animals. */
+    /** The usual animals plus the newer breedable animals. */
     private static final Set<String> DEFAULTS = Set.of("horse", "donkey", "cow", "mooshroom", "sheep", "pig", "chicken", "wolf",
             "cat", "ocelot", "rabbit", "llama", "trader_llama", "turtle", "panda", "fox", "bee", "strider", "hoglin", "goat",
             "frog", "axolotl", "camel", "sniffer", "armadillo");

@@ -28,7 +28,7 @@ public abstract class AntiBreakMixin {
     /** Using an item tells the server our view as well: a bot's view has to lie on whole mouse steps there too. */
     @Inject(method = "method_2919(Lnet/minecraft/class_1657;Lnet/minecraft/class_1268;)Lnet/minecraft/class_1269;", at = @At("HEAD"), remap = false)
     private void hook$settleBotView(net.minecraft.class_1657 player, net.minecraft.class_1268 hand, CallbackInfoReturnable<net.minecraft.class_1269> cir) {
-        if (player instanceof net.minecraft.class_746 p && hook.feature.CorzBots.anyOn()) hook.utils.MouseTurn.settle(p);
+        if (player instanceof net.minecraft.class_746 p && hook.feature.ClientBots.anyOn()) hook.utils.MouseTurn.settle(p);
     }
 
     /** A bot that clicks keeps the view it aimed with for the rest of the tick. */
