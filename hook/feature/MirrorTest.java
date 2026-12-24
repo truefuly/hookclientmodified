@@ -37,6 +37,10 @@ final class MirrorTest {
         }
         gone = 0;
         ready = p.field_6012;
+        if (FIGHT != null) {
+            fight(mc, p);
+            return;
+        }
         Module m = null;
         for (Module x : ModuleRegistry.getModules()) if (x.getClass().getSimpleName().equals("CrystalPvpBot")) m = x;
         ClientBots.Bot w = null;
@@ -61,6 +65,33 @@ final class MirrorTest {
             w.toggle();
             wait = 0;
         } else if (!kit && m.isEnabled()) w.toggle();
+    }
+
+    /** hook.mirror.bot=SpearMaceBot or CartBot: this one fights in the other game. */
+    private static final String FIGHT = System.getProperty("hook.mirror.bot");
+
+    private static void fight(class_310 mc, class_746 p) {
+        FightBase b = null;
+        for (FightBase x : FightBase.ALL) if (x.getClass().getSimpleName().equals(FIGHT)) b = x;
+        if (b == null) return;
+        if (!p.method_5805()) {
+            if (b.isEnabled()) b.toggle();
+            if (++dead % 12 == 3) p.method_7331();
+            return;
+        }
+        dead = 0;
+        if (b.isEnabled() && p.field_6012 % 500 == 499) System.out.println("CARTTEST FIT guest " + b.testState() + " | " + b.looks());
+        if (mc.field_1755 instanceof net.minecraft.class_433) mc.method_1507(null);
+        var other = mc.field_1687.method_18456().stream().filter(x -> x != p).findFirst().orElse(null);
+        boolean kit = !p.method_31548().method_5438(0).method_7960() && (p.method_6079().method_31574(class_1802.field_8288) || b.isEnabled());
+        if (kit && !b.isEnabled() && !p.method_31549().field_7477 && other != null && !other.method_31549().field_7477 && ++wait > 34) {
+            wait = 0;
+            System.out.println("CARTTEST FIT guest fights");
+            b.toggle();
+        } else if (!kit && b.isEnabled()) {
+            System.out.println("CARTTEST FIT guest " + b.testState() + " | " + b.looks());
+            b.toggle();
+        }
     }
 
     private static int wait;

@@ -3,6 +3,8 @@ package hook.feature;
 import hook.module.setting.BooleanSetting;
 import hook.module.setting.NumberSetting;
 import java.util.Locale;
+import net.minecraft.class_1701;
+import net.minecraft.class_1297;
 import net.minecraft.class_2338;
 import net.minecraft.class_1268;
 import net.minecraft.class_1304;
@@ -29,12 +31,12 @@ public final class SpearMaceBot extends FightBase {
         return Double.parseDouble(System.getProperty("hook.mace." + name, String.valueOf(value)));
     }
 
-    private static final double JUMPAT = n("jumpat", 1), PITCH = n("pitch", 88), SOFT = n("soft", 5.5), CATCH = n("catch", 1), FARLUNGE = n("farlunge", 7.0), FLEE = n("flee", 1), FIX = n("fix", 1);
+    private static final double JUMPAT = n("jumpat", 1), PITCH = n("pitch", 88), SOFT = n("soft", 5.5), CATCH = n("catch", 1), FARLUNGE = n("farlunge", 7.0), FLEE = n("flee", 1), FIX = n("fix", 1), SHOW = n("show", 10), EARLY = n("early", 0.42), GUARD = n("guard", 1), CARTS = n("carts", 1);
     private int windAt = -100, lungeAt = -100, smashAt = -100, stunAt = -100, backTo = -1, catchStep, catchAt = -400, chanceAt = -1;
     private boolean launching, saving, spent;
     private double fallBase;
     private double top;
-    int smashes, lungeCount, launches, saves, stuns, catchCount;
+    int blocksDone, smashes, lungeCount, launches, saves, stuns, catchCount;
     double fallenBest;
 
     public SpearMaceBot() {
@@ -145,7 +147,7 @@ public final class SpearMaceBot extends FightBase {
     private boolean lungeReady() {
         int s = this.bar(x -> spear(x) && level(x, "lunge") > 0);
         return this.lunges.getValue() && s >= 0 && this.me.method_7344().method_7586() > 6 && !this.me.method_5799() && this.now - this.lungeAt > 7
-            && this.held() != s && this.me.method_7261(0.0F) >= 1.0F && this.now - this.switchedAt >= 1;
+            && this.me.method_7261(0.0F) >= 1.0F && this.now - this.switchedAt >= 1;
     }
 
     private double lungePower() {
@@ -155,10 +157,40 @@ public final class SpearMaceBot extends FightBase {
 
     /** What the hand holds between two hits. */
     private void ready() {
+        this.ready(99);
+    }
+
+    /** @param due ticks until the next hit: the hand needs a few of them to be loaded */
+    private void ready(int due) {
         if (this.now - this.lungeAt <= 1 || this.now - this.smashAt <= 1 || this.now == this.stunAt) return;
+        if (SHOW > 0) {
+            if (this.showing() && (due > 7 || this.now - this.smashAt < 6)) return;
+            // a long way down: the mace is loaded by itself until then
+            int m = due < 60 ? this.maceSlot(Math.max(3.0, this.fallen())) : -1;
+            if (m >= 0 && this.held() == m && this.me.method_7261(due - 1.0F) >= 0.97F) return;
+            if (m >= 0 && this.held() != m && due > 35 && this.flat() < 4.0) {
+                this.slot(m);
+                return;
+            }
+            // flying towards them: the spear is in the hand and loads for the dash
+            int spear = this.bar(x -> spear(x) && level(x, "lunge") > 0);
+            if (due < 60 && due > 8 && spear >= 0 && this.lunges.getValue() && this.me.method_7344().method_7586() > 6 && this.now - this.lungeAt > 7) {
+                if (this.held() == spear ? this.me.method_7261(due - 7.0F) >= 1.0F : due > 30 && this.flat() > 3.0) {
+                    this.slot(spear);
+                    return;
+                }
+            }
+        }
         int s = this.bar(SpearMaceBot::wind);
         if (s < 0) s = this.bar(FightBase::sword);
         if (s >= 0) this.slot(s);
+    }
+
+    private int showUntil;
+
+    /** Mace or spear stays in the hand for a moment after it was used, like with everybody. */
+    private boolean showing() {
+        return SHOW > 0 && this.now < this.showUntil;
     }
 
     /** Slot key and click in the same tick, the previous item's cooldown counts. */
@@ -167,7 +199,8 @@ public final class SpearMaceBot extends FightBase {
         this.slot(this.bar(x -> spear(x) && level(x, "lunge") > 0));
         ((hook.mixin.MinecraftClientAccessor) this.mc).invokeDoAttack();
         this.lungeAt = this.now;
-        this.backTo = back;
+        this.backTo = SHOW > 0 ? -1 : back;
+        this.showUntil = this.now + (int) (SHOW * 1.6);
         this.lungeCount++;
         this.log(String.format(Locale.ROOT, "lunge pitch %.0f food %d move %.2f", this.me.method_36455(), this.me.method_7344().method_7586(), this.me.method_18798().method_37267()));
     }
@@ -203,6 +236,7 @@ public final class SpearMaceBot extends FightBase {
             this.sky();
             return;
         }
+        if (CARTS > 0 && this.cartNear()) return;
         // on the ground, or a small hop
         if (this.now - this.poppedAt < 60 || life <= this.eatAt.getValue()) {
             if (this.totem()) return;
@@ -213,7 +247,7 @@ public final class SpearMaceBot extends FightBase {
             boolean calm = gap > 4.5 || this.now - this.poppedAt > 200 && life > 8;
             if ((calm || this.eating) && this.eat(true)) {
                 this.doing = "Eating";
-                this.look(this.foe.method_33571());
+                this.watch(0.3, 0.9, 99);
                 double way = gap < 9.0 ? this.away() : this.yawTo(this.foe.method_73189()) + 90.0 * this.circling();
                 if (this.safe(way, 2.0, 3)) this.go(way, false);
                 return;
@@ -237,10 +271,13 @@ public final class SpearMaceBot extends FightBase {
         // runs after them from far away: sprint, jump, dash
         if (flat > 17.0 || !this.sees() && flat > 4.0) {
             this.doing = "Going to " + this.foeName();
-            this.ready();
+            int spear = this.bar(x -> spear(x) && level(x, "lunge") > 0);
+            if (SHOW > 0 && this.lunges.getValue() && spear >= 0 && this.me.method_7344().method_7586() > 14) this.slot(spear); // it loads while running
+            else this.ready();
             double yaw = this.yawTo(this.foe.method_73189());
             boolean dash = flat > 20.0 && this.sees() && this.lungeReady() && this.me.method_7344().method_7586() > 14 && this.free(yaw, 9.0);
-            this.look(yaw, dash ? 2.0 : 6.0 + 3.0 * Math.sin(this.now * 0.06));
+            if (dash) this.look(yaw, 2.0, 0.7);
+            else this.lookAlong(yaw, 6.0);
             this.walkTo(this.foe.method_73189(), 2.0, true);
             if (dash) {
                 this.fwd = this.run = true;
@@ -270,6 +307,11 @@ public final class SpearMaceBot extends FightBase {
     private void launch(double flat) {
         this.launching = true;
         double yaw = this.yawTo(this.foe.method_73189());
+        if (SHOW > 0 && (this.now - this.smashAt <= 5 || this.now - this.lungeAt <= 5)) { // the hit first, then the eyes go down
+            this.watch(0.45, 0.9, 99);
+            this.hover(3.4, false);
+            return;
+        }
         this.take(SpearMaceBot::wind);
         // a little behind the feet pushes forward
         double pitch = flat > 3.0 ? PITCH : 89.0;
@@ -282,7 +324,7 @@ public final class SpearMaceBot extends FightBase {
             if (this.now - this.windAt == (int) JUMPAT) this.jump = true;
             return;
         }
-        if (this.me.method_36455() > 72.0 && this.now > this.switchedAt && this.me.method_24828()) {
+        if (this.me.method_36455() > 72.0 && this.now > this.switchedAt && this.me.method_24828() && wind(this.me.method_6047())) {
             if (JUMPAT <= 0) this.jump = true;
             this.useHeld(class_1268.field_5808);
             this.windAt = this.now;
@@ -294,12 +336,17 @@ public final class SpearMaceBot extends FightBase {
 
     private void melee(double gap) {
         this.launching = false;
+        if (this.showing()) { // the mace is still down: step aside
+            this.watch(0.45, 0.9, 99);
+            this.hover(3.4, false);
+            return;
+        }
         boolean shield = this.blocks();
         int s = shield ? this.bar(FightBase::axe) : this.bar(FightBase::sword);
         if (s < 0) s = this.bar(FightBase::sword);
         if (s < 0) s = this.bar(FightBase::axe);
         if (s >= 0) this.slot(s);
-        this.look(this.aimAt(this.boxAt(this.later(1)), 0.45, 0.9));
+        this.watch(0.45, 0.9, this.armDue(gap));
         this.hover(2.6, true);
         float load = this.me.method_7261(0.5F);
         if (load > 0.94F && this.crosshair(3.0, 0.0) <= 3.0 && this.now > this.switchedAt) {
@@ -356,7 +403,7 @@ public final class SpearMaceBot extends FightBase {
         for (int i = 1; i < t; i++) steer += 0.0225 * (1.0 - Math.pow(0.91, i)) / 0.09;
         // the dash empties the hand: a hit less than eight ticks later is only half a hit
         boolean time = t >= 8 || miss > 3.2 && t > 3;
-        if (miss > Math.max(1.6, steer + 0.9) && time && this.lungeReady() && v.field_1351 < 0.06 && this.now - this.windAt > 2) {
+        if (miss > Math.max(1.6, steer + 0.9) && time && this.lungeReady() && v.field_1351 < (SHOW > 0 ? EARLY : 0.06) && this.now - this.windAt > 2) {
             double k = (1.0 - Math.pow(0.91, t)) / 0.09, need = miss / Math.max(1.0, k), power = this.lungePower();
             double down = Math.toDegrees(Math.acos(Math.min(1.0, need / power)));
             down = Math.min(down, 66.0);
@@ -368,8 +415,8 @@ public final class SpearMaceBot extends FightBase {
 
         // down on them
         class_238 box = this.boxAt(this.later(1));
-        this.look(this.aimAt(box, 0.55, 0.95));
-        this.ready();
+        this.watch(0.55, 0.95, Math.min(t, 40));
+        this.ready(t);
         if (!falls || fallen <= 1.5) {
             // on the way up past them: the sword or the spear may still hit
             return;
@@ -406,6 +453,7 @@ public final class SpearMaceBot extends FightBase {
         this.slot(m);
         this.hit(this.foe);
         this.smashAt = this.now;
+        this.showUntil = this.now + (int) (SHOW * 1.4);
         this.chanceAt = -1;
         this.smashes++;
         this.spent = true;
@@ -446,7 +494,7 @@ public final class SpearMaceBot extends FightBase {
                 this.log("pearl catch");
             }
             default -> {
-                this.look(this.foe.method_33571());
+                this.watch(0.3, 0.9, 99);
                 if (!this.me.method_24828() && this.now - this.windAt > 1) {
                     this.top = this.me.method_23318();
                     this.catchStep = 0;
@@ -468,10 +516,72 @@ public final class SpearMaceBot extends FightBase {
         return 99;
     }
 
+    private class_1297 cart;
+    private int cartSeen, cartsBroken;
+
+    /** A TNT cart next to us: one hit with a loaded arm breaks it. Out of reach, away from it. */
+    private boolean cartNear() {
+        class_1297 near = null;
+        double best = 5.0;
+        for (class_1297 e : this.world.method_18112()) {
+            if (!(e instanceof class_1701) || e.method_31481()) continue;
+            double d = e.method_73189().method_1022(this.me.method_73189());
+            if (d < best) {
+                best = d;
+                near = e;
+            }
+        }
+        if (near == null) {
+            this.cart = null;
+            return false;
+        }
+        if (near != this.cart) {
+            this.cart = near;
+            this.cartSeen = this.now;
+        }
+        if (this.now - this.cartSeen < 2 || this.now - this.cartSeen > 20) return false; // nobody reacts at once, and an old one is just there
+        this.doing = "Breaking their cart";
+        this.stopEating();
+        class_238 b = near.method_5829();
+        if (near(this.eye(), b) < 2.95) {
+            int blade = this.bar(FightBase::sword);
+            if (this.me.method_7261(0.5F) <= 0.6F && blade >= 0) this.slot(blade);
+            class_243 aim = this.aimAt(b, 0.3, 0.9), e = this.eye();
+            this.look(this.yawTo(aim), this.pitchTo(aim), 1.6);
+            class_243 to = e.method_1019(dir(this.me.method_36454(), this.me.method_36455()).method_1021(3.0));
+            if (b.method_992(e, to).isPresent()) {
+                if (blade >= 0 && this.held() != blade) this.slot(blade);
+                this.hit(near);
+                this.cartsBroken++;
+                this.log("breaks their cart");
+            }
+            return true;
+        }
+        double way = this.yawTo(near.method_73189()) + 180.0;
+        for (double a : new double[]{0.0, 45.0, -45.0, 90.0, -90.0}) if (this.safe(way + a, 3.0, 3)) {
+            this.go(way + a, true);
+            break;
+        }
+        this.watch(0.3, 0.9, 99);
+        if (this.me.method_24828()) this.jump = true;
+        return true;
+    }
+
     private boolean dodge() {
         if (!this.dodges.getValue()) return false;
         int t = this.danger();
         if (t > 9) return false;
+        int shield = GUARD > 0 ? this.bar(s -> id(s).equals("shield")) : -1;
+        if (shield >= 0 && !this.cools(this.item(shield)) && (t > 3 || this.held() == shield)) { // up with it, eyes on the one who comes down
+            this.doing = "Blocking the smash";
+            this.stopEating();
+            this.slot(shield);
+            this.watch(0.2, 0.9, t);
+            if (this.now > this.switchedAt) this.use = true;
+            if (this.safe(this.away(), 1.5, 3)) this.go(this.away(), false);
+            if (this.use && this.held() == shield && t == 1) this.blocksDone++;
+            return true;
+        }
         this.doing = "Dodging";
         double yaw = this.yawTo(this.foe.method_73189()), best = yaw + 180.0;
         // under them and out behind their back is the way they can follow least
@@ -567,6 +677,6 @@ public final class SpearMaceBot extends FightBase {
 
     @Override
     String testState() {
-        return String.format(Locale.ROOT, "launches %d lunges %d smashes %d (best fall %.1f) stuns %d saves %d catches %d", this.launches, this.lungeCount, this.smashes, this.fallenBest, this.stuns, this.saves, this.catchCount);
+        return String.format(Locale.ROOT, "broken carts %d blocks %d launches %d lunges %d smashes %d (best fall %.1f) stuns %d saves %d catches %d", this.cartsBroken, this.blocksDone, this.launches, this.lungeCount, this.smashes, this.fallenBest, this.stuns, this.saves, this.catchCount);
     }
 }

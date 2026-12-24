@@ -64,6 +64,30 @@ final class FightTest {
         for (String c : list.split("\\|")) if (!c.isBlank()) cmd(c);
     }
 
+    // hook.fight.second=crit: a second enemy who fights in that way
+    private static final String SECOND = System.getProperty("hook.fight.second", "");
+    private static final String[] WHO = {"SlamBot", "SlamBot2"};
+    private static int turn; // whose turn it is: everything below about "him" is about this one
+    private static final Him[] HIM = {new Him(), new Him()};
+
+    private static class Him {
+        int pops, side = 1, sideFor, reset, refill, stage, stageAt, away, near, stuck, cartAt;
+        float hp = -1;
+        boolean swing, gone;
+        class_3222 last;
+        net.minecraft.class_1701 cart;
+
+        void in() {
+            foePops = this.pops; FightTest.side = this.side; FightTest.sideFor = this.sideFor; FightTest.reset = this.reset; foeRefill = this.refill; FightTest.stage = this.stage; FightTest.stageAt = this.stageAt;
+            FightTest.away = this.away; FightTest.near = this.near; FightTest.stuck = this.stuck; FightTest.cartAt = this.cartAt; foeHp = this.hp; FightTest.swing = this.swing; FightTest.last = this.last; FightTest.cart = this.cart;
+        }
+
+        void out() {
+            this.pops = foePops; this.side = FightTest.side; this.sideFor = FightTest.sideFor; this.reset = FightTest.reset; this.refill = foeRefill; this.stage = FightTest.stage; this.stageAt = FightTest.stageAt;
+            this.away = FightTest.away; this.near = FightTest.near; this.stuck = FightTest.stuck; this.cartAt = FightTest.cartAt; this.hp = foeHp; this.swing = FightTest.swing; this.last = FightTest.last; this.cart = FightTest.cart;
+        }
+    }
+
     private static class_3222 foe(MinecraftServer srv) {
         return srv.method_3760().method_14566("SlamBot");
     }
@@ -77,24 +101,24 @@ final class FightTest {
 
     private static final String SWORD = "netherite_sword[enchantments={sharpness:5,knockback:1}]", MACE = "mace[enchantments={density:5,wind_burst:1}]", BREACH = "mace[enchantments={breach:4,wind_burst:1}]", SPEAR = "netherite_spear[enchantments={lunge:3,sharpness:5}]";
 
-    private static void kit(String kit) {
+    private static void kit(String kit, String who) {
         String[] bar = switch (kit) {
             case "cart" -> new String[]{SWORD, "crossbow[enchantments={quick_charge:3}]", "crossbow[enchantments={quick_charge:3}]", "rail 64", "tnt_minecart", "flint_and_steel", "cobblestone 64", "ender_pearl 16", "golden_apple 64"};
-            default -> new String[]{MACE, BREACH, SPEAR, "wind_charge 64", SWORD, "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "totem_of_undying"};
+            default -> new String[]{MACE, Boolean.parseBoolean(System.getProperty("hook.fight.shield", "true")) ? "shield[enchantments={unbreaking:3}]" : BREACH, SPEAR, "wind_charge 64", SWORD, "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "totem_of_undying"};
         };
-        for (int i = 0; i < bar.length; i++) cmd("item replace entity @s hotbar." + i + " with " + bar[i]);
-        cmd("item replace entity @s weapon.offhand with totem_of_undying");
+        for (int i = 0; i < bar.length; i++) cmd("item replace entity " + who + " hotbar." + i + " with " + bar[i]);
+        cmd("item replace entity " + who + " weapon.offhand with totem_of_undying");
         int n = 0;
-        for (int i = kit.equals("cart") ? 1 : 2; i < TOTEMS; i++) cmd("item replace entity @s inventory." + n++ + " with totem_of_undying");
+        for (int i = kit.equals("cart") ? 1 : 2; i < TOTEMS; i++) cmd("item replace entity " + who + " inventory." + n++ + " with totem_of_undying");
         if (kit.equals("cart")) {
-            cmd("item replace entity @s inventory." + n++ + " with bow[enchantments={flame:1,power:5,punch:1}]");
-            cmd("item replace entity @s inventory." + n++ + " with arrow 64");
-            cmd("item replace entity @s inventory." + n++ + " with shulker_box[container=[" + shulker() + "]]");
-            cmd("item replace entity @s inventory." + n++ + " with cobweb 64");
-            while (n < 27) cmd("item replace entity @s inventory." + n++ + " with tnt_minecart");
+            cmd("item replace entity " + who + " inventory." + n++ + " with bow[enchantments={flame:1,power:5,punch:1}]");
+            cmd("item replace entity " + who + " inventory." + n++ + " with arrow 64");
+            cmd("item replace entity " + who + " inventory." + n++ + " with shulker_box[container=[" + shulker() + "]]");
+            cmd("item replace entity " + who + " inventory." + n++ + " with cobweb 64");
+            while (n < 27) cmd("item replace entity " + who + " inventory." + n++ + " with tnt_minecart");
         } else {
-            cmd("item replace entity @s inventory." + n++ + " with wind_charge 64");
-            cmd("item replace entity @s inventory." + n++ + " with cooked_beef 64");
+            cmd("item replace entity " + who + " inventory." + n++ + " with wind_charge 64");
+            cmd("item replace entity " + who + " inventory." + n++ + " with cooked_beef 64");
         }
     }
 
@@ -109,6 +133,18 @@ final class FightTest {
             Fight f = new Fight(kit, FOES[i], GROUNDS[(i + (t - 1) * 3) % GROUNDS.length], t + Integer.getInteger("hook.fight.seed", 0));
             if (f.text().matches(RUNS)) LIST.add(f);
         }
+    }
+
+    /** hook.fight.video=30: that many pictures a second of a running fight, with hand and hotbar, for a video. */
+    static final int VIDEO = System.getProperty("hook.carttest") == null ? 0 : Integer.getInteger("hook.fight.video", 0);
+    private static long nextPicture;
+
+    /** Called while a frame is drawn; the picture is taken when it is finished. */
+    static void frame() {
+        long now = System.nanoTime();
+        if (VIDEO <= 0 || !live || mc == null || now < nextPicture) return;
+        nextPicture = Math.max(nextPicture + 1_000_000_000L / VIDEO, now - 20_000_000L);
+        java.util.concurrent.CompletableFuture.runAsync(() -> mc.execute(() -> class_318.method_22690(mc.field_1697, String.format("video_%s_%09d.png", LIST.get(run).text().replace('+', '_'), System.nanoTime() / 1_000_000L % 1_000_000_000L), mc.method_1522(), 1, msg -> { })));
     }
 
     static void tick(class_310 client) {
@@ -138,8 +174,9 @@ final class FightTest {
 
     private static void step(class_746 p) {
         if (clock == 1) make();
+        if (clock == 60 && MirrorTest.HOST) MirrorTest.open(mc);
         if (clock == 40) all("gamemode creative|difficulty peaceful|time set day|weather clear|gamerule spawn_mobs false|effect clear @s|tp @s 0.5 202 0.5 0 0|forceload add -48 -48 48 48");
-        if (clock == 80) all("fill -20 199 -20 20 199 45 smooth_stone|playerspawn SlamBot at 0.5 200 20.5");
+        if (clock == 80) all("fill -20 199 -20 20 199 45 smooth_stone" + (MirrorTest.HOST ? "" : "|playerspawn SlamBot at 0.5 200 20.5"));
         if (clock == 120) cmd("gamemode survival SlamBot");
         if (clock < 140) return;
         MinecraftServer srv = mc.method_1576();
@@ -148,7 +185,7 @@ final class FightTest {
             hooked = true;
             net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.START_SERVER_TICK.register(FightTest::server);
             if (LOG) net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((a, w, hand, e, hr) -> {
-                if (!w.method_8608() && !a.method_5477().getString().equals("SlamBot")) say(String.format(Locale.ROOT, "  %d server: %s charge %.2f fall %.1f sprint %b ground %b his hurt time %d", tick, a.method_6047().method_7909(), a.method_7261(0.5F), a.field_6017, a.method_5624(), a.method_24828(), e.field_6008));
+                if (!w.method_8608() && !a.method_5477().getString().startsWith("SlamBot")) say(String.format(Locale.ROOT, "  %d server: %s charge %.2f fall %.1f sprint %b ground %b his hurt time %d", tick, a.method_6047().method_7909(), a.method_7261(0.5F), a.field_6017, a.method_5624(), a.method_24828(), e.field_6008));
                 return net.minecraft.class_1269.field_5811;
             });
         }
@@ -160,6 +197,7 @@ final class FightTest {
             mc.method_1592();
             return;
         }
+        if (MirrorTest.HOST && at == 0 && foe(srv) == null) return; // the other game is still on its way
         Fight f = LIST.get(run);
         FightBase bot = bot(f.kit);
         at++;
@@ -171,7 +209,8 @@ final class FightTest {
             live = false;
             dice = new Random(f.seed * 7919L + f.foe.hashCode());
             all("execute in overworld run tp @s 0.5 230 0.5 0 0|gamemode creative|kill @e[type=!player]|clear @s|effect clear @s|difficulty peaceful");
-            if (foe(srv) == null) all("playerspawn SlamBot at 0.5 230 12.5");
+            if (foe(srv) == null && !MirrorTest.HOST) all("playerspawn SlamBot at 0.5 230 12.5");
+            if (!SECOND.isEmpty() && srv.method_3760().method_14566(WHO[1]) == null) all("playerspawn SlamBot2 at 4.5 230 12.5");
         }
         if (at == 8) SparringTest.ground(f.ground);
         if (at > 8 && at < 20 && !SparringTest.ground) at--;
@@ -181,11 +220,14 @@ final class FightTest {
             boolean blast = f.kit.equals("cart") || f.foe.equals("cart");
             all(armor("@s", blast).substring(1));
             all(armor("SlamBot", blast).substring(1));
-            kit(f.kit);
+            if (!SECOND.isEmpty()) all("gamemode survival SlamBot2|clear SlamBot2|effect clear SlamBot2" + armor("SlamBot2", blast));
+            kit(f.kit, "@s");
+            if (MirrorTest.HOST) kit(f.kit, "SlamBot");
             int y = f.ground == 4 ? 206 : 200;
             if (Boolean.getBoolean("hook.fight.low")) for (int i = 0; i < 27; i++) cmd("execute if items entity @s inventory." + i + " minecraft:tnt_minecart run item replace entity @s inventory." + i + " with air");
             if (Boolean.getBoolean("hook.fight.rain")) all("weather rain|gamerule max_block_modifications 200000|fillbiome -40 192 -40 40 216 40 jungle");
             all("tp @s 0.5 " + y + " 0.5 0 0|tp SlamBot 0.5 " + y + " 13.5 180 0|attribute @s max_health base set 20|attribute SlamBot max_health base set 20|effect give @s instant_health 1 20|effect give SlamBot instant_health 1 20|effect give @s saturation 1 20|effect give SlamBot saturation 1 20");
+            if (!SECOND.isEmpty()) all("tp SlamBot2 5.5 " + y + " 12.5 180 0|attribute SlamBot2 max_health base set 20|effect give SlamBot2 instant_health 1 20|effect give SlamBot2 saturation 1 20");
         }
         if (at < 60) return;
         int t = at - 60;
@@ -197,6 +239,11 @@ final class FightTest {
             foeDead = meDead = swing = false;
             why.clear();
             last = null;
+            foeRefill = 0;
+            for (int i = 0; i < 2; i++) {
+                HIM[i] = new Him();
+                HIM[i].gone = i == 1 && SECOND.isEmpty();
+            }
             say("start " + f.text());
             live = true;
             if (bot != null && !bot.isEnabled()) bot.toggle();
@@ -213,8 +260,8 @@ final class FightTest {
         boolean win = foeDead && !meDead || !meDead && foePops > mePops;
         done++;
         if (win) won++;
-        say((win ? "WON  " : meDead || mePops > foePops ? "LOST " : "EVEN ") + String.format(Locale.ROOT, "%s after %.0f s: pops %d/%d%s dealt %.0f in %d (best %.0f) taken %.0f in %d, bare %d, sideways %d%% | %s | %s", f.text(), t / 20.0, foePops, mePops, foeDead ? " KILLED" : meDead ? " DIED" : "", dealt, hits, biggest, taken, foeHits, bareTicks,
-            walkSide * 100 / Math.max(1, walk), bot == null ? "" : bot.testState(), why));
+        say((win ? "WON  " : meDead || mePops > foePops ? "LOST " : "EVEN ") + String.format(Locale.ROOT, "%s after %.0f s: pops %d/%d%s dealt %.0f in %d (best %.0f) taken %.0f in %d, bare %d, sideways %d%% | %s | %s", f.text() + (SECOND.isEmpty() ? "" : "+" + SECOND), t / 20.0, foePops, mePops, foeDead ? " KILLED" : meDead ? " DIED" : "", dealt, hits, biggest, taken, foeHits, bareTicks,
+            walkSide * 100 / Math.max(1, walk), bot == null ? "" : bot.testState() + " | " + bot.looks(), why));
         if (bot != null && bot.isEnabled()) bot.toggle();
         if (mc.field_1755 != null) mc.method_1507(null);
         if (meDead) p.method_7331();
@@ -225,11 +272,11 @@ final class FightTest {
     // ------------------------------------------------------------------ on the server: the other player
 
     private static void run(MinecraftServer srv, String c) {
-        srv.method_3734().method_44252(srv.method_3739().method_9217(), "player SlamBot " + c);
+        srv.method_3734().method_44252(srv.method_3739().method_9217(), "player " + WHO[turn] + " " + c);
     }
 
     private static class_3222 me(MinecraftServer srv) {
-        for (class_3222 p : srv.method_3760().method_14571()) if (!p.method_5477().getString().equals("SlamBot")) return p;
+        for (class_3222 p : srv.method_3760().method_14571()) if (!p.method_5477().getString().startsWith("SlamBot")) return p;
         return null;
     }
 
@@ -241,21 +288,75 @@ final class FightTest {
 
     private static void server(MinecraftServer srv) {
         if (!live) return;
-        class_3222 b = foe(srv), me = me(srv);
-        if (b == null || me == null || !b.method_5805() || !me.method_5805()) {
-            if (b == null || !b.method_5805()) foeDead = true;
-            else meDead = true;
+        class_3222 me = me(srv);
+        if (me == null || !me.method_5805()) {
+            meDead = true;
             return;
         }
-        if (last != null && last != b && tick > 5) { // died and came back
-            foeDead = true;
-            return;
-        }
-        last = b;
         tick++;
+        me(me);
         Fight f = LIST.get(Math.min(run, LIST.size() - 1));
-        float hp = b.method_6032() + b.method_6067(), mine = me.method_6032() + me.method_6067();
+        int pops = 0;
+        for (turn = 0; turn < 2; turn++) {
+            Him h = HIM[turn];
+            if (!h.gone) {
+                h.in();
+                class_3222 b = srv.method_3760().method_14566(WHO[turn]);
+                if (b == null || !b.method_5805() || last != null && last != b && tick > 5) { // died and came back
+                    h.gone = true;
+                    say("  " + tick + " " + WHO[turn] + " is dead");
+                    if (!SECOND.isEmpty()) srv.method_3734().method_44252(srv.method_3739().method_9217(), "gamemode spectator " + WHO[turn]);
+                } else him(srv, b, me, turn == 0 ? f : new Fight(f.kit, SECOND, f.ground, f.seed));
+                h.out();
+            }
+            pops += h.pops;
+        }
+        turn = 0;
+        foePops = pops;
+        if (HIM[0].gone && HIM[1].gone) foeDead = true;
+        wasSprint = me.method_5624();
+    }
+
+    private static void me(class_3222 me) {
+        float mine = me.method_6032() + me.method_6067();
+        int have = 0;
+        for (int i = 0; i < me.method_31548().method_5439(); i++) if (me.method_31548().method_5438(i).method_31574(class_1802.field_8288)) have++;
+        int pops = TOTEMS - have;
+        if (tick > 5 && pops > mePops) {
+            why.merge("me " + cause(me, me), pops - mePops, Integer::sum);
+            if (LOG) say("  " + tick + " I POP by " + cause(me, me));
+            mePops = pops;
+        }
+        if (!me.method_6079().method_31574(class_1802.field_8288) && !me.method_6047().method_31574(class_1802.field_8288)) bareTicks++;
+        if (meHp >= 0 && mine < meHp - 0.01F) {
+            taken += meHp - mine;
+            foeHits++;
+            if (LOG) say(String.format(Locale.ROOT, "  %d got %.1f (%s) hp %.1f", tick, meHp - mine, cause(me, me), mine));
+        }
+        meHp = mine;
+    }
+
+    private static void him(MinecraftServer srv, class_3222 b, class_3222 me, Fight f) {
+        last = b;
+        float hp = b.method_6032() + b.method_6067();
         class_1799 totem = new class_1799(class_1802.field_8288);
+        if (MirrorTest.HOST) { // a real player with real totems and the same bot
+            int have = 0;
+            for (int i = 0; i < b.method_31548().method_5439(); i++) if (b.method_31548().method_5438(i).method_31574(class_1802.field_8288)) have++;
+            if (tick > 5 && TOTEMS - have > foePops) {
+                why.merge("foe " + cause(b, b), TOTEMS - have - foePops, Integer::sum);
+                if (LOG) say("  " + tick + " HE POPS by " + cause(b, b));
+                foePops = TOTEMS - have;
+            }
+            if (foeHp >= 0 && hp < foeHp - 0.01F) {
+                dealt += foeHp - hp;
+                hits++;
+                biggest = Math.max(biggest, foeHp - hp);
+                if (LOG) say(String.format(Locale.ROOT, "  %d hits him %.1f (%s) hp %.1f fall %.1f", tick, foeHp - hp, cause(b, b), hp, me.field_6017));
+            }
+            foeHp = hp;
+            return;
+        }
         // pops: the other player has his totems in the back of his mind, mine are real ones
         if (foeRefill > 0 && --foeRefill == 0) b.method_6122(class_1268.field_5810, totem);
         if (tick == 1) b.method_6122(class_1268.field_5810, totem);
@@ -266,15 +367,6 @@ final class FightTest {
             if (foePops < TOTEMS) foeRefill = 5 + dice.nextInt(6);
             else foeRefill = 1 << 20;
         }
-        int have = 0;
-        for (int i = 0; i < me.method_31548().method_5439(); i++) if (me.method_31548().method_5438(i).method_31574(class_1802.field_8288)) have++;
-        int pops = TOTEMS - have;
-        if (tick > 5 && pops > mePops) {
-            why.merge("me " + cause(me, b), pops - mePops, Integer::sum);
-            if (LOG) say("  " + tick + " I POP by " + cause(me, b));
-            mePops = pops;
-        }
-        if (!me.method_6079().method_31574(class_1802.field_8288) && !me.method_6047().method_31574(class_1802.field_8288)) bareTicks++;
         if (foeHp >= 0 && hp < foeHp - 0.01F) {
             float d = foeHp - hp;
             dealt += d;
@@ -289,14 +381,7 @@ final class FightTest {
                 if (wasSprint) push(b, 0.5, Math.sin(yaw), -Math.cos(yaw));
             }
         }
-        if (meHp >= 0 && mine < meHp - 0.01F) {
-            taken += meHp - mine;
-            foeHits++;
-            if (LOG) say(String.format(Locale.ROOT, "  %d got %.1f (%s) hp %.1f", tick, meHp - mine, cause(me, b), mine));
-        }
         foeHp = hp;
-        meHp = mine;
-        wasSprint = me.method_5624();
         double real = Math.hypot(me.method_23317() - b.method_23317(), me.method_23321() - b.method_23321());
         if (me.method_24828() && real > 4 && real < 14) {
             class_243 v = me.method_60478();

@@ -205,6 +205,7 @@ public abstract class FightBase extends Module {
         this.count();
         this.choose();
         this.track();
+        this.countLooks();
         if (this.bag()) { // hands on the inventory: no keys
             this.press();
             return;
@@ -431,6 +432,96 @@ public abstract class FightBase extends Module {
         if (System.nanoTime() - this.frameAt > 40_000_000L) this.glide(); // few frames: the tick moves the camera
     }
 
+    private static final double GAZE = Double.parseDouble(System.getProperty("hook.fight.gaze", "1"));
+    private double restYaw, restPitch, slack = 8.0, waveA = Math.random() * 6.0, waveB = Math.random() * 6.0;
+    private int gazeAt = -100, gazeNext;
+    private double watchedYaw;
+
+    /**
+     * Eyes on them the way people do it: a look, then the view rests somewhere near while the hand does other things, then the next look.
+     * Somebody high above or far below is seen from the corner of the eye. Only in the last moments before a hit the crosshair is on the body.
+     *
+     * @param due ticks until the crosshair has to be on them
+     */
+    void watch(double lowest, double highest, int due) {
+        class_238 box = this.boxAt(this.later(1));
+        if (GAZE <= 0.0 || due <= 6) {
+            this.gazeAt = -100;
+            this.look(this.aimAt(box, lowest, highest));
+            return;
+        }
+        class_243 body = new class_243((box.field_1323 + box.field_1320) / 2, box.field_1322 + (box.field_1325 - box.field_1322) * 0.7, (box.field_1321 + box.field_1324) / 2);
+        double yaw = this.yawTo(body), pitch = this.pitchTo(body), far = this.gap();
+        if (Math.abs(pitch) > 14.0) pitch -= Math.signum(pitch) * Math.min(8.0, (Math.abs(pitch) - 14.0) * 0.4); // the horizon stays in the picture
+        double off = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455());
+        if (this.now - this.gazeAt > 3) { // nothing was watched until now: starts from where the view is
+            this.restYaw = this.me.method_36454();
+            this.restPitch = this.me.method_36455();
+            this.watchedYaw = yaw;
+            this.gazeNext = this.now + 1 + this.dice.nextInt(3);
+        }
+        this.gazeAt = this.now;
+        if (off > this.slack * GAZE && this.now >= this.gazeNext || off > 21.0) {
+            double lead = clamp(wrap(yaw - this.watchedYaw), -6.0, 6.0) * 2.0; // to where they are going
+            this.restYaw = yaw + lead + this.dice.nextGaussian() * 3.2;
+            this.restPitch = clamp(pitch + this.dice.nextGaussian() * 2.4 + 1.5, -89.0, 89.0);
+            this.slack = (far < 5.0 ? 6.0 : 5.0) + this.dice.nextDouble() * 7.0;
+            this.gazeNext = this.now + 5 + this.dice.nextInt(8);
+        } else { // the hand goes along a little, never all the way
+            this.restYaw += clamp(wrap(yaw - this.watchedYaw), -8.0, 8.0) * 0.4;
+            this.restPitch += clamp(pitch - this.restPitch, -1.0, 1.0) * 0.12;
+        }
+        this.watchedYaw = yaw;
+        this.look(this.restYaw, this.restPitch, 0.7);
+    }
+
+    /** The view of somebody who runs somewhere: not on a rail, it swings a little. */
+    void lookAlong(double yaw, double pitch) {
+        double k = GAZE <= 0.0 ? 0.0 : GAZE;
+        this.look(yaw + k * (4.5 * Math.sin(this.now * 0.061 + this.waveA) + 2.5 * Math.sin(this.now * 0.143 + this.waveB)), pitch + k * (2.6 * Math.sin(this.now * 0.047 + this.waveB) + 1.2 * Math.sin(this.now * 0.17 + this.waveA)), 0.5);
+    }
+
+    /** Ticks until the arm is ready and they are in reach. */
+    int armDue(double gap) {
+        double load = this.me.method_7261(0.5F), full = this.me.method_7279();
+        return (int) Math.ceil(Math.max(Math.max(0.0, 0.94 - load) * full, (gap - 3.3) / 0.25));
+    }
+
+    private final java.util.Map<String, Integer> awayWhy = new java.util.TreeMap<>();
+    private final java.util.Map<String, Integer> didWhat = new java.util.TreeMap<>();
+    private String handWas = "";
+    private int handSince;
+    private int seenTicks, nearTicks, midTicks, maceTicks, spearTicks, shieldTicks;
+
+    /** For tests: how often the crosshair is on them, and what the hand shows. */
+    private void countLooks() {
+        if (!LOG || this.foe == null || this.flat() > 25.0) return;
+        this.seenTicks++;
+        this.didWhat.merge(this.doing.replaceAll("[0-9].*|SlamBot.?|LoaderTest.?", "").trim(), 1, Integer::sum);
+        double off = this.off(this.foe.method_5829().method_1005());
+        if (off < 6.0) this.nearTicks++;
+        else if (off < 20.0) this.midTicks++;
+        else this.awayWhy.merge(this.doing.replaceAll("[0-9].*|SlamBot.?|LoaderTest.?", "").trim(), 1, Integer::sum);
+        class_1799 s = this.me.method_6047();
+        if (!id(s).equals(this.handWas)) {
+            this.log("hand " + this.handWas + " for " + (this.now - this.handSince) + ", now " + id(s) + " | " + this.doing);
+            this.handWas = id(s);
+            this.handSince = this.now;
+        }
+        if (id(s).equals("mace")) this.maceTicks++;
+        if (spear(s)) this.spearTicks++;
+        if (id(s).equals("shield")) this.shieldTicks++;
+    }
+
+    String looks() {
+        double n = Math.max(1, this.seenTicks) / 100.0;
+        String o = String.format(java.util.Locale.ROOT, "view on them %.0f%% near %.0f%% away %.0f%%, hand mace %.0f%% spear %.0f%% shield %.0f%%", this.nearTicks / n, this.midTicks / n, 100.0 - (this.nearTicks + this.midTicks) / n, this.maceTicks / n, this.spearTicks / n, this.shieldTicks / n) + " away " + this.awayWhy + " did " + this.didWhat;
+        this.didWhat.clear();
+        this.awayWhy.clear();
+        this.seenTicks = this.nearTicks = this.midTicks = this.maceTicks = this.spearTicks = this.shieldTicks = 0;
+        return o;
+    }
+
     void look(class_243 at) {
         this.look(this.yawTo(at), this.pitchTo(at), 1.0);
     }
@@ -454,6 +545,7 @@ public abstract class FightBase extends Module {
     @EventListener
     public void onRender3D(Render3DEvent event) {
         this.glide();
+        if (FightTest.VIDEO > 0) FightTest.frame();
     }
 
     static double wrap(double a) {
