@@ -186,6 +186,8 @@ public abstract class FightBase extends Module {
         this.fwd = this.back = this.left = this.right = this.jump = this.sneak = this.run = this.use = false;
         if (fresh) {
             this.foe = null;
+            this.lastSeen = null;
+            this.sawAt = -1000;
             this.jobs.clear();
             this.bagScreen = null;
             this.looking = false;
@@ -450,6 +452,11 @@ public abstract class FightBase extends Module {
         pitch = Math.max(-90.0, Math.min(90.0, pitch));
         double dy = wrap(yaw - this.goalYaw), dp = pitch - this.goalPitch, jumped = Math.hypot(dy, dp), way = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455());
         boolean fresh = !this.looking || this.now - this.lookAt > 2;
+        double turn = wrap(yaw - this.me.method_36454());
+        if (Math.abs(turn) > 38.0) {
+            this.bigAt = this.now;
+            this.bigTurn = turn;
+        }
         if (fresh) {
             this.mouse.stop();
             this.rest.clear();
@@ -471,7 +478,8 @@ public abstract class FightBase extends Module {
     private static final double GAZE = Double.parseDouble(System.getProperty("hook.fight.gaze", "1"));
     private double restYaw, restPitch, slack = 8.0, waveA = Math.random() * 6.0, waveB = Math.random() * 6.0;
     private int gazeAt = -100, gazeNext;
-    private double watchedYaw;
+    private double watchedYaw, bigTurn;
+    private int bigAt = -100;
 
     /**
      * Eyes on them the way people do it: a look, then the view rests somewhere near while the hand does other things, then the next look.
@@ -480,7 +488,11 @@ public abstract class FightBase extends Module {
      * @param due ticks until the crosshair has to be on them
      */
     void watch(double lowest, double highest, int due) {
-        class_238 box = this.boxAt(this.later(1));
+        class_243 gone = this.hidden();
+        class_238 box = this.boxAt(gone == null ? this.later(1) : gone);
+        class_243 landing = gone == null && due > 6 ? this.pearlGuess() : null;
+        if (landing != null) box = this.boxAt(landing);
+        if (gone != null || landing != null) due = 99;
         if (GAZE <= 0.0 || due <= 6) {
             this.gazeAt = -100;
             this.look(this.aimAt(box, lowest, highest));
@@ -489,7 +501,11 @@ public abstract class FightBase extends Module {
         class_243 body = new class_243((box.field_1323 + box.field_1320) / 2, box.field_1322 + (box.field_1325 - box.field_1322) * 0.7, (box.field_1321 + box.field_1324) / 2);
         double yaw = this.yawTo(body), pitch = this.pitchTo(body), far = this.gap();
         if (Math.abs(pitch) > 14.0) pitch -= Math.signum(pitch) * Math.min(8.0, (Math.abs(pitch) - 14.0) * 0.4); // the horizon stays in the picture
-        double off = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455());
+        double off = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455()), back = wrap(yaw - this.me.method_36454());
+        if (CALM && this.now - this.bigAt < 9 && back * this.bigTurn < 0.0 && Math.abs(back) > 25.0) { // just turned here: nobody swings straight back again
+            this.look(this.me.method_36454() + Math.signum(back) * 2.0, this.me.method_36455(), 0.5);
+            return;
+        }
         if (this.now - this.gazeAt > 3) { // nothing was watched until now: starts from where the view is
             this.restYaw = this.me.method_36454();
             this.restPitch = this.me.method_36455();
@@ -499,16 +515,79 @@ public abstract class FightBase extends Module {
         this.gazeAt = this.now;
         if (off > this.slack * GAZE && this.now >= this.gazeNext || off > 21.0) {
             double lead = clamp(wrap(yaw - this.watchedYaw), -6.0, 6.0) * 2.0; // to where they are going
-            this.restYaw = yaw + lead + this.dice.nextGaussian() * 3.2;
+            this.restYaw = yaw + lead + this.dice.nextGaussian() * (CALM ? 1.6 : 3.2);
             this.restPitch = clamp(pitch + this.dice.nextGaussian() * 2.4 + 1.5, -89.0, 89.0);
             this.slack = (far < 5.0 ? 6.0 : 5.0) + this.dice.nextDouble() * 7.0;
-            this.gazeNext = this.now + 5 + this.dice.nextInt(8);
+            this.gazeNext = this.now + (CALM ? 8 : 5) + this.dice.nextInt(8);
         } else { // the hand goes along a little, never all the way
             this.restYaw += clamp(wrap(yaw - this.watchedYaw), -8.0, 8.0) * 0.4;
             this.restPitch += clamp(pitch - this.restPitch, -1.0, 1.0) * 0.12;
         }
         this.watchedYaw = yaw;
         this.look(this.restYaw, this.restPitch, 0.7);
+    }
+
+    private int pearlId = -1, pearlFor;
+    private double missX, missZ;
+
+    /** Their pearl is in the air: after a moment the eyes go over to about where it comes down. A guess, a block or so off. */
+    private class_243 pearlGuess() {
+        for (class_1297 e : this.world.method_18112()) {
+            if (!(e instanceof net.minecraft.class_1684 p) || p.method_24921() != this.foe) continue;
+            if (p.method_5628() != this.pearlId) {
+                this.pearlId = p.method_5628();
+                this.pearlFor = 0;
+                this.missX = this.dice.nextGaussian() * 0.9;
+                this.missZ = this.dice.nextGaussian() * 0.9;
+            }
+            if (++this.pearlFor < 6) return null;
+            class_243 at = p.method_73189(), v = p.method_18798(), foe = this.foe.method_73189();
+            for (int i = 0; i < 50; i++) {
+                v = v.method_1031(0.0, -0.03, 0.0).method_1021(0.99);
+                class_243 to = at.method_1019(v);
+                class_3965 h = this.clip(at, to);
+                if (h.method_17783() == class_239.class_240.field_1332) {
+                    double k = clamp(1.0 - i / 24.0, 0.25, 1.0), wide = Math.min(1.0, i / 12.0);
+                    class_243 land = h.method_17784();
+                    return new class_243(foe.field_1352 + (land.field_1352 + this.missX * wide - foe.field_1352) * k, foe.field_1351 + (land.field_1351 - foe.field_1351) * k, foe.field_1350 + (land.field_1350 + this.missZ * wide - foe.field_1350) * k);
+                }
+                at = to;
+            }
+        }
+        return null;
+    }
+
+    private static final boolean SIGHT = !"0".equals(System.getProperty("hook.fight.sight"));
+    private class_243 lastSeen, guess;
+    private int sawAt = -1000, guessUntil, sawTick = -1;
+    private boolean inSight;
+
+    /** Head, chest or feet can be seen from here. */
+    private boolean visibleNow() {
+        if (this.sawTick == this.now) return this.inSight;
+        this.sawTick = this.now;
+        class_238 b = this.foe.method_5829();
+        double x = (b.field_1323 + b.field_1320) / 2, z = (b.field_1321 + b.field_1324) / 2, h = b.field_1325 - b.field_1322;
+        this.inSight = false;
+        for (double y : new double[]{0.9, 0.5, 0.1}) if (this.clip(this.eye(), new class_243(x, b.field_1322 + h * y, z)).method_17783() == class_239.class_240.field_1333) this.inSight = true;
+        if (this.inSight) {
+            this.sawAt = this.now;
+            this.lastSeen = this.foe.method_73189();
+            this.guess = null;
+        }
+        return this.inSight;
+    }
+
+    /** Eyes do not go through walls: where he was last seen, later about where the noise comes from. Null = in sight. */
+    class_243 hidden() {
+        if (!SIGHT || this.foe == null || this.visibleNow() || this.now - this.sawAt <= 3) return null;
+        if (this.lastSeen != null && this.now - this.sawAt < 25) return this.lastSeen;
+        if (this.guess == null || this.now >= this.guessUntil) {
+            double wide = Math.min(5.0, 0.8 + this.flat() * 0.28);
+            this.guess = this.foe.method_73189().method_1031(this.dice.nextGaussian() * wide, 0.0, this.dice.nextGaussian() * wide);
+            this.guessUntil = this.now + 22 + this.dice.nextInt(30);
+        }
+        return this.guess;
     }
 
     /** The view of somebody who runs somewhere: not on a rail, it swings a little. */
@@ -539,6 +618,7 @@ public abstract class FightBase extends Module {
         else if (off < 20.0) this.midTicks++;
         else this.awayWhy.merge(this.doing.replaceAll("[0-9].*|SlamBot.?|LoaderTest.?", "").trim(), 1, Integer::sum);
         class_1799 s = this.me.method_6047();
+        this.countDoubts(s);
         if (!id(s).equals(this.handWas)) {
             this.log("hand " + this.handWas + " for " + (this.now - this.handSince) + ", now " + id(s) + " | " + this.doing);
             this.handWas = id(s);
@@ -549,9 +629,55 @@ public abstract class FightBase extends Module {
         if (id(s).equals("shield")) this.shieldTicks++;
     }
 
+    private int handIdle, viewFlips, mindFlips, turnAt, usedAt, handCount;
+    private double turnSum, yawWas;
+    private String mindWas = "", mindBefore = "", turnFor = "";
+    private int mindSince;
+
+    /** For tests: an item taken into the hand and put away unused, a big turn that is taken back at once, a plan dropped after a moment. */
+    private void countDoubts(class_1799 s) {
+        if (this.me.field_6252 || this.me.method_6115() || s.method_7947() != this.handCount && id(s).equals(this.handWas)) this.usedAt = this.now;
+        this.handCount = s.method_7947();
+        if (!id(s).equals(this.handWas) && this.now - this.handSince <= 9 && this.usedAt < this.handSince && !this.handWas.isEmpty() && !this.handWas.endsWith("sword") && !this.handWas.equals("air")) {
+            this.handIdle++;
+            this.log("DOUBT hand " + this.handWas + " unused, " + this.doing);
+        }
+        String mind = this.doing.replaceAll("[0-9].*|SlamBot.?|LoaderTest.?", "").trim();
+        if (!mind.equals(this.mindWas)) {
+            if (mind.equals(this.mindBefore) && this.now - this.mindSince <= 6) {
+                this.mindFlips++;
+                this.log("DOUBT mind " + mind + " > " + this.mindWas + " > " + mind);
+            }
+            this.mindBefore = this.mindWas;
+            this.mindWas = mind;
+            this.mindSince = this.now;
+        }
+        double d = wrap(this.me.method_36454() - this.yawWas);
+        this.yawWas = this.me.method_36454();
+        if (Math.abs(d) < 1.0) return;
+        if (d * this.turnSum >= 0.0) this.turnSum += d;
+        else {
+            if (Math.abs(this.turnSum) > 40.0) { // a big turn has ended: is it taken back?
+                this.turnAt = this.now;
+                this.turnBack = this.turnSum;
+                this.turnFor = mind;
+            }
+            this.turnSum = d;
+        }
+        if (this.turnBack != 0.0 && this.now - this.turnAt > 12) this.turnBack = 0.0;
+        if (this.turnBack * this.turnSum < 0.0 && Math.abs(this.turnSum) > 40.0) {
+            this.viewFlips++;
+            this.log("DOUBT view " + Math.round(this.turnBack) + " then " + Math.round(this.turnSum) + " " + this.turnFor + " > " + mind);
+            this.turnBack = 0.0;
+        }
+    }
+
+    private double turnBack;
+
     String looks() {
         double n = Math.max(1, this.seenTicks) / 100.0;
-        String o = String.format(java.util.Locale.ROOT, "view on them %.0f%% near %.0f%% away %.0f%%, hand mace %.0f%% spear %.0f%% shield %.0f%%", this.nearTicks / n, this.midTicks / n, 100.0 - (this.nearTicks + this.midTicks) / n, this.maceTicks / n, this.spearTicks / n, this.shieldTicks / n) + " away " + this.awayWhy + " did " + this.didWhat;
+        String o = String.format(java.util.Locale.ROOT, "view on them %.0f%% near %.0f%% away %.0f%%, hand mace %.0f%% spear %.0f%% shield %.0f%%", this.nearTicks / n, this.midTicks / n, 100.0 - (this.nearTicks + this.midTicks) / n, this.maceTicks / n, this.spearTicks / n, this.shieldTicks / n) + String.format(java.util.Locale.ROOT, " doubts hand %d view %d mind %d", this.handIdle, this.viewFlips, this.mindFlips) + " away " + this.awayWhy + " did " + this.didWhat;
+        this.handIdle = this.viewFlips = this.mindFlips = 0;
         this.didWhat.clear();
         this.awayWhy.clear();
         this.seenTicks = this.nearTicks = this.midTicks = this.maceTicks = this.spearTicks = this.shieldTicks = 0;
@@ -767,6 +893,21 @@ public abstract class FightBase extends Module {
     /** The best way away from them: ground under the feet, and not into a wall. */
     double away() {
         double back = this.yawTo(this.foe.method_73189()) + 180.0;
+        // one way out, not a new one every moment
+        if (CALM && this.now - this.awayAt <= 4 && this.now - this.awayFrom < 40 && Math.abs(wrap(this.awayYaw - back)) < 95.0 && this.free(this.awayYaw, 2.5)) {
+            this.awayAt = this.now;
+            return this.awayYaw;
+        }
+        this.awayYaw = this.wayOut(back);
+        this.awayAt = this.awayFrom = this.now;
+        return this.awayYaw;
+    }
+
+    static final boolean CALM = !"0".equals(System.getProperty("hook.fight.calm"));
+    private double awayYaw;
+    private int awayAt = -100, awayFrom = -100;
+
+    private double wayOut(double back) {
         for (int a = 0; a <= 120; a += 20) for (int s : new int[]{1, -1}) if (this.free(back + a * s, 5.0)) return back + a * s;
         return back;
     }

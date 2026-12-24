@@ -103,7 +103,7 @@ final class FightTest {
 
     private static void kit(String kit, String who) {
         String[] bar = switch (kit) {
-            case "cart" -> new String[]{SWORD, "crossbow[enchantments={quick_charge:3}]", "crossbow[enchantments={quick_charge:3}]", "rail 64", "tnt_minecart", "flint_and_steel", "cobblestone 64", "ender_pearl 16", "golden_apple 64"};
+            case "cart" -> new String[]{SWORD, "bow[enchantments={flame:1,power:5,punch:1}]", "crossbow[enchantments={quick_charge:3}]", "rail 64", "tnt_minecart", "flint_and_steel", "cobblestone 64", "ender_pearl 16", "golden_apple 64"};
             case "smp" -> new String[]{SWORD, "bow[enchantments={power:5,punch:1}]", "cobweb 64", "cobblestone 64", "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "arrow 64", "cooked_beef 64"};
             default -> new String[]{MACE, Boolean.parseBoolean(System.getProperty("hook.fight.shield", "true")) ? "shield[enchantments={unbreaking:3}]" : BREACH, SPEAR, "wind_charge 64", SWORD, "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "totem_of_undying"};
         };
@@ -112,7 +112,6 @@ final class FightTest {
         int n = 0;
         for (int i = kit.equals("mace") ? 2 : 1; i < TOTEMS; i++) cmd("item replace entity " + who + " inventory." + n++ + " with totem_of_undying");
         if (kit.equals("cart")) {
-            cmd("item replace entity " + who + " inventory." + n++ + " with bow[enchantments={flame:1,power:5,punch:1}]");
             cmd("item replace entity " + who + " inventory." + n++ + " with arrow 64");
             cmd("item replace entity " + who + " inventory." + n++ + " with shulker_box[container=[" + shulker() + "]]");
             cmd("item replace entity " + who + " inventory." + n++ + " with cobweb 64");
@@ -146,6 +145,28 @@ final class FightTest {
         if (VIDEO <= 0 || !live || mc == null || now < nextPicture) return;
         nextPicture = Math.max(nextPicture + 1_000_000_000L / VIDEO, now - 20_000_000L);
         java.util.concurrent.CompletableFuture.runAsync(() -> mc.execute(() -> class_318.method_22690(mc.field_1697, String.format("video_%s_%09d.png", LIST.get(run).text().replace('+', '_'), System.nanoTime() / 1_000_000L % 1_000_000_000L), mc.method_1522(), 1, msg -> { })));
+    }
+
+    private static Thread film;
+    static volatile String filmed;
+
+    /** The same for the fights of the crystal bot: they have no frame of their own to hang on to. */
+    static void film(class_310 client, String name) {
+        filmed = name;
+        if (VIDEO <= 0 || name == null || film != null) return;
+        film = new Thread(() -> {
+            try {
+                while (true) {
+                    Thread.sleep(1000L / VIDEO);
+                    String n = filmed;
+                    if (n != null) client.execute(() -> class_318.method_22690(client.field_1697, String.format("video_%s_%09d.png", n, System.nanoTime() / 1_000_000L % 1_000_000_000L), client.method_1522(), 1, msg -> { }));
+                }
+            } catch (InterruptedException e) {
+                film = null;
+            }
+        }, "test film");
+        film.setDaemon(true);
+        film.start();
     }
 
     static void tick(class_310 client) {

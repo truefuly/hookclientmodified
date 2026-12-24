@@ -460,6 +460,7 @@ final class BotsTest {
         }
         if (t % 40 == 5) say("  " + r.label + " " + t + " on=" + m.isEnabled() + (mc.field_1755 == null ? "" : " [" + mc.field_1755.getClass().getSimpleName() + "]") + String.format(Locale.ROOT, " at %.1f %.1f %.1f hp %.0f foe %.0f | ", p.method_23317(), p.method_23318(), p.method_23321(), p.method_6032(), hurt()) + state(m));
         if (r.label.startsWith("dig") && t % 10 == 5) digLog(m);
+        if (r.label.startsWith("duel")) FightTest.film(mc, r.label);
         String film = System.getProperty("hook.duel.film", ""); // first-every: 40 pictures of the fight in small steps
         if (!film.isEmpty() && r.label.startsWith("duel")) {
             int first = Integer.parseInt(film.split("-")[0]), every = Integer.parseInt(film.split("-")[1]);
@@ -471,6 +472,7 @@ final class BotsTest {
         say((good ? "ok   " : "FAIL ") + r.label + " after " + t / 20.0 + " s" + (died ? " DIED" : "") + ", on=" + m.isEnabled() + ", foe lost " + Math.round(hurt()) + ", " + state(m));
         if (r.label.startsWith("duel")) {
             say((SparringTest.won() ? "WON  " : "LOST ") + (ArenaTest.now == null ? "" : "{" + ArenaTest.now.text() + "} ") + SparringTest.result());
+            FightTest.film(mc, null);
             SparringTest.stop();
         }
         done++;

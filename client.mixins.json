@@ -36,6 +36,8 @@
     "RenderPipelinesAccessor",
     "HeightContextMixin",
     "ClientPlayNetworkHandlerMixin",
+    "AutoSellMixins$Packets",
+    "AutoSellMixins$Frames",
     "WorldChunkMixin",
     "HandledScreenMixin",
     "MobSpawnerLogicAccessor",

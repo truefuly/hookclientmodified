@@ -128,7 +128,7 @@ public final class SettingsManager {
         JsonObject var1 = new JsonObject();
         for (Module var3 : this.modules()) {
             JsonObject var4 = new JsonObject();
-            var4.addProperty("enabled", Boolean.valueOf(!SettingsManager.client(var3) && var3.isEnabled()));
+            var4.addProperty("enabled", Boolean.valueOf(!SettingsManager.client(var3) && !(var3 instanceof hook.feature.AutoSellModule) && var3.isEnabled()));
             var4.addProperty("$keybind", (Number)var3.getKeybind());
             for (Setting var6 : var3.getSettings()) {
                 JsonElement var7 = SettingsManager.encode(var6);

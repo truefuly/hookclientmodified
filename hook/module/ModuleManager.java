@@ -116,6 +116,7 @@ public final class ModuleManager {
         this.in(Category.COMBAT, new hook.feature.BowCartModule());
         this.in(Category.COMBAT, new AutoClickerModule());
         this.in(Category.MACROS, new AutoTpaModule());
+        this.in(Category.MACROS, new hook.feature.AutoSellModule());
         this.in(Category.MACROS, new XpShopModule());
         this.in(Category.MACROS, new CrateOpenerModule());
         // Utility: quality of life for the player
@@ -333,6 +334,7 @@ public final class ModuleManager {
         class_437 class_4372;
         if (!(var1.mode != 1 || hook.Hook.mc != null && (class_4372 = hook.Hook.mc.field_1755) instanceof HookClickGuiScreen && (var2 = (HookClickGuiScreen)class_4372).isTyping())) {
             this.modules.forEach(var1x -> {
+                if (var1x instanceof hook.feature.AutoSellModule) return; // its key needs two presses, see there
                 boolean var2x;
                 // The menu key only works in-game (no screen) or to close the menu itself - never in chat,
                 // inventories, the pause menu or any other screen.
@@ -348,6 +350,7 @@ public final class ModuleManager {
     public void onMouseButton(MouseButtonEvent var1) {
         if (var1.actions == 1 && var1.button >= 0 && var1.button <= 7 && !(hook.Hook.mc.field_1755 instanceof HookClickGuiScreen) && !(hook.Hook.mc.field_1755 instanceof class_408)) {
             this.modules.forEach(var1x -> {
+                if (var1x instanceof hook.feature.AutoSellModule) return; // its key needs two presses, see there
                 boolean var2;
                 if (var1x.getKeybind() == var1.button && ((var2 = var1x instanceof Hook) ? menuKeyAllowed() : playingNormally())) {
                     var1x.toggle();

@@ -42,7 +42,7 @@ public final class ModuleLayout {
         tab(Category.MISC, "Staying Alive", "Auto Eat", "Auto Respawn", "Auto Breed");
 
         // Utility: small helpers
-        tab(Category.AUTOMATION, "Server", "Auto Reconnect", "Auto Tpa", "XP Shop", "Crate Opener");
+        tab(Category.AUTOMATION, "Server", "Auto Reconnect", "Auto Tpa", "DaniSMP Autosell", "XP Shop", "Crate Opener");
         tab(Category.AUTOMATION, "Privacy", "Name Protect", "Skin Protect", "Stream Proof", "Resource Blocker");
         tab(Category.AUTOMATION, "Tools", "Phone", "Quick Utilities");
 

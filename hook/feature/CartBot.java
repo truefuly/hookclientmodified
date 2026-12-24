@@ -45,7 +45,7 @@ public final class CartBot extends FightBase {
         return Double.parseDouble(System.getProperty("hook.cartbot." + name, String.valueOf(value)));
     }
 
-    private static final double KEEP = n("keep", 3.8), PRESS = n("press", 12.0), SWAP = n("swap", 1), LEAST = n("least", 4.0), DRAW = n("draw", 5), FAST = n("fast", 2.3), NEARCOVER = n("nearcover", 3.0), FLICK = n("flick", 3.2), BAR = n("bar", 0), LEAD = n("lead", 6), SPREAD = n("spread", 1.0), AIR = n("air", 3), COVERED = n("covered", 0.6), PAUSE = n("pause", 60), REST = n("rest", 24), DUEL = n("duel", 3), WINDOW = n("window", 30), BLADE = n("blade", 60), MIX = n("mix", 1), CRIT = n("crit", 1), WEB = n("web", 1), SNIPE = n("snipe", 1), SAVE = n("save", 1), SETMIN = n("setmin", 200), PRESSPOP = n("presspop", 60), MELEE = n("melee", 1), XPLUS = n("xplus", 2.5), LOADFAR = n("loadfar", 0), SETLONG = n("setlong", 800), TWOX = n("twox", 1), KEEN = n("keen", 1.5), RESET = n("reset", 1), SETBACK = n("setback", 160);
+    private static final double KEEP = n("keep", 3.8), PRESS = n("press", 12.0), SWAP = n("swap", 1), LEAST = n("least", 4.0), DRAW = n("draw", 5), FAST = n("fast", 2.3), NEARCOVER = n("nearcover", 3.0), FLICK = n("flick", 3.2), BAR = n("bar", 0), LEAD = n("lead", 6), SPREAD = n("spread", 1.0), AIR = n("air", 3), COVERED = n("covered", 0.6), PAUSE = n("pause", 60), REST = n("rest", 24), DUEL = n("duel", 3), WINDOW = n("window", 30), BLADE = n("blade", 60), MIX = n("mix", 1), CRIT = n("crit", 1), WEB = n("web", 1), SNIPE = n("snipe", 1), SAVE = n("save", 1), SETMIN = n("setmin", 200), PRESSPOP = n("presspop", 60), MELEE = n("melee", 1), XPLUS = n("xplus", 2.5), LOADFAR = n("loadfar", 0), SETLONG = n("setlong", 800), TWOX = n("twox", 1), KEEN = n("keen", 1.5), RESET = n("reset", 1), SETBACK = n("setback", 160), BOWS = n("bows", 1), SURE = n("sure", 1);
 
     int crits, trapped, sniped, cut, sets, stepped, duels, shelters, swaps, again, moved, carts, covered, blown, bows, doubled, parried, restocks, kits;
 
@@ -199,7 +199,7 @@ public final class CartBot extends FightBase {
             }
             if (!this.cover.getValue() && cost > this.life() - 1.5 && (!totem(this.me.method_6079()) || gain < foeLife)) continue;
             class_2338 side = null;
-            if (!bow && this.cover.getValue() && cost > 1.5 && (this.gap() > NEARCOVER || this.now - this.hitAt < 8)) {
+            if (!bow && this.cover.getValue() && cost > 1.5 && (SURE <= 0 || this.now - this.noWalls > 160) && (this.gap() > NEARCOVER || this.now - this.hitAt < 8)) {
                 side = this.wallFor(r, c, them, mine);
                 if (side != null) {
                     class_238 b = new class_238(side);
@@ -211,7 +211,7 @@ public final class CartBot extends FightBase {
                     }
                 }
             }
-            double w = Math.min(gain, foeLife + 3.0) * (gain >= foeLife ? 1.4 : 1.0) - cost * this.safety.getValue() * (this.life() < 10.0 ? 1.3 : this.life() < 15.0 ? 0.8 : 0.55);
+            double w = Math.min(gain, foeLife + 3.0) * (gain >= foeLife ? 1.4 : 1.0) - cost * (bow && SURE > 0 ? BACK : 1.0) * this.safety.getValue() * (this.life() < 10.0 ? 1.3 : this.life() < 15.0 ? 0.8 : 0.55);
             if (side != null) w *= (this.closing() || this.now - this.hurtAt < 25) && this.gap() < 3.6 ? 0.4 : COVERED;
             this.why = w <= 0.5 ? "bad trade" : this.why;
             if (w <= Math.max(0.5, most) || cost > this.life() - 1.5 && (!totem(this.me.method_6079()) || gain < foeLife)) continue;
@@ -269,10 +269,11 @@ public final class CartBot extends FightBase {
         class_2338 wallX = this.planWall;
         CartPlanner.Plan b = this.bowReady() ? this.search(true, 9) : null;
         if (x == null && b == null) return null;
-        if (x == null && this.xset && !this.quick() && this.planGain < this.foe.method_6032() + this.foe.method_6067()) return null; // rather loads the crossbow
+        if (BOWS <= 0 && x == null && this.xset && !this.quick() && this.planGain < this.foe.method_6032() + this.foe.method_6067()) return null; // rather loads the crossbow
         double bw = this.planWorth;
         if (x != null && b != null) {
             xw += XPLUS + (this.closing() && gap > 3.4 ? 2.0 : 0.0) + (snare ? 2.0 : 0.0) - (this.now - this.hurtAt < 12 ? 3.0 : 0.0) - (this.bowKit ? 0.0 : 1.2 * Math.min(3, this.sameKind)) + this.dice.nextGaussian();
+            if (BOWS > 0) xw -= (BOWS > 1 ? 2.0 : 0.3) * XPLUS - (this.bowKit ? 1.5 * Math.min(3, this.sameKind) : 0.0);
             bw += (gap < 3.2 ? 1.5 : 0.0) + (this.planDouble && this.doubles.getValue() && this.count(CartBot::cart, 9) > 1 ? 3.0 : 0.0) - (this.bowKit ? 1.2 * Math.min(3, this.sameKind) : 0.0) + this.dice.nextGaussian();
         }
         this.planBow = x == null || b != null && bw > xw;
@@ -368,6 +369,7 @@ public final class CartBot extends FightBase {
             this.bowKit = bow;
             this.usedCarts++;
         }
+        this.instead = false;
         this.plan = p;
         this.rail = p.rail;
         this.wall = bow ? null : this.planWall;
@@ -379,7 +381,7 @@ public final class CartBot extends FightBase {
         Step rail = new Step(CLICK, CartBot::rail, p.rail.method_10074(), class_2350.field_11036, 0.0), cart = new Step(CLICK, CartBot::cart, p.rail, null, 0.125);
         boolean two = bow && this.doubles.getValue() && this.planDouble && this.count(CartBot::cart, 9) >= 2;
         if (bow) {
-            boolean slow = Math.hypot(this.foeMove.field_1352, this.foeMove.field_1350) < 0.13;
+            boolean slow = SURE > 1 || Math.hypot(this.foeMove.field_1352, this.foeMove.field_1350) < 0.13;
             if (slow && p.railClick != null) this.steps.add(rail); // time enough to lay the rail before drawing
             this.steps.add(new Step(LOOSE, CartBot::bow, null, null, 0.0));
             if (!slow && p.railClick != null) this.steps.add(rail);
@@ -408,7 +410,12 @@ public final class CartBot extends FightBase {
         return n;
     }
 
+    private int failAt = -1000, fails, noWalls = -1000;
+
     private void drop(String why) {
+        this.fails = this.now - this.failAt < 60 ? this.fails + 1 : 1;
+        this.failAt = this.now;
+        if (this.wall != null) this.noWalls = this.now;
         this.log("stops: " + why + " at step " + this.stepAt);
         this.steps.clear();
     }
@@ -455,7 +462,23 @@ public final class CartBot extends FightBase {
         }
         // the bow: looks at the spot while it is drawn, and lets go when the arrow is just slow enough
         int drawn = this.me.method_6115() && bow(this.me.method_6030()) ? this.me.method_6048() : 0, clicks = this.steps.size() - 1 - this.stepAt;
-        if (drawn > DRAW + 3 || waited > 14) {
+        if (this.instead || drawn > DRAW + 3 || waited > 14) {
+            // no way to the rail: the arrow is drawn, so it goes into them instead of back into the quiver
+            double[] body = SURE > 0 && drawn >= 4 && drawn < 22 && this.sees() && !this.blocks() && this.now - this.seqSince < 40 ? this.arrowAim(this.pull(Math.max(drawn + 1, 6))) : null;
+            if (body != null) {
+                this.instead = this.use = true;
+                this.doing = "Aiming the bow at " + this.name();
+                this.look(body[0], body[1], FAST);
+                if (this.off(body[0], body[1]) < 2.0) {
+                    this.mc.field_1761.method_2897(this.me);
+                    this.use = this.instead = false;
+                    this.sniped++;
+                    this.log("arrow into them, drawn " + drawn);
+                    this.steps.clear();
+                }
+                return;
+            }
+            this.instead = false;
             this.cancel();
             this.drop("no bow angle");
             return;
@@ -489,6 +512,7 @@ public final class CartBot extends FightBase {
             this.use = false;
             this.bows++;
             this.lastShot = this.now;
+            this.arrowAt = this.now + (int) a[2];
             this.log(String.format(Locale.ROOT, "looses%s drawn %d arrow %d ticks, pitch %.0f, %d clicks", this.times, drawn, (int) a[2], a[1], clicks));
             this.next();
             // the eyes go on to the rail at once
@@ -526,7 +550,26 @@ public final class CartBot extends FightBase {
         if (other >= 0) this.slot(other);
     }
 
+    private static final double BACK = n("back", 1.7);
+    private int arrowAt = -100, replans, redraws;
+    private boolean instead;
+
     private void place(Step s, int waited) {
+        // the arrow is down already: a cart now would only stand around. The rail lies there, so the bow is drawn again
+        if (SURE > 0 && this.bowKit && this.lastShot >= this.seqSince && this.now > this.arrowAt && this.clickedCarts == 0 && s.item.test(new class_1799(class_1802.field_8069))) {
+            if (this.redraws >= 2 || !CartPlanner.isRailBlock(this.rail)) {
+                this.drop("too late for the arrow");
+                return;
+            }
+            this.redraws++;
+            this.log("too late, draws again");
+            this.steps.clear();
+            this.stepAt = 0;
+            this.stepSince = this.seqSince = this.now;
+            this.steps.add(new Step(LOOSE, CartBot::bow, null, null, 0.0));
+            this.steps.add(new Step(CLICK, CartBot::cart, this.rail, null, 0.125));
+            return;
+        }
         int slot = this.bar(s.item);
         if (slot < 0) {
             this.drop("item gone");
@@ -554,6 +597,17 @@ public final class CartBot extends FightBase {
             }
             this.next();
         } else {
+            // out of sight by now: another spot right away instead of staring at this one
+            if (SURE > 0 && this.clickedCarts == 0 && this.stepAt == 0 && this.lastShot < this.seqSince && (point == null && waited >= 2 || waited >= 5) && this.replans < 3) {
+                CartPlanner.Plan p = this.search(this.bowKit, this.bowKit ? 9 : (int) LEAD);
+                if (p != null && !(p.rail.equals(this.rail) && waited < 5)) {
+                    this.replans++;
+                    int same = this.sameKind;
+                    this.start(p, this.bowKit);
+                    this.sameKind = same;
+                    return;
+                }
+            }
             if (this.wall != null && s.cell.equals(this.wall) && this.me.method_24828() && waited >= 1) this.jump = true;
             if (waited > (point == null && !this.jump && this.me.method_24828() ? 4 : 11)) this.drop("cannot click " + s.cell.method_23854() + (hit instanceof class_3965 b ? " sees " + b.method_17777().method_23854() + b.method_17780() : ""));
         }
@@ -718,12 +772,14 @@ public final class CartBot extends FightBase {
     private int setSince = -1000, usedCarts;
 
     private void chooseSet() {
-        int t = this.now - this.setSince;
+        int t = this.setSince < 0 ? 0 : this.now - this.setSince;
         boolean want = this.xset;
         if (this.foe != null) {
             boolean wet = this.world.method_8520(this.me.method_24515().method_10086(2)) || this.world.method_8520(this.foe.method_24515().method_10086(2)), hole = this.deep(this.foe.method_24515()) >= 3 && this.foe.method_23318() < this.me.method_23318() - 0.8;
             boolean calm = this.gap() > 7.0 || this.setSince < 0;
             if (wet) want = false;
+            else if (BOWS == 1) want = this.xset ? !(calm && (hole || t > 260 && this.usedCarts >= 3 || t > 500)) : calm && !hole && (t > 220 && this.usedCarts >= 2 || t > 400);
+            else if (BOWS > 1) want = this.xset ? !(calm && (hole || t > SETBACK && this.usedCarts >= 2 || t > 500)) : calm && !hole && t > SETLONG && this.usedCarts >= 5; // the bow is the weapon, the crossbow a change now and then
             else if (this.xset) want = !(t > SETMIN && calm && (hole || t > SETLONG && this.usedCarts >= 3));
             else want = calm && (this.usedCarts >= 1 && !hole || t > SETBACK);
         }
@@ -755,12 +811,12 @@ public final class CartBot extends FightBase {
                 this.need(out, FightBase::sword, 1);
                 this.need(out, CartBot::cart, 1);
                 this.need(out, CartBot::rail, 1);
-                if (!this.xset || TWOX <= 0) this.need(out, CartBot::bow, 1);
+                if (BOWS > 0 || !this.xset || TWOX <= 0) this.need(out, CartBot::bow, 1);
                 this.need(out, FightBase::apple, 1);
                 this.need(out, FightBase::pearl, 1);
                 this.need(out, CartBot::block, 1);
                 if (this.xset) {
-                    this.need(out, CartBot::xbow, TWOX > 0 ? 2 : 1);
+                    this.need(out, CartBot::xbow, BOWS <= 0 && TWOX > 0 ? 2 : 1);
                     this.need(out, CartBot::flint, 1);
                 } else {
                     if (w) this.need(out, CartBot::web, 1);
@@ -861,7 +917,10 @@ public final class CartBot extends FightBase {
         this.threat = null;
         this.kitSince = -1000;
         this.lastShot = this.cartSince = -100;
-        this.xset = true;
+        this.xset = BOWS <= 1;
+        this.failAt = this.noWalls = -1000;
+        this.fails = 0;
+        this.climbUp = 0;
         this.setSince = -1000;
         this.usedCarts = this.sameKind = 0;
         this.snare = null;
@@ -900,6 +959,12 @@ public final class CartBot extends FightBase {
         }
         if (!totem(this.me.method_6079()) && this.steps.isEmpty() && this.totem()) return;
         if (this.danger(gap)) return;
+        // their rail comes down next to us while our own cart is not there yet: theirs will be first
+        if (SURE > 0 && !this.steps.isEmpty() && this.clickedCarts == 0 && this.steps.get(this.stepAt).kind == CLICK && this.lastShot < this.seqSince && this.shooter() && this.offTheirRail(gap)) {
+            this.use = false;
+            this.drop("their cart comes first");
+            return;
+        }
         if (!this.steps.isEmpty()) {
             this.doing = this.bowKit ? "Bow cart on " + this.name() : "Crossbow cart on " + this.name();
             this.stopEating();
@@ -910,13 +975,23 @@ public final class CartBot extends FightBase {
             if (gap < 6.0) this.go(this.away(), true);
             return;
         }
+        // the own cart is about to go off: a step back from it, nobody runs into his own blast
+        if (SURE > 0 && BACK > 1.0 && this.rail != null && this.now - this.cartSince <= 7 && this.now - this.lastShot <= 10 && this.cartOn(this.rail) != null && flatTo(this.blastOf(this.rail), this.me.method_73189()) < 4.5) {
+            double off = this.yawTo(this.blastOf(this.rail)) + 180.0;
+            for (double a : new double[]{0.0, 45.0, -45.0, 90.0, -90.0}) if (this.safe(off + a, 1.8, 2)) {
+                this.go(off + a, false);
+                break;
+            }
+            this.watch(0.3, 0.8, 99);
+            return;
+        }
         if (this.freeSelf(gap)) return;
         if (this.escape(gap)) return;
         if (this.snare != null && this.trap(gap)) return;
         if (this.snipeSince >= 0 && this.snipe(gap)) return;
         if (this.offTheirRail(gap)) return;
         if (this.eating || life <= this.eatBelow() && gap > 3.5 || this.me.method_6067() < 1.0F && gap > 9.0 || this.me.method_7344().method_7586() <= 7 && gap > 6.0) {
-            if (this.eating && life > 9.0 && gap < 2.6) this.stopEating();
+            if (this.eating && life > 9.0 && gap < 2.6 && !(SURE > 0 && this.bites() > 14)) this.stopEating();
             else if (this.shelter(gap)) return;
             else if (this.eat(true)) {
                 this.doing = "Eating";
@@ -930,13 +1005,15 @@ public final class CartBot extends FightBase {
         if (gap > 14.0 && this.mendArmor()) return;
         if ((gap > 4.6 || this.count(CartBot::cart, 9) == 0 || this.now - this.cartSince < 12) && this.now - this.hitAt > 2 && this.arrange()) return;
         this.doing = "Fighting " + this.name() + ", " + Math.max(1, Math.round(this.foe.method_6032())) + " health";
-        boolean pure = this.pure(), ready = !pure && (this.mixed ? this.xset ? this.xReady() || this.quick() && this.bowReady() : this.bowReady() : this.bowKit ? this.bowReady() : this.bar(CartBot::loaded) >= 0);
-        // too close: a sprint hit throws them back into the next cart
-        if (!ready) this.strikeSince = -1;
+        boolean pure = this.pure(), ready = !pure && (this.mixed ? this.xset ? this.xReady() || (BOWS > 0 || this.quick()) && this.bowReady() : this.bowReady() : this.bowKit ? this.bowReady() : this.bar(CartBot::loaded) >= 0);
+        // too close: a sprint hit throws them back into the next cart. Between two carts it is a real sword fight
+        boolean push = ready && (BOWS <= 0 || !this.mixed || this.xset && this.xReady() || this.now - this.lastShot > 20 && this.closing());
+        if (!push) this.strikeSince = -1;
         else if (this.melee.getValue() && (gap < 2.6 || this.closing() && gap < 3.6 || this.strikeSince >= 0 && gap < 3.6) && this.now - this.hitAt > 12) {
             if (this.strikeSince < 0) this.strikeSince = this.now;
             if (this.now - this.strikeSince < 18 && this.strike(gap)) return;
         } else this.strikeSince = -1;
+        if (SURE > 0 && this.lowSince >= 0 && this.now - this.lowSince > 15 && this.climb()) return;
         if (this.relocate(gap)) return;
         // the last shot missed and the cart still stands: the next bolt gets it
         if (this.mixed && ready && this.rail != null && this.now - this.cartSince < 80) this.bowKit = this.bar(CartBot::loaded) < 0;
@@ -956,11 +1033,13 @@ public final class CartBot extends FightBase {
         if (this.trap(gap)) return;
         // about to be reached: the sword first, the cart when they fly
         boolean first = this.webOn(this.foe) == null && this.melee.getValue() && ready && this.closing() && gap < 4.2 && this.now - this.hitAt > 12 && this.bar(FightBase::sword) >= 0;
-        if (!first && ready && gap < 6.5 && this.count(CartBot::cart, 9) > 0 && this.count(CartBot::rail, 9) > 0 && this.now - this.lastShot > (this.count(CartBot::cart, 9) > 0 ? 5 : 3)) {
+        boolean again = SURE > 0 && this.now - this.failAt < 8 + 7 * Math.min(4, this.fails); // that spot did not work: something else first
+        if (!first && !again && ready && gap < 6.5 && this.count(CartBot::cart, 9) > 0 && this.count(CartBot::rail, 9) > 0 && this.now - this.lastShot > (this.count(CartBot::cart, 9) > 0 ? 5 : 3)) {
             CartPlanner.Plan p = this.now % 2 == 0 || this.now - this.hitAt < 12 ? this.pick(gap) : null;
             if (p != null) {
                 this.idle = 0;
                 if (this.worth()) {
+                    this.replans = this.redraws = 0;
                     this.start(p, this.mixed ? this.planBow : this.bowKit);
                     this.perform();
                     return;
@@ -981,13 +1060,21 @@ public final class CartBot extends FightBase {
                 this.log(sb.toString());
             }
         }
-        if (this.melee.getValue() && gap < 3.1 && ready && this.now - this.hitAt > 11 && !this.me.method_6115() && this.strike(gap)) return;
+        if (this.melee.getValue() && gap < 3.1 && push && this.now - this.hitAt > 11 && !this.me.method_6115() && this.strike(gap)) return;
+        // the pause after a cart is for the crossbow: the next one hits harder
+        if (BOWS == 1 && this.mixed && this.xset && this.bar(CartBot::loaded) < 0 && this.now - this.hurtAt > 6 && (gap > 4.2 || this.me.method_6115() && gap > 2.8) && this.webOn(this.foe) == null && this.load()) {
+            this.doing = "Loading the crossbow";
+            this.watch(0.3, 0.8, 99);
+            if (gap < 4.0) this.go(this.away(), false);
+            else this.hover(5.0, false);
+            return;
+        }
         // the sword is the weapon between two carts; the crossbow is loaded when they fly back or stand far away
         boolean blade = ready || DUEL > 1 && this.now - this.hitAt > 15 && this.now - this.lastShot < BLADE && !this.me.method_6115();
         if (DUEL > 0 && this.melee.getValue() && gap < (ready || pure ? PRESS : blade ? 6.0 : 3.6) && this.life() > (gap > 4.0 ? 9.0 : 5.0) && Math.abs(this.me.method_23318() - this.foe.method_23318()) < (DUEL > 1 ? 2.6 : 1.6) && this.opening(gap) && this.duel(gap)) return;
         if (this.snipe(gap)) return;
         if (this.climb()) return;
-        if ((this.mixed ? this.xset && gap > LOADFAR || this.me.method_6115() : !this.bowKit) && this.load()) {
+        if ((this.mixed ? this.xset && gap > (BOWS > 0 ? 6.0 : LOADFAR) || this.me.method_6115() : !this.bowKit) && this.load()) {
             this.doing = "Loading the crossbow";
             if (gap > 5.5) this.ahead = null;
             else if (this.now % 3 == 0) {
@@ -1011,10 +1098,10 @@ public final class CartBot extends FightBase {
         if (this.planGain >= left - 0.5) return true; // takes the totem or the life
         boolean snare = this.webOn(this.foe) != null, popped = this.now - this.foePopAt < PRESSPOP && this.life() > 8.0;
         if ((snare || popped) && since >= (snare ? 6 : 12) && this.planGain > LEAST) return true; // they cannot get away, or have not recovered yet
-        if (since < REST) return false;
+        if (since < (BOWS > 0 && this.mixed && this.planBow ? 0.7 : 1.0) * REST) return false;
         if (this.mixed && this.planBow && !this.me.method_24828() && this.now - this.hurtAt < 9 && this.planGain > 5.0) return true; // in the air from their hit
         boolean open = this.now - this.hitAt < 14 || this.foe.method_6115() || !totem(this.foe.method_6079()) && !totem(this.foe.method_6047()) || this.me.method_23318() - this.foe.method_23318() > 1.5;
-        return open && this.planGain > 5.0 || since > PAUSE;
+        return open && this.planGain > 5.0 || since > (BOWS > 0 && this.mixed && this.planBow ? 0.6 : 1.0) * PAUSE;
     }
 
     /** The sword between the carts: in with a sprint hit, aside while the arm gets ready again, in again. */
@@ -1293,7 +1380,7 @@ public final class CartBot extends FightBase {
     private boolean offTheirRail(double gap) {
         if (SAVE <= 0 || gap > 8.0) return false;
         class_2338 f = this.me.method_24515(), worst = null;
-        double near = 2.5;
+        double near = SURE > 0 && gap < 3.2 ? 1.7 : 2.5; // with them this close it would hit them just as hard
         for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int y = -2; y <= 1; y++) {
             class_2338 q = f.method_10069(x, y, z);
             if (!CartPlanner.isRailBlock(q)) {
@@ -1301,7 +1388,7 @@ public final class CartBot extends FightBase {
                 continue;
             }
             int age = this.now - this.rails.computeIfAbsent(q.method_10062(), k -> this.now);
-            if (this.rail != null && q.equals(this.rail) || age < 2 || age > 7) continue;
+            if (this.rail != null && q.equals(this.rail) || age < (SURE > 0 ? 1 : 2) || age > (SURE > 0 && this.shooter() ? 11 : 7)) continue;
             double d = this.blastOf(q).method_1022(this.me.method_73189());
             if (d < near) {
                 near = d;
@@ -1312,7 +1399,8 @@ public final class CartBot extends FightBase {
         if (worst == null) return false;
         double way = this.yawTo(this.blastOf(worst)) + 180.0;
         for (double a : new double[]{0.0, 40.0, -40.0, 80.0, -80.0}) if (this.safe(way + a, 2.5, 3)) {
-            if (!this.me.method_6115()) this.take(FightBase::sword);
+            if (SURE > 0 && this.eating) this.eat(true); // the apple stays at the mouth
+            else if (!this.me.method_6115()) this.take(FightBase::sword);
             this.watch(0.3, 0.8, 99);
             this.go(way + a, true);
             this.doing = "Stepping away from their rail";
@@ -1359,7 +1447,8 @@ public final class CartBot extends FightBase {
         this.doing = this.life() <= 9.0 ? "Keeping away from " + this.name() : "Closing in on " + this.name();
         double flat = this.flat();
         if (flat > 9.0 || !this.sees() && flat > 3.0) {
-            double yaw = this.yawTo(this.foe.method_73189());
+            class_243 gone = this.hidden();
+            double yaw = this.yawTo(gone == null ? this.foe.method_73189() : gone);
             if (flat > 17.0 && this.sees() && this.life() > 14.0 && this.foe.method_24828() && this.now - this.pearlOut > 200) {
                 class_243 d = this.me.method_73189().method_1020(this.foe.method_73189()).method_1029().method_1021(4.0);
                 if (this.pearlTo(this.foe.method_73189().method_1031(d.field_1352, 0.0, d.field_1350))) {
@@ -1456,6 +1545,7 @@ public final class CartBot extends FightBase {
             if (this.now - this.switchedAt >= 5) this.slot(sword);
             else if (!sword(this.me.method_6047())) quick = true;
         }
+        if (SURE > 0) this.doing = "Sword fight with " + this.name();
         this.watch(0.45, 0.9, this.armDue(gap));
         this.go(this.yawTo(this.foe.method_73189()), true);
         if (gap < 1.2) this.fwd = this.run = false;
@@ -1520,7 +1610,22 @@ public final class CartBot extends FightBase {
     }
 
     /** The moments to go in with the sword: they have just used a cart, load, eat, or still fly from the last hit. Otherwise they only wait for us to come close. */
+    private int bladeAt = -100, bladeFrom = -100, stayAt = -100;
+
+    /** Going in or staying out is decided once and then kept for a moment. */
     private boolean opening(double gap) {
+        if (SURE <= 0) return this.openingNow(gap);
+        boolean runs = this.now - this.bladeAt <= 2, yes = this.openingNow(gap);
+        if (runs && !yes) yes = this.now - this.bladeFrom < 14 && !this.armed() && gap < 6.0;
+        if (!runs && yes && gap > 3.4) yes = this.now - this.stayAt > 10;
+        if (yes) {
+            if (!runs) this.bladeFrom = this.now;
+            this.bladeAt = this.now;
+        } else if (runs) this.stayAt = this.now;
+        return yes;
+    }
+
+    private boolean openingNow(double gap) {
         if (DUEL < 3 || this.pure() || this.webOn(this.foe) != null || this.now - this.foePopAt < PRESSPOP && this.life() > 8.0) return true;
         if (MELEE > 0 && gap < 5.0 && this.now - this.lastShot < PAUSE && this.now - this.hurtAt > 6 && !this.armed()) return true; // between two carts the sword keeps them busy
         return gap < 3.3 || this.now - this.theirShot < WINDOW || this.now - this.lastShot < WINDOW - 6 || this.foe.method_6115() || this.now - this.hitAt < 26 && this.now - this.hurtAt > 12;
@@ -1595,7 +1700,13 @@ public final class CartBot extends FightBase {
         return true;
     }
 
-    private int fleeSince = -1, lowSince = -1;
+    private int fleeSince = -1, lowSince = -1, climbUp;
+
+    /** Ticks this apple is already at the mouth. */
+    private int bites() {
+        return this.eating && this.me.method_6115() && apple(this.me.method_6030()) ? this.me.method_6048() : 0;
+    }
+
     private double fleeGap;
     private class_243 refuge;
     private int refugeAt;
@@ -1611,7 +1722,8 @@ public final class CartBot extends FightBase {
         int t = this.now - this.lowSince;
         if (t < 15) return false;
         this.doing = "Climbing out";
-        if (t % 40 < 15) {
+        if (SURE > 0 && t == 15) this.climbUp = this.now; // one way out: first the pearl, and if that finds no place, blocks until he is up
+        if (SURE > 0 ? this.climbUp > 0 && this.now - this.climbUp < 14 : t % 40 < 15) {
             double way = this.away();
             for (double a = 0.0; a < 360.0; a += 60.0) {
                 class_243 d = dir(way + a, 0.0);
@@ -1622,10 +1734,11 @@ public final class CartBot extends FightBase {
                 }
             }
         }
+        this.climbUp = 0;
         int s = this.bar(CartBot::block);
         if (s < 0) return false;
         this.slot(s);
-        this.look(this.me.method_36454(), 86.0, FAST);
+        this.look(this.me.method_36454(), 86.0, SURE > 0 ? 1.5 : FAST);
         if (this.me.method_24828()) this.jump = true;
         else if (this.me.method_18798().field_1351 < 0.12) {
             class_239 h = this.me.method_5745(4.5, 1.0F, false);
@@ -1655,6 +1768,13 @@ public final class CartBot extends FightBase {
             }
             return false;
         }
+        if (SURE > 0 && this.bites() > 6 && this.eat(true)) { // begun is begun: the apple is finished on the way out
+            this.doing = "Eating";
+            this.watch(0.3, 0.9, 99);
+            double back = this.away();
+            if (this.safe(back, 1.5, 3)) this.go(back, false);
+            return true;
+        }
         if (this.closing() && gap < 4.2 && this.trap(gap)) return true;
         this.doing = "Getting away";
         double way = this.away();
@@ -1666,8 +1786,8 @@ public final class CartBot extends FightBase {
             }
             if (this.refuge != null && this.pearlTo(this.refuge)) return true;
         }
-        if (gap > 7.0 && this.life() > 5.0) return false;
-        this.look(way, 4.0, FAST);
+        if (gap > 7.0 && this.life() > 5.0 || SURE > 0 && gap > 6.0) return false;
+        this.look(way, 4.0, SURE > 0 ? 1.4 : FAST);
         this.go(way, true);
         if (this.me.method_24828() && this.me.method_5624()) this.jump = true;
         return gap < 6.0;
