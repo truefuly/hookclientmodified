@@ -205,6 +205,7 @@ public abstract class FightBase extends Module {
         this.count();
         this.choose();
         this.track();
+        this.watchPops();
         this.countLooks();
         if (this.bag()) { // hands on the inventory: no keys
             this.press();
@@ -347,6 +348,41 @@ public abstract class FightBase extends Module {
 
     class_238 boxAt(class_243 feet) {
         return this.foe.method_5829().method_997(feet.method_1020(this.foe.method_73189()));
+    }
+
+    /** Cobweb this body hangs in, null = none. */
+    class_2338 webOn(class_1309 who) {
+        class_238 b = who.method_5829();
+        for (int y = (int) Math.floor(b.field_1322 + 0.01); y <= (int) Math.floor(b.field_1325 - 0.01); y++) for (int x = (int) Math.floor(b.field_1323 + 0.01); x <= (int) Math.floor(b.field_1320 - 0.01); x++) for (int z = (int) Math.floor(b.field_1321 + 0.01); z <= (int) Math.floor(b.field_1324 - 0.01); z++) {
+            class_2338 p = new class_2338(x, y, z);
+            if (this.world.method_8320(p).method_27852(net.minecraft.class_2246.field_10343)) return p;
+        }
+        return null;
+    }
+
+    private static long digAt;
+
+    /** A bot breaks a block right now: the game must not stop it because the mouse button is up. */
+    public static boolean digs() {
+        return System.nanoTime() - digAt < 150_000_000L;
+    }
+
+    void dig(class_2338 p, class_2350 side) {
+        digAt = System.nanoTime();
+        if (this.mc.field_1761.method_2902(p, side)) this.me.method_6104(class_1268.field_5808);
+    }
+
+    /** When the enemy lost a totem the last time. */
+    int foePopAt = -1000;
+    private int foeTotems;
+
+    private void watchPops() {
+        int n = this.foe == null ? 0 : (totem(this.foe.method_6079()) ? 1 : 0) + (totem(this.foe.method_6047()) ? 1 : 0);
+        if (this.foe != null && n < this.foeTotems && this.foe.method_6032() < 4.0F) {
+            this.foePopAt = this.now;
+            this.log("they popped");
+        }
+        this.foeTotems = n;
     }
 
     class_243 eye() {
@@ -588,6 +624,18 @@ public abstract class FightBase extends Module {
 
     /** Presses the keys that go this way in the world, whatever the view does. */
     void go(double yaw, boolean sprint) {
+        if (this.webAhead(yaw) && this.webOn(this.me) == null) { // never by itself into a cobweb: around it
+            double free = Double.NaN;
+            for (double a : new double[]{45.0, -45.0, 80.0, -80.0}) if (!this.webAhead(yaw + a) && this.safe(yaw + a, 1.0, 3)) {
+                free = yaw + a;
+                break;
+            }
+            if (Double.isNaN(free)) {
+                this.fwd = this.back = this.left = this.right = this.run = false;
+                return;
+            }
+            yaw = free;
+        }
         int k = (int) Math.floorMod(Math.round(wrap(yaw - this.me.method_36454()) / 45.0), 8);
         this.fwd = k == 0 || k == 1 || k == 7;
         this.back = k >= 3 && k <= 5;
@@ -595,6 +643,15 @@ public abstract class FightBase extends Module {
         this.left = k >= 5 && k <= 7;
         this.run = sprint && this.fwd;
         if (this.me.field_5976 && this.me.method_24828()) this.jump = true;
+    }
+
+    private boolean webAhead(double yaw) {
+        double a = Math.toRadians(yaw);
+        for (double d = 0.5; d <= 1.0; d += 0.5) {
+            class_2338 p = class_2338.method_49637(this.me.method_23317() - Math.sin(a) * d, this.me.method_23318() + 0.1, this.me.method_23321() + Math.cos(a) * d);
+            if (this.world.method_8320(p).method_27852(net.minecraft.class_2246.field_10343) || this.world.method_8320(p.method_10084()).method_27852(net.minecraft.class_2246.field_10343)) return true;
+        }
+        return false;
     }
 
     /** Ground all the way (or a small drop) and nothing that burns. */
@@ -846,6 +903,10 @@ public abstract class FightBase extends Module {
         if (this.bagScreen != null && this.mc.field_1755 != this.bagScreen) this.bagScreen = null; // closed by you or by the server
         if (this.bagScreen == null) {
             boolean behind = this.behind();
+            if (!this.jobs.isEmpty() && this.jobs.peek().dst == 40 && this.me.method_6115()) { // nothing is as urgent as the totem
+                this.use = this.eating = false;
+                this.mc.field_1761.method_2897(this.me);
+            }
             if (this.jobs.isEmpty() || this.mc.field_1755 != null && !behind || this.busy() || this.me.method_6115() || this.now < this.bagShut) return false;
             if (behind) { // your screen stays open: the same clicks at the same speed, without showing the inventory
                 Job j = this.jobs.poll();

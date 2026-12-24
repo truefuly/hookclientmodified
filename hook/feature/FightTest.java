@@ -104,12 +104,13 @@ final class FightTest {
     private static void kit(String kit, String who) {
         String[] bar = switch (kit) {
             case "cart" -> new String[]{SWORD, "crossbow[enchantments={quick_charge:3}]", "crossbow[enchantments={quick_charge:3}]", "rail 64", "tnt_minecart", "flint_and_steel", "cobblestone 64", "ender_pearl 16", "golden_apple 64"};
+            case "smp" -> new String[]{SWORD, "bow[enchantments={power:5,punch:1}]", "cobweb 64", "cobblestone 64", "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "arrow 64", "cooked_beef 64"};
             default -> new String[]{MACE, Boolean.parseBoolean(System.getProperty("hook.fight.shield", "true")) ? "shield[enchantments={unbreaking:3}]" : BREACH, SPEAR, "wind_charge 64", SWORD, "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "totem_of_undying"};
         };
         for (int i = 0; i < bar.length; i++) cmd("item replace entity " + who + " hotbar." + i + " with " + bar[i]);
         cmd("item replace entity " + who + " weapon.offhand with totem_of_undying");
         int n = 0;
-        for (int i = kit.equals("cart") ? 1 : 2; i < TOTEMS; i++) cmd("item replace entity " + who + " inventory." + n++ + " with totem_of_undying");
+        for (int i = kit.equals("mace") ? 2 : 1; i < TOTEMS; i++) cmd("item replace entity " + who + " inventory." + n++ + " with totem_of_undying");
         if (kit.equals("cart")) {
             cmd("item replace entity " + who + " inventory." + n++ + " with bow[enchantments={flame:1,power:5,punch:1}]");
             cmd("item replace entity " + who + " inventory." + n++ + " with arrow 64");
@@ -129,7 +130,7 @@ final class FightTest {
     }
 
     private static void make() {
-        for (int t = 1; t <= TIMES; t++) for (String kit : new String[]{"mace", "cart"}) for (int i = 0; i < FOES.length; i++) {
+        for (int t = 1; t <= TIMES; t++) for (String kit : new String[]{"mace", "cart", "smp"}) for (int i = 0; i < FOES.length; i++) {
             Fight f = new Fight(kit, FOES[i], GROUNDS[(i + (t - 1) * 3) % GROUNDS.length], t + Integer.getInteger("hook.fight.seed", 0));
             if (f.text().matches(RUNS)) LIST.add(f);
         }
@@ -168,7 +169,7 @@ final class FightTest {
     }
 
     private static FightBase bot(String kit) {
-        for (FightBase b : FightBase.ALL) if (b.getClass().getSimpleName().equals(kit.equals("cart") ? "CartBot" : "SpearMaceBot")) return b;
+        for (FightBase b : FightBase.ALL) if (b.getClass().getSimpleName().equals(kit.equals("mace") ? "SpearMaceBot" : "CartBot")) return b;
         return null;
     }
 

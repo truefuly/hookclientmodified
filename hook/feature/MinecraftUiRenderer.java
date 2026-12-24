@@ -288,6 +288,21 @@ extends UiRenderer {
         }
     }
 
+    /** A figure in the box x, y, w, h: one block is `block` high, it stands on the line `floor`. */
+    void figure(net.minecraft.class_10017 state, float x, float y, float w, float h, float block, float floor, float turn) {
+        this.barrier();
+        this.state.method_71059();
+        Matrix3x2fStack m = this.ctx.method_51448();
+        org.joml.Vector2f a = m.transformPosition(x, y, new org.joml.Vector2f()), b = m.transformPosition(x + w, floor, new org.joml.Vector2f()), e = m.transformPosition(x + w, y + h, new org.joml.Vector2f());
+        float k = (e.x - a.x) / w, size = block * k;
+        int x1 = Math.round(a.x), y1 = Math.round(a.y), x2 = Math.round(e.x), y2 = Math.round(e.y);
+        // the middle of the box is where the figure's origin goes, so shift its feet down to the floor line
+        float down = (b.y - (y1 + y2) / 2.0f) / size;
+        org.joml.Quaternionf tilt = new org.joml.Quaternionf().rotateX(0.16f);
+        org.joml.Quaternionf rot = new org.joml.Quaternionf().rotateZ((float) Math.PI).mul(tilt).rotateY(turn);
+        this.ctx.method_70856(state, size, new org.joml.Vector3f(0.0f, down, 0.0f), rot, new org.joml.Quaternionf(tilt).conjugate(), x1, y1, x2, y2);
+    }
+
     static class_2960 upload(UiTextureData var0) {
         Object object = var0.handle;
         if (object instanceof class_2960) {

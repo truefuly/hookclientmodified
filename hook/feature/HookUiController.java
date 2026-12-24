@@ -597,6 +597,7 @@ public final class HookUiController {
         this.glass(var1, var2, var3, var4, var5, this.d(22.0f), 4.1f);
         this.halloween.panelWeb(var1, var2, var3, var4, var5, this.u, this.time, this.hw * 0.8f, false);
         float var6 = Math.max(this.configs.visibility(), this.friends.visibility());
+        this.keepRoom();
         if (!(var6 >= 0.995f)) {
             var1.pushAlpha(1.0f - var6);
             float var7 = this.an("page", this.page != null ? 1.0f : 0.0f, 10.0f);
@@ -614,7 +615,14 @@ public final class HookUiController {
             if (var7 > 0.005f && this.pageShown != null) {
                 var1.pushAlpha(var7);
                 var1.pushTransform(var8 * (1.0f - UiEasing.inOut(var7)), 0.0f, 1.0f);
-                this.drawSettingsPage(var1, this.pageShown, var2, var3, var4, var5, var7 >= 0.5f);
+                if (BotRoom.isBot(this.pageShown)) {
+                    if (!this.tipHeld) this.tipRow = null;
+                    this.tipHeld = false;
+                    List<Module> bots = this.modules(Category.BOTS);
+                    float solid = Math.min(Math.min(var7, this.closing ? 0.0f : this.vis), 1.0f - var6);
+                    if (!bots.isEmpty()) this.pageMax = this.room.draw(var1, this.pageShown, bots, var2, var3, var4, var5, this.pageScroll, this.pageRect, var7 >= 0.5f, solid);
+                    if (var7 >= 0.5f) this.drawRowTip(var1);
+                } else this.drawSettingsPage(var1, this.pageShown, var2, var3, var4, var5, var7 >= 0.5f);
                 var1.popTransform();
                 var1.popAlpha();
             }
@@ -865,6 +873,58 @@ public final class HookUiController {
 
     final BlockPicker blockPicker = new BlockPicker(this);
     private final SettingTiles tiles = new SettingTiles(this);
+    /** The Bots tab has a page of its own. */
+    private final BotRoom room = new BotRoom(this);
+
+    SettingTiles tiles() { return this.tiles; }
+
+    float dt() { return this.dt; }
+
+    void tip(String text, float x, float y) {
+        this.tip = text;
+        this.tipX = x;
+        this.tipY = y;
+    }
+
+    void openBot(Module bot) {
+        this.page = bot;
+        this.editing = null;
+        this.listening = null;
+        UiAudio.play(UiAudio.Cue.TAB);
+    }
+
+    void toggleBot(Module bot) { this.toggleModule(bot); }
+
+    boolean resetArmed(Module m) { return m == this.resetArmed && System.currentTimeMillis() - this.resetArmedAt < 4000L; }
+
+    /** The first click asks, the second within four seconds resets. */
+    void reset(Module m) {
+        if (this.resetArmed(m)) {
+            m.resetSettings();
+            hook.Hook.INSTANCE.getSettingsManager().resetModule(m);
+            this.resetArmed = null;
+            UiAudio.play(UiAudio.Cue.CONFIRM);
+        } else {
+            this.resetArmed = m;
+            this.resetArmedAt = System.currentTimeMillis();
+            UiAudio.play(UiAudio.Cue.TICK);
+        }
+    }
+
+    /** In the Bots tab a bot is always open. */
+    private boolean inRoom() {
+        return this.tab == Category.BOTS && this.query.isEmpty() && (this.page == null || BotRoom.isBot(this.page));
+    }
+
+    private void keepRoom() {
+        if (this.page != null && BotRoom.isBot(this.page)) {
+            this.tab = Category.BOTS;
+            this.query = "";
+        }
+        if (this.page != null || !this.inRoom() || this.searchFocus) return;
+        List<Module> bots = this.modules(Category.BOTS);
+        if (!bots.isEmpty()) this.page = this.room.last(bots);
+    }
     /** Measures texts while the page is laid out. */
     private UiRenderer pen;
 
@@ -1367,7 +1427,7 @@ public final class HookUiController {
     }
 
     /** Word-wrapped lines of text that fit in width. */
-    private static List<String> wrap(UiRenderer r, String text, float width, float size) {
+    static List<String> wrap(UiRenderer r, String text, float width, float size) {
         List<String> out = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.split(" ")) {
@@ -2271,7 +2331,7 @@ public final class HookUiController {
                 this.closeColor();
             } else if (var6 == 1) {
                 this.blockPicker.close();
-            } else if (var5 == 3 && this.page != null) {
+            } else if (var5 == 3 && this.page != null && !this.inRoom()) {
                 this.closePage();
             }
             return true;
@@ -2291,6 +2351,7 @@ public final class HookUiController {
             this.sliding = null;
         }
         this.colorDrag = 0;
+        this.room.release();
         this.barDrag = null;
         this.friends.mouseReleased();
     }
@@ -2392,8 +2453,13 @@ public final class HookUiController {
             return true;
         }
         if (!(var3 && var1 == 70 || var1 == 47)) {
+            if ((var1 == 264 || var1 == 265) && this.page != null && this.inRoom()) {
+                Module next = this.room.next(this.modules(Category.BOTS), this.page, var1 == 264 ? 1 : -1);
+                if (next != this.page) this.openBot(next);
+                return true;
+            }
             if (var1 == 256) {
-                if (this.page != null) {
+                if (this.page != null && !this.inRoom()) {
                     this.closePage();
                 } else if (!this.query.isEmpty()) {
                     this.query = "";
@@ -2450,7 +2516,7 @@ public final class HookUiController {
         return false;
     }
 
-    private void startDrag() {
+    void startDrag() {
         this.dragging = true;
         this.grabX = this.mx - (double)(this.offX * this.u);
         this.grabY = this.my - (double)(this.offY * this.u);

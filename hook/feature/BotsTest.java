@@ -36,6 +36,94 @@ final class BotsTest {
     private record Run(String label, String bot, int most, String[] scene, String[][] settings, BooleanSupplier good) {
     }
 
+    /** hook.bots.room=true: every bot once in its page, the switch, a check box, a choice, a slider, turning and the arrow keys. */
+    private static boolean room() {
+        if (!(mc.field_1755 instanceof HookClickGuiScreen g)) {
+            if (ui > 60) say("UI room closes with Esc ok");
+            return ui > 60;
+        }
+        if (ui == 2 && System.getProperty("hook.bots.theme") != null) hook.module.modules.client.Hook.theme.setMode(UiPalette.valueOf(System.getProperty("hook.bots.theme")));
+        List<hook.module.Module> all = new ArrayList<>(ClientBots.BOTS);
+        all.addAll(FightBase.ALL);
+        int i = (ui - 40) / 24, t = (ui - 40) % 24;
+        if (ui < 40) return false;
+        if (i < all.size()) {
+            if (t == 0) g.testPage(all.get(i));
+            if (t == 6) shotIf(i == 0, "room_in");
+            if (t == 22) shot("room_" + all.get(i).getName().toString().replace(' ', '_'));
+            return false;
+        }
+        t = ui - 40 - all.size() * 24;
+        hook.module.Module cart = FightBase.ALL.get(1);
+        if (t == 0) g.testPage(cart);
+        if (t == 20) check("box", cart, "Cobwebs", g.testClick("Cobwebs", 0.95f, 0), "false");
+        if (t == 24) check("box back", cart, "Cobwebs", g.testClick("Cobwebs", 0.95f, 1), "true");
+        if (t == 28) check("choice", cart, "Kit", g.testClick("Kit", 0.95f, 0), "Bow|Crossbow.*");
+        if (t == 32) check("choice back", cart, "Kit", g.testClick("Kit", 0.7f, 0), "Automatic");
+        if (t == 36) check("slider", cart, "Fight Range", g.testClick("Fight Range", 0.8f, 0), "(8|9)[0-9].*");
+        if (t == 40) check("slider back", cart, "Fight Range", g.testClick("Fight Range", 0.5f, 1), "48.*");
+        if (t == 44) g.testPageScroll();
+        if (t == 60) shot("room_bottom");
+        if (t == 62) { g.method_25404(new net.minecraft.class_11908(265, 0, 0)); }
+        if (t == 84) shot("room_key_up");
+        if (t == 86) { g.testClick("Fight Range", 0.5f, 5); g.testTab(hook.module.Category.COMBAT); }
+        if (t == 100) shot("room_left");
+        if (t == 102) g.testTab(hook.module.Category.BOTS);
+        if (t == 125) shot("room_again");
+        // the mouse: over the column, turning the figure, a click on another bot
+        if (t == 127) mouse(618, 392);
+        if (t == 140) shot("room_hover");
+        if (t == 142) { mouse(740, 400); press(g, true); }
+        if (t == 146) mouse(860, 400);
+        if (t == 150) press(g, false);
+        if (t == 175) shot("room_turned");
+        if (t == 177) { mouse(618, 180); press(g, true); press(g, false); }
+        if (t == 200) shot("room_clicked");
+        if (t == 202) { cart.toggle(); g.testPage(cart); }
+        if (t == 230) { shot("room_on"); cart.toggle(); }
+        // pictures a second: this page against a plain tab
+        if (t == 290) say("UI room fps " + mc.method_47599());
+        if (t == 292) g.testTab(hook.module.Category.COMBAT);
+        if (t == 350) say("UI tab fps " + mc.method_47599());
+        if (t == 352) g.method_25404(new net.minecraft.class_11908(256, 0, 0));
+        if (t == 370) say("UI room closes with Esc" + (mc.field_1755 == null ? " ok" : " FAIL"));
+        return t > 372;
+    }
+
+    private static double mouseX, mouseY;
+
+    /** Where the hidden window thinks its mouse is, in pixels. */
+    private static void mouse(double x, double y) {
+        try {
+            for (String[] f : new String[][]{{"field_1795", "x"}, {"field_1794", "y"}}) {
+                var q = net.minecraft.class_312.class.getDeclaredField(f[0]);
+                q.setAccessible(true);
+                q.setDouble(mc.field_1729, f[1].equals("x") ? x : y);
+            }
+        } catch (ReflectiveOperationException e) {
+            say("UI room mouse FAIL " + e);
+        }
+        double s = mc.method_22683().method_4495();
+        mouseX = x / s;
+        mouseY = y / s;
+    }
+
+    private static void press(HookClickGuiScreen g, boolean down) {
+        var e = new net.minecraft.class_11909(mouseX, mouseY, new net.minecraft.class_11910(0, 0));
+        if (down) g.method_25402(e, false);
+        else g.method_25406(e);
+    }
+
+    private static void shotIf(boolean yes, String name) {
+        if (yes) shot(name);
+    }
+
+    private static void check(String what, hook.module.Module m, String name, boolean hit, String want) {
+        String v = "";
+        for (var s : m.getSettings()) if (name.equals(String.valueOf(s.getName()))) v = s instanceof hook.module.setting.BooleanSetting b ? String.valueOf(b.getValue()) : s instanceof hook.module.setting.NumberSetting n ? String.valueOf(n.getValue()) : s instanceof hook.module.setting.ModeSetting<?> k ? String.valueOf(k.getPossibleValues().get(k.getModeIndex())) : s instanceof hook.module.setting.ChoiceSetting q ? q.getModes().get(q.getIndex()) : "?";
+        say("UI room " + what + (hit && v.matches(want) ? " ok " : " FAIL ") + v);
+    }
+
     private static final boolean SHIELD = Boolean.parseBoolean(System.getProperty("hook.duel.shield", "true"));
     private static final String ARMOR = "item replace entity @s armor.head with netherite_helmet[enchantments={protection:4}]|item replace entity @s armor.chest with netherite_chestplate[enchantments={protection:4}]|item replace entity @s armor.legs with netherite_leggings[enchantments={" + (Boolean.parseBoolean(System.getProperty("hook.duel.blast", "true")) ? "blast_protection" : "protection") + ":4}]|item replace entity @s armor.feet with netherite_boots[enchantments={protection:4}]";
     private static final String FOE = "difficulty normal|tp SlamBot 0.5 200 12.5 180 0|attribute SlamBot max_health base set 1024|effect give SlamBot instant_health 1 20";
@@ -429,6 +517,7 @@ final class BotsTest {
         }
         if (ui == 1) mc.method_1507(new HookClickGuiScreen());
         if (ui == 5 && mc.field_1755 instanceof HookClickGuiScreen g) g.testTab(hook.module.Category.BOTS);
+        if (Boolean.getBoolean("hook.bots.room")) return room();
         if (ui == 40) shot("bots_menu");
         // hook.bots.own=true: only the pages of the client's own bots, top and bottom
         if (Boolean.getBoolean("hook.bots.own")) {
