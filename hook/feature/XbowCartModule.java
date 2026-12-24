@@ -187,6 +187,7 @@ public final class XbowCartModule extends Module {
             if (s >= 0) InventoryUtil.swap(s);
         }
         if (CartTest.ENABLED) CartTest.tick();
+        if (FightBase.anyOn()) return; // a fighting bot does its own carts
         try { this.preview = this.highlight.getValue() ? this.previewSpot(p) : null; } catch (Throwable t) { this.preview = null; }
         this.watchOwnRail(p);
         if (this.swapBackAt >= 0 && p.field_6012 >= this.swapBackAt && this.steps.isEmpty()) {
@@ -275,6 +276,7 @@ public final class XbowCartModule extends Module {
 
     @EventListener
     public void onPreItemUse(PreItemUseEvent event) {
+        if (FightBase.anyOn()) return; // a fighting bot does its own carts
         if (this.busy()) { event.cancel(); return; }
         // a held right-click fires this every tick: one cart per click, never two
         if (this.mc.field_1724 != null && this.mc.field_1724.field_6012 - this.lastStart < this.cooldown.getIntValue()

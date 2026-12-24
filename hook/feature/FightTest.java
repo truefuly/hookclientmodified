@@ -1,0 +1,506 @@
+package hook.feature;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import net.minecraft.class_1268;
+import net.minecraft.class_1297;
+import net.minecraft.class_1304;
+import net.minecraft.class_1799;
+import net.minecraft.class_1802;
+import net.minecraft.class_2246;
+import net.minecraft.class_2338;
+import net.minecraft.class_243;
+import net.minecraft.class_310;
+import net.minecraft.class_318;
+import net.minecraft.class_3218;
+import net.minecraft.class_3222;
+import net.minecraft.class_746;
+import net.minecraft.server.MinecraftServer;
+
+/** Tests only (-Dhook.carttest.only=fights): the Spear Mace Bot and the Cart Bot against scripted players with the same gear, real health and totems. */
+final class FightTest {
+    private static final String RUNS = System.getProperty("hook.fight.runs", "mace-.*");
+    private static final int LONG = Integer.getInteger("hook.fight.ticks", 1600), TOTEMS = Integer.getInteger("hook.fight.totems", 5), TIMES = Integer.getInteger("hook.fight.times", 1);
+    private static final boolean LOG = Boolean.getBoolean("hook.duel.log");
+    private static final String[] FOES = {"rush", "crit", "space", "circle", "jump", "still", "shield", "flee", "mace", "cart"};
+    private static final int[] GROUNDS = {1, 4, 2, 1, 4, 5, 1, 4, 1, 1};
+
+    private record Fight(String kit, String foe, int ground, int seed) {
+        String text() {
+            return this.kit + "-" + this.foe + "-g" + this.ground + "-" + this.seed;
+        }
+    }
+
+    private static final List<Fight> LIST = new ArrayList<>();
+    private static class_310 mc;
+    private static int clock, run, at, won, done;
+    private static Random dice = new Random(1);
+    private static volatile boolean live;
+    // server side
+    private static int tick, mePops, foePops, side = 1, sideFor, reset, foeRefill, stage, stageAt, away, near, bareTicks, stuck, lastWalkSide;
+    private static volatile boolean foeDead, meDead;
+    private static float foeHp = -1, meHp = -1, dealt, taken, biggest;
+    private static int hits, foeHits;
+    private static boolean swing, wasSprint, hooked;
+    private static class_3222 last;
+    private static final double[][] seen = new double[8][3];
+    private static final java.util.Map<String, Integer> why = new java.util.TreeMap<>();
+    private static int walk, walkSide;
+
+    private FightTest() {
+    }
+
+    private static void say(String t) {
+        System.out.println("CARTTEST FIT " + t);
+    }
+
+    private static void cmd(String c) {
+        if (mc.method_1562() != null) mc.method_1562().method_45730(c);
+    }
+
+    private static void all(String list) {
+        for (String c : list.split("\\|")) if (!c.isBlank()) cmd(c);
+    }
+
+    private static class_3222 foe(MinecraftServer srv) {
+        return srv.method_3760().method_14566("SlamBot");
+    }
+
+    private static String armor(String who, boolean blast) {
+        String out = "";
+        String[][] parts = {{"head", "helmet"}, {"chest", "chestplate"}, {"legs", "leggings"}, {"feet", "boots"}};
+        for (String[] p : parts) out += "|item replace entity " + who + " armor." + p[0] + " with netherite_" + p[1] + "[enchantments={" + (blast && p[0].equals("legs") ? "blast_protection" : "protection") + ":4,unbreaking:3" + (p[0].equals("feet") ? ",feather_falling:4" : "") + "}]";
+        return out;
+    }
+
+    private static final String SWORD = "netherite_sword[enchantments={sharpness:5,knockback:1}]", MACE = "mace[enchantments={density:5,wind_burst:1}]", BREACH = "mace[enchantments={breach:4,wind_burst:1}]", SPEAR = "netherite_spear[enchantments={lunge:3,sharpness:5}]";
+
+    private static void kit(String kit) {
+        String[] bar = switch (kit) {
+            case "cart" -> new String[]{SWORD, "crossbow[enchantments={quick_charge:3}]", "crossbow[enchantments={quick_charge:3}]", "rail 64", "tnt_minecart", "flint_and_steel", "cobblestone 64", "ender_pearl 16", "golden_apple 64"};
+            default -> new String[]{MACE, BREACH, SPEAR, "wind_charge 64", SWORD, "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "totem_of_undying"};
+        };
+        for (int i = 0; i < bar.length; i++) cmd("item replace entity @s hotbar." + i + " with " + bar[i]);
+        cmd("item replace entity @s weapon.offhand with totem_of_undying");
+        int n = 0;
+        for (int i = kit.equals("cart") ? 1 : 2; i < TOTEMS; i++) cmd("item replace entity @s inventory." + n++ + " with totem_of_undying");
+        if (kit.equals("cart")) {
+            cmd("item replace entity @s inventory." + n++ + " with bow[enchantments={flame:1,power:5,punch:1}]");
+            cmd("item replace entity @s inventory." + n++ + " with arrow 64");
+            cmd("item replace entity @s inventory." + n++ + " with shulker_box[container=[" + shulker() + "]]");
+            cmd("item replace entity @s inventory." + n++ + " with cobweb 64");
+            while (n < 27) cmd("item replace entity @s inventory." + n++ + " with tnt_minecart");
+        } else {
+            cmd("item replace entity @s inventory." + n++ + " with wind_charge 64");
+            cmd("item replace entity @s inventory." + n++ + " with cooked_beef 64");
+        }
+    }
+
+    private static String shulker() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 27; i++) b.append(i == 0 ? "" : ",").append("{slot:").append(i).append(",item:{id:").append(i < 24 ? "tnt_minecart" : i == 24 ? "golden_apple,count:64" : i == 25 ? "arrow,count:64" : "rail,count:64").append("}}");
+        return b.toString();
+    }
+
+    private static void make() {
+        for (int t = 1; t <= TIMES; t++) for (String kit : new String[]{"mace", "cart"}) for (int i = 0; i < FOES.length; i++) {
+            Fight f = new Fight(kit, FOES[i], GROUNDS[(i + (t - 1) * 3) % GROUNDS.length], t + Integer.getInteger("hook.fight.seed", 0));
+            if (f.text().matches(RUNS)) LIST.add(f);
+        }
+    }
+
+    static void tick(class_310 client) {
+        mc = client;
+        class_746 p = mc.field_1724;
+        if (p == null || mc.field_1687 == null) return;
+        if (at == 0 && !p.method_5805()) {
+            p.method_7331();
+            return;
+        }
+        clock++;
+        mc.field_1690.field_1837 = false;
+        try {
+            step(p);
+        } catch (Throwable t) {
+            t.printStackTrace();
+            say("FAIL test error " + t);
+            at = 0;
+            run++;
+        }
+    }
+
+    private static FightBase bot(String kit) {
+        for (FightBase b : FightBase.ALL) if (b.getClass().getSimpleName().equals(kit.equals("cart") ? "CartBot" : "SpearMaceBot")) return b;
+        return null;
+    }
+
+    private static void step(class_746 p) {
+        if (clock == 1) make();
+        if (clock == 40) all("gamemode creative|difficulty peaceful|time set day|weather clear|gamerule spawn_mobs false|effect clear @s|tp @s 0.5 202 0.5 0 0|forceload add -48 -48 48 48");
+        if (clock == 80) all("fill -20 199 -20 20 199 45 smooth_stone|playerspawn SlamBot at 0.5 200 20.5");
+        if (clock == 120) cmd("gamemode survival SlamBot");
+        if (clock < 140) return;
+        MinecraftServer srv = mc.method_1576();
+        if (srv == null) return;
+        if (!hooked) {
+            hooked = true;
+            net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.START_SERVER_TICK.register(FightTest::server);
+            if (LOG) net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((a, w, hand, e, hr) -> {
+                if (!w.method_8608() && !a.method_5477().getString().equals("SlamBot")) say(String.format(Locale.ROOT, "  %d server: %s charge %.2f fall %.1f sprint %b ground %b his hurt time %d", tick, a.method_6047().method_7909(), a.method_7261(0.5F), a.field_6017, a.method_5624(), a.method_24828(), e.field_6008));
+                return net.minecraft.class_1269.field_5811;
+            });
+        }
+        if (run >= LIST.size()) {
+            if (run == 9999) return;
+            say("DONE won " + won + "/" + done);
+            System.out.println("CARTTEST DONE fights ok=" + won + "/" + done);
+            run = 9999;
+            mc.method_1592();
+            return;
+        }
+        Fight f = LIST.get(run);
+        FightBase bot = bot(f.kit);
+        at++;
+        String behind = System.getProperty("hook.fight.screen", ""); // chat or pause: the bot fights while you are in there
+        if (behind.isEmpty()) {
+            if (mc.field_1755 instanceof net.minecraft.class_433) mc.method_1507(null);
+        } else if (mc.field_1755 == null && live) mc.method_1507(behind.equals("chat") ? new net.minecraft.class_408("hello", false) : new net.minecraft.class_433(true));
+        if (at == 1) {
+            live = false;
+            dice = new Random(f.seed * 7919L + f.foe.hashCode());
+            all("execute in overworld run tp @s 0.5 230 0.5 0 0|gamemode creative|kill @e[type=!player]|clear @s|effect clear @s|difficulty peaceful");
+            if (foe(srv) == null) all("playerspawn SlamBot at 0.5 230 12.5");
+        }
+        if (at == 8) SparringTest.ground(f.ground);
+        if (at > 8 && at < 20 && !SparringTest.ground) at--;
+        if (at == 22) {
+            all("fill -45 200 -45 -45 245 45 barrier|fill 45 200 -45 45 245 45 barrier|fill -45 200 -45 45 245 -45 barrier|fill -45 200 45 45 245 45 barrier");
+            all("difficulty normal|gamerule natural_health_regeneration true|gamemode survival|gamemode survival SlamBot|clear SlamBot|effect clear SlamBot|kill @e[type=!player]");
+            boolean blast = f.kit.equals("cart") || f.foe.equals("cart");
+            all(armor("@s", blast).substring(1));
+            all(armor("SlamBot", blast).substring(1));
+            kit(f.kit);
+            int y = f.ground == 4 ? 206 : 200;
+            if (Boolean.getBoolean("hook.fight.low")) for (int i = 0; i < 27; i++) cmd("execute if items entity @s inventory." + i + " minecraft:tnt_minecart run item replace entity @s inventory." + i + " with air");
+            if (Boolean.getBoolean("hook.fight.rain")) all("weather rain|gamerule max_block_modifications 200000|fillbiome -40 192 -40 40 216 40 jungle");
+            all("tp @s 0.5 " + y + " 0.5 0 0|tp SlamBot 0.5 " + y + " 13.5 180 0|attribute @s max_health base set 20|attribute SlamBot max_health base set 20|effect give @s instant_health 1 20|effect give SlamBot instant_health 1 20|effect give @s saturation 1 20|effect give SlamBot saturation 1 20");
+        }
+        if (at < 60) return;
+        int t = at - 60;
+        if (t == 0) {
+            mePops = foePops = hits = foeHits = bareTicks = stuck = walk = walkSide = 0;
+            dealt = taken = biggest = 0;
+            foeHp = meHp = -1;
+            tick = stage = reset = foeRefill = away = near = 0;
+            foeDead = meDead = swing = false;
+            why.clear();
+            last = null;
+            say("start " + f.text());
+            live = true;
+            if (bot != null && !bot.isEnabled()) bot.toggle();
+        }
+        String film = System.getProperty("hook.duel.film", "");
+        if (!film.isEmpty()) {
+            int first = Integer.parseInt(film.split("-")[0]), every = Integer.parseInt(film.split("-")[1]);
+            if (t >= first && t < first + every * 40 && (t - first) % every == 0) class_318.method_22690(mc.field_1697, String.format("film_%s_%04d.png", f.text(), t), mc.method_1522(), 1, msg -> { });
+        }
+        if (t % 100 == 50 && bot != null) say(String.format(Locale.ROOT, "  %d on=%b %s | hp %.0f food %d at %.1f %.1f %.1f", t, bot.isEnabled(), bot.live(), p.method_6032(), p.method_7344().method_7586(), p.method_23317(), p.method_23318(), p.method_23321()));
+        if (!p.method_5805()) meDead = true;
+        if (t < 20 || !meDead && !foeDead && t < LONG) return;
+        live = false;
+        boolean win = foeDead && !meDead || !meDead && foePops > mePops;
+        done++;
+        if (win) won++;
+        say((win ? "WON  " : meDead || mePops > foePops ? "LOST " : "EVEN ") + String.format(Locale.ROOT, "%s after %.0f s: pops %d/%d%s dealt %.0f in %d (best %.0f) taken %.0f in %d, bare %d, sideways %d%% | %s | %s", f.text(), t / 20.0, foePops, mePops, foeDead ? " KILLED" : meDead ? " DIED" : "", dealt, hits, biggest, taken, foeHits, bareTicks,
+            walkSide * 100 / Math.max(1, walk), bot == null ? "" : bot.testState(), why));
+        if (bot != null && bot.isEnabled()) bot.toggle();
+        if (mc.field_1755 != null) mc.method_1507(null);
+        if (meDead) p.method_7331();
+        at = 0;
+        run++;
+    }
+
+    // ------------------------------------------------------------------ on the server: the other player
+
+    private static void run(MinecraftServer srv, String c) {
+        srv.method_3734().method_44252(srv.method_3739().method_9217(), "player SlamBot " + c);
+    }
+
+    private static class_3222 me(MinecraftServer srv) {
+        for (class_3222 p : srv.method_3760().method_14571()) if (!p.method_5477().getString().equals("SlamBot")) return p;
+        return null;
+    }
+
+    private static void push(class_3222 b, double strength, double x, double z) {
+        double l = Math.max(1.0E-4, Math.hypot(x, z));
+        class_243 v = b.method_18798();
+        b.method_18800(v.field_1352 / 2 - x / l * strength, b.method_24828() ? Math.min(0.4, v.field_1351 / 2 + strength) : v.field_1351, v.field_1350 / 2 - z / l * strength);
+    }
+
+    private static void server(MinecraftServer srv) {
+        if (!live) return;
+        class_3222 b = foe(srv), me = me(srv);
+        if (b == null || me == null || !b.method_5805() || !me.method_5805()) {
+            if (b == null || !b.method_5805()) foeDead = true;
+            else meDead = true;
+            return;
+        }
+        if (last != null && last != b && tick > 5) { // died and came back
+            foeDead = true;
+            return;
+        }
+        last = b;
+        tick++;
+        Fight f = LIST.get(Math.min(run, LIST.size() - 1));
+        float hp = b.method_6032() + b.method_6067(), mine = me.method_6032() + me.method_6067();
+        class_1799 totem = new class_1799(class_1802.field_8288);
+        // pops: the other player has his totems in the back of his mind, mine are real ones
+        if (foeRefill > 0 && --foeRefill == 0) b.method_6122(class_1268.field_5810, totem);
+        if (tick == 1) b.method_6122(class_1268.field_5810, totem);
+        if (tick > 2 && foeRefill == 0 && b.method_6079().method_7960()) {
+            foePops++;
+            why.merge("foe " + cause(b, b), 1, Integer::sum);
+            if (LOG) say("  " + tick + " HE POPS by " + cause(b, b));
+            if (foePops < TOTEMS) foeRefill = 5 + dice.nextInt(6);
+            else foeRefill = 1 << 20;
+        }
+        int have = 0;
+        for (int i = 0; i < me.method_31548().method_5439(); i++) if (me.method_31548().method_5438(i).method_31574(class_1802.field_8288)) have++;
+        int pops = TOTEMS - have;
+        if (tick > 5 && pops > mePops) {
+            why.merge("me " + cause(me, b), pops - mePops, Integer::sum);
+            if (LOG) say("  " + tick + " I POP by " + cause(me, b));
+            mePops = pops;
+        }
+        if (!me.method_6079().method_31574(class_1802.field_8288) && !me.method_6047().method_31574(class_1802.field_8288)) bareTicks++;
+        if (foeHp >= 0 && hp < foeHp - 0.01F) {
+            float d = foeHp - hp;
+            dealt += d;
+            hits++;
+            biggest = Math.max(biggest, d);
+            String by = cause(b, b);
+            if (LOG) say(String.format(Locale.ROOT, "  %d hits him %.1f (%s) hp %.1f fall %.1f", tick, d, by, hp, me.field_6017));
+            // players without a client get no push from a hit: the same pushes as in the game
+            if (by.startsWith("player") || by.startsWith("mace") || by.startsWith("spear")) {
+                push(b, 0.4, me.method_23317() - b.method_23317(), me.method_23321() - b.method_23321());
+                double yaw = Math.toRadians(me.method_36454());
+                if (wasSprint) push(b, 0.5, Math.sin(yaw), -Math.cos(yaw));
+            }
+        }
+        if (meHp >= 0 && mine < meHp - 0.01F) {
+            taken += meHp - mine;
+            foeHits++;
+            if (LOG) say(String.format(Locale.ROOT, "  %d got %.1f (%s) hp %.1f", tick, meHp - mine, cause(me, b), mine));
+        }
+        foeHp = hp;
+        meHp = mine;
+        wasSprint = me.method_5624();
+        double real = Math.hypot(me.method_23317() - b.method_23317(), me.method_23321() - b.method_23321());
+        if (me.method_24828() && real > 4 && real < 14) {
+            class_243 v = me.method_60478();
+            double speed = v.method_37267();
+            if (speed > 0.08) {
+                walk++;
+                double cross = (v.field_1352 * (b.method_23321() - me.method_23321()) - v.field_1350 * (b.method_23317() - me.method_23317())) / speed / real;
+                if (Math.abs(cross) > 0.35) walkSide++;
+            }
+        }
+        // an apple in time, like a player with a full kit
+        if (hp < 8 && tick % 45 == 0) {
+            b.method_6092(new net.minecraft.class_1293(net.minecraft.class_1294.field_5924, 100, 1));
+            b.method_6092(new net.minecraft.class_1293(net.minecraft.class_1294.field_5898, 2400, 0));
+        }
+        think(srv, b, me, f, real);
+    }
+
+    private static String cause(class_3222 who, class_3222 foe) {
+        var d = who.method_6081();
+        return d == null ? "?" : d.method_5525() + (d.method_5529() == null ? "" : d.method_5529() == who ? " by himself" : "");
+    }
+
+    private static void hold(class_3222 b, net.minecraft.class_1792 item, String enchantment, int level) {
+        if (b.method_6047().method_31574(item)) return;
+        class_1799 s = new class_1799(item);
+        if (enchantment != null) {
+            var reg = b.method_51469().method_30349().method_30530(net.minecraft.class_7924.field_41265);
+            for (String e : enchantment.split(",")) reg.method_10223(net.minecraft.class_2960.method_60656(e)).ifPresent(x -> s.method_7978(x, e.equals("knockback") ? 1 : level));
+        }
+        b.method_6122(class_1268.field_5808, s);
+    }
+
+    private static void think(MinecraftServer srv, class_3222 b, class_3222 me, Fight f, double real) {
+        // what he sees is three ticks old, his hits come a tick later
+        double[] now = seen[tick % 8], old = seen[(tick + 5) % 8];
+        now[0] = me.method_23317();
+        now[1] = me.method_23320();
+        now[2] = me.method_23321();
+        if (tick < 12) return;
+        double px = old[0] + (now[0] - old[0]) * 0.7, pz = old[2] + (now[2] - old[2]) * 0.7;
+        String mode = f.foe;
+        double dx = old[0] - b.method_23317(), dz = old[2] - b.method_23321(), dist = Math.max(0, Math.hypot(dx, dz) - 0.3);
+        boolean ground = b.method_24828(), falling = !ground && b.field_6017 > 0;
+        if (mode.equals("mace") && mace(srv, b, me, real, ground, px, old[1], pz)) return;
+        if (mode.equals("cart")) carts(srv, b, me, real);
+        hold(b, class_1802.field_22022, "sharpness,knockback", 5);
+        run(srv, String.format(Locale.ROOT, "look at %.3f %.3f %.3f", px, old[1] - 0.35, pz));
+        float charge = b.method_7261(0.5F);
+        double up = me.method_23318() - b.method_23318();
+        if (--sideFor <= 0) {
+            side = -side;
+            sideFor = 8 + dice.nextInt(16);
+        }
+        String step = "forward", across = "";
+        boolean sprint = true, hit = charge >= 0.96F && b.method_33571().method_1022(new class_243(px, Math.max(old[1] - 1.6, Math.min(old[1], b.method_23320())), pz)) <= 3.2, jump = false;
+        if (reset > 0) {
+            reset--;
+            sprint = false;
+            step = mode.equals("space") ? "backward" : "";
+        } else switch (mode) {
+            case "crit" -> {
+                jump = ground && charge >= 0.4F && charge < 0.75F && dist < 4.2;
+                if (falling && charge > 0.85F) sprint = false;
+                if (!ground) hit &= falling && !b.method_5624();
+                else if (charge < 0.99F) hit = false;
+            }
+            case "space" -> {
+                across = side > 0 ? "left" : "right";
+                if (charge < 0.7F) {
+                    step = dist < 3.2 ? "backward" : dist > 3.9 ? "forward" : "";
+                    sprint = step.equals("forward");
+                }
+            }
+            case "circle" -> {
+                across = (tick / 60) % 2 == 0 ? "left" : "right";
+                step = real > 3.6 ? "forward" : real < 2.4 ? "backward" : "";
+            }
+            case "jump" -> jump = ground;
+            case "still" -> {
+                step = real > 4.5 ? "forward" : "";
+                sprint = false;
+            }
+            case "shield" -> {
+                hit &= tick % 50 > 38;
+                sprint = real > 5;
+                if (b.method_6079().method_7960() || !b.method_6079().method_31574(class_1802.field_8288)) { }
+            }
+            case "cart" -> {
+                across = side > 0 ? "left" : "right";
+                step = real > 5.0 ? "forward" : real < 3.6 ? "backward" : "";
+                sprint = step.equals("forward");
+            }
+            default -> {
+                if (dist < 3.5) across = side > 0 ? "left" : "right";
+                if (dist < 1.2) step = "";
+            }
+        }
+        if (mode.equals("flee") && (near = real < 5 ? near + 1 : near) > 50) {
+            // runs off, turns around a moment later
+            if (++away > 70) away = near = 0;
+            run(srv, String.format(Locale.ROOT, "look at %.3f %.3f %.3f", b.method_23317() * 2 - px, old[1], b.method_23321() * 2 - pz));
+            step = "forward";
+            sprint = true;
+            hit = false;
+        }
+        if (mode.equals("shield")) {
+            if (tick % 50 <= 38) hold(b, class_1802.field_8255, null, 0);
+            if (real < 7 && tick % 50 == 0) run(srv, "use continuous");
+            if (tick % 50 == 39) run(srv, "stop");
+        }
+        if (swing) {
+            swing = false;
+            run(srv, "attack once");
+        }
+        jump |= ground && b.field_5976;
+        // cannot get to him from down there (or up there)
+        boolean reaches = b.method_33571().method_1022(new class_243(px, Math.max(old[1] - 1.6, Math.min(old[1], b.method_23320())), pz)) <= 3.2;
+        stuck = !reaches && me.method_24828() && !mode.equals("flee") ? stuck + 1 : reaches ? 0 : stuck;
+        if (stuck > 60) { // his pearl
+            stuck = 0;
+            b.method_5859(me.method_23317() + 0.8, me.method_23318() + 0.1, me.method_23321() + 0.8);
+            b.method_64397((class_3218) b.method_51469(), b.method_51469().method_48963().method_48827(), 5);
+        }
+        run(srv, "move");
+        if (!step.isEmpty()) run(srv, "move " + step);
+        if (!across.isEmpty()) run(srv, "move " + across);
+        run(srv, sprint && step.equals("forward") ? "sprint" : "unsprint");
+        if (jump) run(srv, "jump once");
+        if (hit && !swing && dice.nextInt(100) < 65) {
+            swing = true;
+            reset = 3 + dice.nextInt(2);
+        }
+    }
+
+    /** Up with a wind charge every few seconds, down with the mace. */
+    private static boolean mace(MinecraftServer srv, class_3222 b, class_3222 me, double real, boolean ground, double px, double py, double pz) {
+        if (stage == 0) {
+            if (!ground || real > 9 || tick - stageAt < 50 + dice.nextInt(30)) return false;
+            stage = 1;
+            stageAt = tick;
+            run(srv, "stop");
+            hold(b, class_1802.field_49098, null, 0);
+            run(srv, "look down");
+            return true;
+        }
+        if (stage == 1) {
+            run(srv, "move forward");
+            if (tick - stageAt == 2) run(srv, "jump once");
+            if (tick - stageAt == 3) run(srv, "use once");
+            if (tick - stageAt >= 5) {
+                stage = 2;
+                run(srv, "sprint");
+            }
+            return true;
+        }
+        if (stage == 2) {
+            hold(b, class_1802.field_49814, "density,wind_burst", 5 > 0 ? 3 : 0);
+            run(srv, String.format(Locale.ROOT, "look at %.3f %.3f %.3f", px, py - 0.5, pz));
+            run(srv, "move");
+            run(srv, real > 0.6 ? "move forward" : "move");
+            double reach = b.method_33571().method_1022(new class_243(px, py - 0.3, pz));
+            if (b.field_6017 > 1.5 && reach < 2.9) {
+                run(srv, "attack once");
+                stage = 3;
+                stageAt = tick;
+            } else if (ground && tick - stageAt > 8 || tick - stageAt > 80) {
+                stage = 0;
+                stageAt = tick;
+            }
+            return true;
+        }
+        if (tick - stageAt > 3) {
+            stage = b.method_24828() ? 0 : 2;
+            stageAt = tick;
+        }
+        return true;
+    }
+
+    private static net.minecraft.class_1701 cart;
+    private static int cartAt;
+
+    /** A cart next to the player now and then; the arrow comes a moment later. */
+    private static void carts(MinecraftServer srv, class_3222 b, class_3222 me, double real) {
+        class_3218 w = b.method_51469();
+        if (cart != null && tick - cartAt >= 7) {
+            if (!cart.method_31481()) {
+                net.minecraft.class_1667 a = new net.minecraft.class_1667(w, cart.method_23317(), cart.method_23318() + 1.4, cart.method_23321(), new class_1799(class_1802.field_8107), null);
+                a.method_7432(b);
+                a.method_5639(20);
+                a.method_18800(0, -2.6, 0);
+                w.method_8649(a);
+            }
+            cart = null;
+            return;
+        }
+        if (cart != null || tick - cartAt < 55 + dice.nextInt(20) || real > 6 || real < 2.5 || !b.method_6057(me)) return;
+        double k = 1.3 / Math.max(0.1, real);
+        class_2338 at = class_2338.method_49637(me.method_23317() + (b.method_23317() - me.method_23317()) * k, me.method_23318() + 0.2, me.method_23321() + (b.method_23321() - me.method_23321()) * k);
+        if (!w.method_8320(at).method_26215() && !w.method_8320(at).method_27852(class_2246.field_10167) || w.method_8320(at.method_10074()).method_26215()) return;
+        w.method_8501(at, class_2246.field_10167.method_9564());
+        cart = new net.minecraft.class_1701(net.minecraft.class_1299.field_6053, w);
+        cart.method_5814(at.method_10263() + 0.5, at.method_10264() + 0.0625, at.method_10260() + 0.5);
+        w.method_8649(cart);
+        cartAt = tick;
+    }
+}

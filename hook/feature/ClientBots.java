@@ -129,6 +129,7 @@ public final class ClientBots {
         @Override
         public void onEnable() {
             if (!started) return;
+            if (this.bot instanceof hook.bots.categories.bots.CrystalPvpBot || this.bot instanceof hook.bots.categories.bots.SwordPvpBot) for (FightBase f : FightBase.ALL) if (f.isEnabled()) f.toggle();
             this.bot.setEnabled(true);
         }
 
@@ -178,7 +179,10 @@ public final class ClientBots {
             System.err.println("Hook: the bots could not be loaded");
             t.printStackTrace(System.err);
         }
-        return new ArrayList<>(BOTS);
+        List<Module> all = new ArrayList<>(BOTS);
+        all.add(new SpearMaceBot());
+        all.add(new CartBot());
+        return all;
     }
 
     /** The theme color, dark enough for the white text on the bots' own buttons. */
@@ -222,8 +226,13 @@ public final class ClientBots {
 
     /** The crystal bot handles its totems itself, so the totem modules leave them alone. */
     static boolean totemsTaken() {
-        for (Bot b : BOTS) if (b.bot instanceof hook.bots.categories.bots.CrystalPvpBot) return b.bot.isEnabled();
-        return false;
+        for (Bot b : BOTS) if (b.bot instanceof hook.bots.categories.bots.CrystalPvpBot && b.bot.isEnabled()) return true;
+        return FightBase.anyOn();
+    }
+
+    /** Only one of them can fight at a time. */
+    static void stopFighters() {
+        for (Bot b : BOTS) if (b.isEnabled() && (b.bot instanceof hook.bots.categories.bots.CrystalPvpBot || b.bot instanceof hook.bots.categories.bots.SwordPvpBot)) b.toggle();
     }
 
     private ClientBots() {

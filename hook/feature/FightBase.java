@@ -1,0 +1,956 @@
+package hook.feature;
+
+import hook.event.EventListener;
+import hook.event.events.Render3DEvent;
+import hook.event.events.TickEvent;
+import hook.manager.Friends;
+import hook.module.Category;
+import hook.module.Module;
+import hook.module.setting.BindSetting;
+import hook.module.setting.BooleanSetting;
+import hook.module.setting.NumberSetting;
+import hook.module.setting.Setting;
+import hook.utils.MouseTurn;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.Predicate;
+import net.minecraft.class_638;
+import net.minecraft.class_746;
+import net.minecraft.class_2338;
+import net.minecraft.class_2350;
+import net.minecraft.class_7923;
+import net.minecraft.class_2846;
+import net.minecraft.class_1268;
+import net.minecraft.class_1294;
+import net.minecraft.class_1297;
+import net.minecraft.class_1304;
+import net.minecraft.class_1309;
+import net.minecraft.class_1569;
+import net.minecraft.class_1657;
+import net.minecraft.class_1713;
+import net.minecraft.class_1792;
+import net.minecraft.class_1799;
+import net.minecraft.class_1802;
+import net.minecraft.class_3959;
+import net.minecraft.class_2680;
+import net.minecraft.class_238;
+import net.minecraft.class_3965;
+import net.minecraft.class_239;
+import net.minecraft.class_243;
+
+/** What the Spear Mace Bot and the Cart Bot share: the enemy, a hand on the mouse, walking like a person, the inventory and staying alive. */
+public abstract class FightBase extends Module {
+    static final List<FightBase> ALL = new ArrayList<>();
+    static final boolean LOG = Boolean.getBoolean("hook.duel.log");
+    final transient UiGlyph tile;
+    private final transient Map<Setting, String> topics = new LinkedHashMap<>();
+    private transient List<Setting> tuning = new ArrayList<>();
+    private transient BooleanSetting more;
+
+    final NumberSetting range = num("Fight Range", 8, 96, 48, 1, "How far away a player may be");
+    final BooleanSetting strafe = flag("Strafe", true, "Goes left and right in short bursts, like a person does");
+    final BooleanSetting mobs = flag("Fight Mobs", false, "Also hostile mobs, good for practice");
+    final BooleanSetting friends = Friends.setting(true, "Never fights players on your friends list");
+    final NumberSetting eatAt = num("Golden Apple At", 4, 19, 13, 1, "Eats a golden apple at this much health");
+    final BooleanSetting totems = flag("Keep A Totem", true, "Always a totem in your offhand, and one more ready in the hotbar");
+    final BooleanSetting pearls = flag("Ender Pearls", true, "Pearls away when it gets dangerous, and to players who run");
+    final BooleanSetting mend = flag("Mend Armor", true, "Repairs your armor with XP bottles when nobody is close");
+    final NumberSetting hand = num("Mouse Speed", 40, 200, 110, 5, "How fast the camera turns. 110 is a quick player");
+
+    class_746 me;
+    class_638 world;
+    class_1309 foe;
+    int now;
+    String doing = "Starting";
+    final Random dice = new Random();
+    private int lastAge = -1;
+    private boolean stale;
+
+    FightBase(String name, String text, String glyph) {
+        super(name, text, -1, Category.BOTS);
+        this.tile = UiGlyph.of(glyph);
+        ALL.add(this);
+    }
+
+    static NumberSetting num(String name, double min, double max, double value, double step, String text) {
+        NumberSetting n = new NumberSetting(name, min, max, value, step);
+        n.setDescription(text);
+        return n;
+    }
+
+    static BooleanSetting flag(String name, boolean on, String text) {
+        return new BooleanSetting(name, on).setDescription(text);
+    }
+
+    // ------------------------------------------------------------------ the page in the menu
+
+    final void topic(String title, Setting... list) {
+        for (Setting s : list) {
+            this.topics.put(s, title);
+            this.addSetting(s);
+        }
+    }
+
+    final void tuning(String title, Setting... list) {
+        this.topic(title, list);
+        this.tuning.addAll(List.of(list));
+    }
+
+    final void settingsDone() {
+        this.more = this.moreSettings(this.tuning.toArray(new Setting[0]));
+    }
+
+    List<Object> page(List<Object> items) {
+        Map<String, List<Setting>> main = new LinkedHashMap<>(), extra = new LinkedHashMap<>();
+        for (Object o : items) {
+            if (!(o instanceof Setting s) || s == this.more || s instanceof BindSetting k && k.isModuleKey()) continue;
+            (this.tuning.contains(s) ? extra : main).computeIfAbsent(this.topics.getOrDefault(s, "Main"), k -> new ArrayList<>()).add(s);
+        }
+        List<Object> out = new ArrayList<>();
+        main.forEach((title, list) -> out.add(new SettingTiles.Group(title, list, null, 0)));
+        out.add(new SettingTiles.Group("More", List.of(), this.more, this.tuning.size()));
+        extra.forEach((title, list) -> out.add(new SettingTiles.Group(title, list, null, 0)));
+        return out;
+    }
+
+    /** For the menu: what it does right now. */
+    String live() {
+        return this.isEnabled() ? this.doing : null;
+    }
+
+    public static boolean anyOn() {
+        for (FightBase b : ALL) if (b.isEnabled()) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------------ every tick
+
+    /** First tick after switching on. */
+    void begin() {
+    }
+
+    abstract void fight();
+
+    /** Nobody to fight. */
+    void rest() {
+    }
+
+    /** The bot stands in the middle of something that must not be broken off for an apple or the inventory. */
+    boolean busy() {
+        return false;
+    }
+
+    @Override
+    public void onEnable() {
+        this.lastAge = -1;
+        this.me = null;
+        this.doing = "Starting";
+        for (FightBase b : ALL) if (b != this && b.isEnabled()) b.toggle();
+        ClientBots.stopFighters();
+        if (this.mc.field_1724 == null) this.stale = true; // saved as on: never starts by itself
+        super.onEnable();
+    }
+
+    @Override
+    public void onDisable() {
+        this.letGo();
+        this.looking = false;
+        if (this.bagScreen != null && this.mc.field_1755 == this.bagScreen && this.mc.field_1724 != null) this.mc.field_1724.method_7346();
+        this.bagScreen = null;
+        this.jobs.clear();
+        super.onDisable();
+    }
+
+    @EventListener
+    public void onTick(TickEvent event) {
+        if (this.stale) {
+            this.stale = false;
+            if (this.isEnabled()) this.toggle();
+            return;
+        }
+        class_746 p = this.mc.field_1724;
+        if (p == null || this.mc.field_1687 == null || this.mc.field_1761 == null) {
+            if (this.isEnabled() && this.me != null) this.toggle(); // never fights by itself after joining somewhere
+            return;
+        }
+        if (p.field_6012 == this.lastAge) return; // the event comes twice per tick
+        this.lastAge = p.field_6012;
+        boolean fresh = this.me != p;
+        this.me = p;
+        this.world = this.mc.field_1687;
+        this.now++;
+        this.fwd = this.back = this.left = this.right = this.jump = this.sneak = this.run = this.use = false;
+        if (fresh) {
+            this.foe = null;
+            this.jobs.clear();
+            this.bagScreen = null;
+            this.looking = false;
+            this.eating = false;
+            this.begin();
+        }
+        if (!p.method_5805()) {
+            this.doing = "You died";
+            this.letGo();
+            return;
+        }
+        if (this.mc.field_1755 != null && this.mc.field_1755 != this.bagScreen && this.mc.field_1755 instanceof net.minecraft.class_465 && !this.ownScreen()) {
+            this.doing = "Waiting until you close the inventory";
+            this.letGo();
+            return;
+        }
+        this.count();
+        this.choose();
+        this.track();
+        if (this.bag()) { // hands on the inventory: no keys
+            this.press();
+            return;
+        }
+        if (this.foe == null) {
+            this.doing = "Waiting for somebody to fight";
+            if (!this.totem() && !this.eat(this.life() < 18) && !this.mendArmor()) this.rest();
+        } else this.fight();
+        if (this.isEnabled()) this.press();
+    }
+
+    String testState() {
+        return "";
+    }
+
+    boolean ownScreen() {
+        return false;
+    }
+
+    void log(String text) {
+        if (LOG) System.out.println("CARTTEST FB " + this.now + " " + text);
+    }
+
+    // ------------------------------------------------------------------ keys
+
+    boolean fwd, back, left, right, jump, sneak, run, use;
+    private boolean held;
+
+    private void press() {
+        var o = this.mc.field_1690;
+        o.field_1894.method_23481(this.fwd);
+        o.field_1881.method_23481(this.back);
+        o.field_1913.method_23481(this.left);
+        o.field_1849.method_23481(this.right);
+        o.field_1903.method_23481(this.jump);
+        o.field_1832.method_23481(this.sneak);
+        o.field_1867.method_23481(this.run);
+        o.field_1904.method_23481(this.use);
+        if (this.behind()) { // the game itself ignores this key behind an open screen
+            if (!this.use && this.me != null && this.me.method_6115()) this.mc.field_1761.method_2897(this.me);
+            else if (this.use && !this.me.method_6115() && this.now % 4 == 0) this.useHeld(class_1268.field_5808);
+        }
+        this.held = true;
+    }
+
+    /** Are you in the chat, in the pause menu or in one of our screens while the bot fights on? */
+    boolean behind() {
+        return this.mc.field_1755 != null && this.mc.field_1755 != this.bagScreen && hookbots.BotScreens.harmless(this.mc.field_1755);
+    }
+
+    void letGo() {
+        if (!this.held) return;
+        this.fwd = this.back = this.left = this.right = this.jump = this.sneak = this.run = this.use = false;
+        this.press();
+        this.held = false;
+    }
+
+    // ------------------------------------------------------------------ the enemy
+
+    private boolean okay(class_1297 e) {
+        if (!(e instanceof class_1309 l) || e == this.me || !l.method_5805() || l.method_31481() || e.method_5739(this.me) > this.range.getValue()) return false;
+        if (e instanceof class_1657 p) {
+            if (p.method_68878() || p.method_7325() || Friends.skip(this.friends, p)) return false;
+            return !(p.method_5767() && this.bare(p));
+        }
+        return this.mobs.getValue() && e instanceof class_1569;
+    }
+
+    private boolean bare(class_1309 p) {
+        for (class_1304 s : new class_1304[]{class_1304.field_6169, class_1304.field_6174, class_1304.field_6172, class_1304.field_6166}) if (!p.method_6118(s).method_7960()) return false;
+        return true;
+    }
+
+    private void choose() {
+        if (this.foe != null && !this.okay(this.foe)) this.foe = null;
+        if (this.foe != null && this.now % 10 != 0) return;
+        class_1309 best = null;
+        double least = 1.0e9;
+        for (class_1297 e : this.world.method_18112()) {
+            if (!this.okay(e)) continue;
+            double d = e.method_5739(this.me) - (e == this.foe ? 3.0 : 0.0) + (e instanceof class_1657 ? 0.0 : 6.0);
+            if (d < least) {
+                least = d;
+                best = (class_1309) e;
+            }
+        }
+        this.foe = best;
+    }
+
+    private int trackedId = -1;
+    private final class_243[] trail = new class_243[12];
+    /** Blocks per tick, a little smoothed, and the last step alone. */
+    class_243 foeMove = class_243.field_1353, foeStep = class_243.field_1353;
+    int foeAir;
+
+    private void track() {
+        if (this.foe == null) {
+            this.trackedId = -1;
+            return;
+        }
+        class_243 at = this.foe.method_73189();
+        if (this.trackedId != this.foe.method_5628()) {
+            this.trackedId = this.foe.method_5628();
+            java.util.Arrays.fill(this.trail, at);
+            this.foeMove = this.foeStep = class_243.field_1353;
+            this.foeAir = 0;
+        }
+        System.arraycopy(this.trail, 0, this.trail, 1, this.trail.length - 1);
+        this.trail[0] = at;
+        this.foeStep = at.method_1020(this.trail[1]);
+        if (this.foeStep.method_1033() > 4.0) { // a pearl
+            java.util.Arrays.fill(this.trail, at);
+            this.foeStep = this.foeMove = class_243.field_1353;
+            return;
+        }
+        this.foeMove = this.foeMove.method_1021(0.5).method_1019(this.foeStep.method_1021(0.5));
+        this.foeAir = this.foe.method_24828() ? 0 : this.foeAir + 1;
+    }
+
+    /** Where their feet are in this many ticks. */
+    class_243 later(int ticks) {
+        class_243 p = this.foe.method_73189();
+        double x = this.foeMove.field_1352, z = this.foeMove.field_1350, y = this.foeAir > 0 ? this.foeStep.field_1351 : 0.0, px = p.field_1352, py = p.field_1351, pz = p.field_1350;
+        double keep = this.foeAir > 0 ? 0.93 : 0.97;
+        for (int i = 0; i < ticks; i++) {
+            px += x;
+            pz += z;
+            x *= keep;
+            z *= keep;
+            if (this.foeAir > 0) {
+                y = (y - 0.08) * 0.98;
+                double ny = py + y;
+                if (y < 0.0 && !WalkPath.open(this.world, class_2338.method_49637(px, ny, pz))) y = 0.0;
+                else py = ny;
+            }
+        }
+        return new class_243(px, py, pz);
+    }
+
+    class_238 boxAt(class_243 feet) {
+        return this.foe.method_5829().method_997(feet.method_1020(this.foe.method_73189()));
+    }
+
+    class_243 eye() {
+        return this.me.method_33571();
+    }
+
+    static double near(class_243 from, class_238 b) {
+        double x = Math.max(0.0, Math.max(b.field_1323 - from.field_1352, from.field_1352 - b.field_1320)), y = Math.max(0.0, Math.max(b.field_1322 - from.field_1351, from.field_1351 - b.field_1325)), z = Math.max(0.0, Math.max(b.field_1321 - from.field_1350, from.field_1350 - b.field_1324));
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
+    double gap() {
+        return near(this.eye(), this.foe.method_5829());
+    }
+
+    double flat() {
+        return Math.hypot(this.foe.method_23317() - this.me.method_23317(), this.foe.method_23321() - this.me.method_23321());
+    }
+
+    static class_243 dir(double yaw, double pitch) {
+        double y = Math.toRadians(yaw), p = Math.toRadians(pitch), c = Math.cos(p);
+        return new class_243(-Math.sin(y) * c, -Math.sin(p), Math.cos(y) * c);
+    }
+
+    /** How far away the crosshair meets the enemy, 99 = not on them. */
+    double crosshair(double reach, double wider) {
+        class_243 e = this.eye(), to = e.method_1019(dir(this.me.method_36454(), this.me.method_36455()).method_1021(reach));
+        class_238 b = this.foe.method_5829().method_1014(wider);
+        class_243 at = b.method_1006(e) ? e : b.method_992(e, to).orElse(null);
+        if (at == null || this.clip(e, at).method_17783() == class_239.class_240.field_1332) return 99.0;
+        return e.method_1022(at);
+    }
+
+    class_3965 clip(class_243 from, class_243 to) {
+        return this.world.method_17742(new class_3959(from, to, class_3959.class_3960.field_17558, class_3959.class_242.field_1348, this.me));
+    }
+
+    boolean sees() {
+        class_243 e = this.eye();
+        return this.clip(e, this.foe.method_33571()).method_17783() != class_239.class_240.field_1332 || this.clip(e, this.foe.method_73189().method_1031(0.0, 0.3, 0.0)).method_17783() != class_239.class_240.field_1332;
+    }
+
+    /** A shield up, and it covers us. */
+    boolean blocks() {
+        if (!this.foe.method_6039()) return false;
+        class_243 look = dir(this.foe.method_5791(), 0.0);
+        return (this.me.method_23317() - this.foe.method_23317()) * look.field_1352 + (this.me.method_23321() - this.foe.method_23321()) * look.field_1350 > 0.0;
+    }
+
+    // ------------------------------------------------------------------ the hand on the mouse
+
+    private final MouseTurn.Hand mouse = new MouseTurn.Hand();
+    private final MouseTurn.Rest rest = new MouseTurn.Rest();
+    private double goalYaw, goalPitch, driftYaw, driftPitch;
+    private boolean looking;
+    private int lookAt = -10;
+    private long frameAt, tickAt;
+
+    void look(double yaw, double pitch) {
+        this.look(yaw, pitch, 1.0);
+    }
+
+    /** Where to look from now on; the camera gets there frame by frame. */
+    void look(double yaw, double pitch, double faster) {
+        pitch = Math.max(-90.0, Math.min(90.0, pitch));
+        double dy = wrap(yaw - this.goalYaw), dp = pitch - this.goalPitch, jumped = Math.hypot(dy, dp), way = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455());
+        boolean fresh = !this.looking || this.now - this.lookAt > 2;
+        if (fresh) {
+            this.mouse.stop();
+            this.rest.clear();
+            this.frameAt = System.nanoTime();
+        }
+        if (fresh || jumped > 12.0) this.mouse.start(this.hand.getValue() * faster, way);
+        // a target that moves: the hand goes along instead of running after it
+        boolean follows = !fresh && jumped < 12.0;
+        this.driftYaw = follows ? dy : 0.0;
+        this.driftPitch = follows ? dp : 0.0;
+        this.goalYaw = yaw;
+        this.goalPitch = pitch;
+        this.looking = true;
+        this.lookAt = this.now;
+        this.tickAt = System.nanoTime();
+        if (System.nanoTime() - this.frameAt > 40_000_000L) this.glide(); // few frames: the tick moves the camera
+    }
+
+    void look(class_243 at) {
+        this.look(this.yawTo(at), this.pitchTo(at), 1.0);
+    }
+
+    private void glide() {
+        long t = System.nanoTime();
+        double dt = Math.min(0.06, (t - this.frameAt) / 1.0e9);
+        if (dt <= 0.0) return;
+        this.frameAt = t;
+        if (!this.looking || this.me == null || this.mc.field_1724 != this.me) return;
+        if (this.now - this.lookAt > 2) {
+            this.looking = false;
+            return;
+        }
+        double ahead = Math.min(1.0, (t - this.tickAt) / 5.0e7);
+        double y = wrap(this.goalYaw + this.driftYaw * ahead - this.me.method_36454()), p = Math.max(-90.0, Math.min(90.0, this.goalPitch + this.driftPitch * ahead)) - this.me.method_36455();
+        double[] m = this.mouse.move(y, p, dt);
+        MouseTurn.by(this.me, m[0], m[1], this.rest);
+    }
+
+    @EventListener
+    public void onRender3D(Render3DEvent event) {
+        this.glide();
+    }
+
+    static double wrap(double a) {
+        a = (a + 180.0) % 360.0;
+        return a < 0.0 ? a + 180.0 : a - 180.0;
+    }
+
+    double yawTo(class_243 v) {
+        return Math.toDegrees(Math.atan2(v.field_1350 - this.me.method_23321(), v.field_1352 - this.me.method_23317())) - 90.0;
+    }
+
+    double pitchTo(class_243 v) {
+        class_243 e = this.eye();
+        return -Math.toDegrees(Math.atan2(v.field_1351 - e.field_1351, Math.hypot(v.field_1352 - e.field_1352, v.field_1350 - e.field_1350)));
+    }
+
+    /** Degrees between the view and that direction. */
+    double off(double yaw, double pitch) {
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, dir(yaw, pitch).method_1026(dir(this.me.method_36454(), this.me.method_36455()))))));
+    }
+
+    double off(class_243 v) {
+        return this.off(this.yawTo(v), this.pitchTo(v));
+    }
+
+    /** The point of a body the crosshair reaches with the least movement, not on its edge. */
+    class_243 aimAt(class_238 b, double lowest, double highest) {
+        class_243 e = this.eye(), d = dir(this.me.method_36454(), this.me.method_36455());
+        double far = Math.hypot((b.field_1323 + b.field_1320) / 2 - e.field_1352, (b.field_1321 + b.field_1324) / 2 - e.field_1350), t = far / Math.max(0.05, Math.hypot(d.field_1352, d.field_1350)), h = b.field_1325 - b.field_1322, w = (b.field_1320 - b.field_1323) * 0.22;
+        double cx = (b.field_1323 + b.field_1320) / 2, cz = (b.field_1321 + b.field_1324) / 2;
+        double x = clamp(e.field_1352 + d.field_1352 * t, cx - w, cx + w), z = clamp(e.field_1350 + d.field_1350 * t, cz - w, cz + w), y = clamp(e.field_1351 + d.field_1351 * t, b.field_1322 + h * lowest, b.field_1322 + h * highest);
+        return new class_243(x, y, z);
+    }
+
+    static double clamp(double v, double low, double high) {
+        return Math.max(low, Math.min(high, v));
+    }
+
+    // ------------------------------------------------------------------ walking
+
+    /** Presses the keys that go this way in the world, whatever the view does. */
+    void go(double yaw, boolean sprint) {
+        int k = (int) Math.floorMod(Math.round(wrap(yaw - this.me.method_36454()) / 45.0), 8);
+        this.fwd = k == 0 || k == 1 || k == 7;
+        this.back = k >= 3 && k <= 5;
+        this.right = k >= 1 && k <= 3;
+        this.left = k >= 5 && k <= 7;
+        this.run = sprint && this.fwd;
+        if (this.me.field_5976 && this.me.method_24828()) this.jump = true;
+    }
+
+    /** Ground all the way (or a small drop) and nothing that burns. */
+    boolean safe(double yaw, double far, int deep) {
+        double a = Math.toRadians(yaw);
+        for (double d = 0.5; d <= far; d += 0.5) {
+            class_2338 p = class_2338.method_49637(this.me.method_23317() - Math.sin(a) * d, this.me.method_23318() + 0.1, this.me.method_23321() + Math.cos(a) * d);
+            if (WalkPath.bad(this.world.method_8320(p))) return false;
+            boolean ok = false;
+            for (int i = 0; i <= deep; i++) {
+                class_2680 s = this.world.method_8320(p.method_10087(i));
+                if (WalkPath.bad(s)) return false;
+                if (WalkPath.floor(this.world, p.method_10087(i))) {
+                    ok = true;
+                    break;
+                }
+            }
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    /** Free to run there in a straight line: ground, and no wall higher than a step. */
+    boolean free(double yaw, double far) {
+        if (!this.safe(yaw, far, 3)) return false;
+        double a = Math.toRadians(yaw);
+        for (double d = 0.6; d <= far; d += 0.5) {
+            class_2338 p = class_2338.method_49637(this.me.method_23317() - Math.sin(a) * d, this.me.method_23318() + 1.1, this.me.method_23321() + Math.cos(a) * d);
+            if (!WalkPath.open(this.world, p) || !WalkPath.open(this.world, p.method_10084())) return false;
+        }
+        return true;
+    }
+
+    private final hook.bots.utils.ProWeave weave = new hook.bots.utils.ProWeave();
+    private List<class_2338> path = List.of();
+    private int pathAt = -100, step;
+    private class_2338 pathGoal;
+
+    /** Walks up to a spot the way people do: straight parts, short bursts to the side, around walls when there are some. */
+    void walkTo(class_243 at, double keep, boolean sprint) {
+        double yaw = this.yawTo(at), far = Math.hypot(at.field_1352 - this.me.method_23317(), at.field_1350 - this.me.method_23321());
+        if (far <= keep && Math.abs(at.field_1351 - this.me.method_23318()) < 1.5) {
+            this.path = List.of();
+            return;
+        }
+        boolean open = Math.abs(at.field_1351 - this.me.method_23318()) < 2.5 && this.free(yaw, Math.min(far, 6.0));
+        if (open) {
+            this.path = List.of();
+            int side = this.strafe.getValue() && far > keep + 0.8 ? this.weave.side(this.now, 0.5) : 0;
+            if (side != 0 && !this.free(yaw + 45.0 * side, 2.5)) side = 0;
+            this.go(yaw + 45.0 * side, sprint);
+            return;
+        }
+        class_2338 goal = class_2338.method_49637(at.field_1352, at.field_1351 + 0.1, at.field_1350);
+        if (this.path.isEmpty() || this.step >= this.path.size() || this.pathGoal == null || this.pathGoal.method_10262(goal) > 6.0 || this.now - this.pathAt > 60) {
+            if (this.now - this.pathAt > 8 && this.me.method_24828()) {
+                this.pathAt = this.now;
+                this.pathGoal = goal;
+                this.step = 0;
+                this.path = WalkPath.find(this.world, class_2338.method_49637(this.me.method_23317(), this.me.method_23318() + 0.1, this.me.method_23321()), goal, Math.max(1.0, keep), 4);
+            }
+        }
+        if (this.path.isEmpty() || this.step >= this.path.size()) {
+            if (this.safe(yaw, 2.0, 5)) this.go(yaw, sprint);
+            return;
+        }
+        class_2338 p = this.path.get(this.step);
+        class_243 c = new class_243(p.method_10263() + 0.5, p.method_10264(), p.method_10260() + 0.5);
+        // straight across the blocks where the ground allows it
+        for (int k = Math.min(this.path.size() - 1, this.step + 8); k > this.step; k--) {
+            class_2338 q = this.path.get(k);
+            if (q.method_10264() != p.method_10264()) continue;
+            class_243 v = new class_243(q.method_10263() + 0.5, q.method_10264(), q.method_10260() + 0.5);
+            if (this.free(this.yawTo(v), Math.hypot(v.field_1352 - this.me.method_23317(), v.field_1350 - this.me.method_23321()))) {
+                this.step = k;
+                c = v;
+                break;
+            }
+        }
+        if (Math.hypot(c.field_1352 - this.me.method_23317(), c.field_1350 - this.me.method_23321()) < 0.55 && Math.abs(c.field_1351 - this.me.method_23318()) < 0.8) {
+            this.step++;
+            return;
+        }
+        this.go(this.yawTo(c), sprint);
+        if (c.field_1351 > this.me.method_23318() + 0.5 && this.me.method_24828() && Math.hypot(c.field_1352 - this.me.method_23317(), c.field_1350 - this.me.method_23321()) < 1.4) this.jump = true;
+    }
+
+    private int circle = 1, circleAt;
+
+    /** Around them, now this way, now that way. */
+    int circling() {
+        if (this.now >= this.circleAt) {
+            this.circle = this.dice.nextInt(4) == 0 ? this.circle : -this.circle;
+            this.circleAt = this.now + 7 + this.dice.nextInt(14);
+        }
+        return this.strafe.getValue() ? this.circle : 0;
+    }
+
+    /** Keeps this distance while the eyes stay on them. */
+    void hover(double keep, boolean sprint) {
+        double yaw = this.yawTo(this.foe.method_73189()), flat = this.flat();
+        int side = this.circling(), step = flat > keep + 0.35 ? 1 : flat < keep - 0.35 ? -1 : 0;
+        double way = step > 0 ? yaw + 45.0 * side : step < 0 ? yaw + 180.0 - 45.0 * side : yaw + 90.0 * side;
+        if (step == 0 && side == 0) return;
+        if (!this.safe(way, 1.6, 3)) {
+            this.circle = -this.circle;
+            way = step > 0 ? yaw : step < 0 ? yaw + 180.0 : yaw + 90.0 * this.circle;
+            if (!this.safe(way, 1.6, 3)) return;
+        }
+        this.go(way, sprint && step > 0);
+    }
+
+    /** The best way away from them: ground under the feet, and not into a wall. */
+    double away() {
+        double back = this.yawTo(this.foe.method_73189()) + 180.0;
+        for (int a = 0; a <= 120; a += 20) for (int s : new int[]{1, -1}) if (this.free(back + a * s, 5.0)) return back + a * s;
+        return back;
+    }
+
+    // ------------------------------------------------------------------ items
+
+    static String id(class_1799 s) {
+        return class_7923.field_41178.method_10221(s.method_7909()).method_12832();
+    }
+
+    static boolean is(class_1799 s, class_1792 i) {
+        return s.method_31574(i);
+    }
+
+    static boolean sword(class_1799 s) {
+        return !s.method_7960() && id(s).endsWith("_sword");
+    }
+
+    static boolean axe(class_1799 s) {
+        return !s.method_7960() && id(s).endsWith("_axe");
+    }
+
+    static boolean spear(class_1799 s) {
+        return !s.method_7960() && id(s).endsWith("_spear");
+    }
+
+    static boolean apple(class_1799 s) {
+        return s.method_31574(class_1802.field_8463) || s.method_31574(class_1802.field_8367);
+    }
+
+    static boolean pearl(class_1799 s) {
+        return s.method_31574(class_1802.field_8634);
+    }
+
+    static boolean totem(class_1799 s) {
+        return s.method_31574(class_1802.field_8288);
+    }
+
+    class_1799 item(int slot) {
+        return this.me.method_31548().method_5438(slot);
+    }
+
+    int held() {
+        return this.me.method_31548().method_67532();
+    }
+
+    /** Hotbar slot with such an item, -1 = none. */
+    int bar(Predicate<class_1799> want) {
+        if (want.test(this.me.method_6047())) return this.held();
+        for (int i = 0; i < 9; i++) if (want.test(this.item(i))) return i;
+        return -1;
+    }
+
+    /** Slot anywhere in the inventory, hotbar first. */
+    int find(Predicate<class_1799> want) {
+        int b = this.bar(want);
+        for (int i = 9; i < 36 && b < 0; i++) if (want.test(this.item(i))) b = i;
+        return b;
+    }
+
+    int amount(Predicate<class_1799> want) {
+        int n = want.test(this.me.method_6079()) ? this.me.method_6079().method_7947() : 0;
+        for (int i = 0; i < 36; i++) if (want.test(this.item(i))) n += this.item(i).method_7947();
+        return n;
+    }
+
+    int switchedAt = -100;
+
+    void slot(int i) {
+        if (i < 0 || i > 8 || i == this.held()) return;
+        this.me.method_31548().method_61496(i);
+        this.switchedAt = this.now;
+    }
+
+    /** Takes it into the hand when it is in the hotbar. */
+    boolean take(Predicate<class_1799> want) {
+        int s = this.bar(want);
+        if (s < 0) return false;
+        this.slot(s);
+        return true;
+    }
+
+    boolean cools(class_1799 s) {
+        return this.me.method_7357().method_7904(s);
+    }
+
+    void useHeld(class_1268 h) {
+        if (this.mc.field_1761.method_2919(this.me, h).method_23665()) this.me.method_6104(h);
+    }
+
+    void hit(class_1297 e) {
+        this.mc.field_1761.method_2918(this.me, e);
+        this.me.method_6104(class_1268.field_5808);
+        this.hitAt = this.now;
+    }
+
+    int hitAt = -100;
+
+    static int level(class_1799 s, String enchantment) {
+        for (var e : s.method_58657().method_57539()) if (e.getKey().method_55840().endsWith(enchantment)) return e.getIntValue();
+        return 0;
+    }
+
+    // ------------------------------------------------------------------ the inventory, one click after the other
+
+    private record Job(int src, int dst) {
+    }
+
+    private final ArrayDeque<Job> jobs = new ArrayDeque<>();
+    private hook.bots.utils.MouseInventoryScreen bagScreen;
+    private int bagAt, bagShut;
+
+    boolean bagBusy() {
+        return this.bagScreen != null || !this.jobs.isEmpty();
+    }
+
+    /** Swaps a slot of the inventory with a hotbar slot (0-8) or the offhand (40), with the inventory open like everybody does it. */
+    void move(int from, int to, boolean first) {
+        Job j = new Job(from, to);
+        if (this.jobs.contains(j) || this.jobs.size() > 5) return;
+        if (first) this.jobs.addFirst(j);
+        else this.jobs.addLast(j);
+    }
+
+    static int menuSlot(int inv) {
+        return inv < 9 ? inv + 36 : inv;
+    }
+
+    void click(int slot, int button, class_1713 type) {
+        this.mc.field_1761.method_2906(this.me.field_7512.field_7763, slot, button, type, this.me);
+    }
+
+    private boolean bag() {
+        if (this.bagScreen != null && this.mc.field_1755 != this.bagScreen) this.bagScreen = null; // closed by you or by the server
+        if (this.bagScreen == null) {
+            boolean behind = this.behind();
+            if (this.jobs.isEmpty() || this.mc.field_1755 != null && !behind || this.busy() || this.me.method_6115() || this.now < this.bagShut) return false;
+            if (behind) { // your screen stays open: the same clicks at the same speed, without showing the inventory
+                Job j = this.jobs.poll();
+                this.click(menuSlot(j.src), j.dst, class_1713.field_7791);
+                this.log("moves " + j.src + " to " + j.dst + " behind your screen");
+                this.bagShut = this.now + 3;
+                return true;
+            }
+            this.bagScreen = new hook.bots.utils.MouseInventoryScreen(this.me, this);
+            this.mc.method_1507(this.bagScreen);
+            this.bagScreen.point(this.me.field_7498.method_7611(menuSlot(this.jobs.peek().src)));
+            this.bagAt = this.now + 1 + this.dice.nextInt(2);
+            return true;
+        }
+        if (this.now < this.bagAt) return true;
+        Job j = this.jobs.poll();
+        if (j == null) {
+            this.me.method_7346();
+            this.bagScreen = null;
+            this.bagShut = this.now + 2;
+            return false;
+        }
+        this.click(menuSlot(j.src), j.dst, class_1713.field_7791);
+        this.log("moves " + j.src + " to " + j.dst);
+        if (!this.jobs.isEmpty()) this.bagScreen.point(this.me.field_7498.method_7611(menuSlot(this.jobs.peek().src)));
+        this.bagAt = this.now + 1 + (this.dice.nextInt(3) == 0 ? 1 : 0);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ staying alive
+
+    double life() {
+        return this.me.method_6032() + this.me.method_6067();
+    }
+
+    int poppedAt = -1000, totemReady;
+    private int totemsBefore = -1;
+    private boolean swapNext;
+
+    private void count() {
+        boolean bare = !totem(this.me.method_6079());
+        int n = this.amount(FightBase::totem);
+        if (this.totemsBefore > n && bare) {
+            this.poppedAt = this.now;
+            this.totemReady = this.now + 1 + this.dice.nextInt(3); // it takes a moment to see it
+            this.log("popped, " + n + " left");
+        }
+        this.totemsBefore = n;
+    }
+
+    /** A totem back into the offhand. From the hotbar with the swap key, else out of the inventory. */
+    boolean totem() {
+        if (!this.totems.getValue()) return false;
+        if (totem(this.me.method_6079())) {
+            this.swapNext = false;
+            return false;
+        }
+        if (this.now < this.totemReady || this.me.method_6115() && !this.eating) return false;
+        int bar = -1;
+        for (int i = 0; i < 9; i++) if (totem(this.item(i))) bar = i;
+        if (bar >= 0) {
+            if (this.held() != bar) {
+                this.slot(bar);
+                this.swapNext = true;
+                return true;
+            }
+            this.mc.method_1562().method_52787(new class_2846(class_2846.class_2847.field_12969, class_2338.field_10980, class_2350.field_11033));
+            this.totemReady = this.now + 6;
+            this.swapNext = false;
+            return true;
+        }
+        int bag = this.find(FightBase::totem);
+        if (bag < 0) return false;
+        this.move(bag, 40, true);
+        return false;
+    }
+
+    boolean eating;
+    private int ateAt = -200, applesBefore;
+
+    /** Eats a golden apple to the end. True while busy with it. */
+    boolean eat(boolean want) {
+        int n = this.amount(FightBase::apple);
+        if (this.eating && n < this.applesBefore) {
+            this.eating = false;
+            this.ateAt = this.now;
+        }
+        this.applesBefore = n;
+        if (!this.eating) {
+            if (!want || n == 0 || this.now - this.ateAt < (this.life() < 8 ? 15 : 60)) return false;
+            this.eating = true;
+        }
+        if (this.bar(FightBase::apple) < 0) {
+            this.eating = false;
+            int bag = this.find(FightBase::apple);
+            if (bag >= 0) this.move(bag, this.spare(), false);
+            return false;
+        }
+        if (!this.take(FightBase::apple)) {
+            this.eating = false;
+            return false;
+        }
+        if (!this.me.method_6115()) this.mc.field_1761.method_2919(this.me, class_1268.field_5808);
+        this.use = true;
+        return true;
+    }
+
+    void stopEating() {
+        if (this.eating && this.me.method_6115()) this.mc.field_1761.method_2897(this.me);
+        this.eating = false;
+    }
+
+    boolean regenerates() {
+        return this.me.method_6059(class_1294.field_5924);
+    }
+
+    /** The hotbar slot whose item can go when something else is needed. */
+    int spare() {
+        for (int i = 0; i < 9; i++) if (this.item(i).method_7960()) return i;
+        return 8;
+    }
+
+    private double worn() {
+        double least = 1.0;
+        for (class_1304 s : new class_1304[]{class_1304.field_6169, class_1304.field_6174, class_1304.field_6172, class_1304.field_6166}) {
+            class_1799 a = this.me.method_6118(s);
+            if (a.method_7963()) least = Math.min(least, 1.0 - (double) a.method_7919() / a.method_7936());
+        }
+        return least;
+    }
+
+    private boolean mending;
+
+    /** XP bottles at your own feet until the armor is good again. */
+    boolean mendArmor() {
+        double w = this.mend.getValue() ? this.worn() : 1.0;
+        if (w < 0.3) this.mending = true;
+        if (w > 0.75 || this.amount(s -> s.method_31574(class_1802.field_8287)) == 0 || this.foe != null && this.gap() < 12.0) this.mending = false;
+        if (!this.mending) return false;
+        if (this.bar(s -> s.method_31574(class_1802.field_8287)) < 0) {
+            this.move(this.find(s -> s.method_31574(class_1802.field_8287)), this.spare(), false);
+            return true;
+        }
+        this.doing = "Mending armor";
+        this.take(s -> s.method_31574(class_1802.field_8287));
+        this.look(this.me.method_36454(), 86.0);
+        if (this.me.method_36455() > 70.0 && this.now != this.switchedAt && this.now % 2 == 0) this.useHeld(class_1268.field_5808);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ pearls
+
+    int pearledAt = -200;
+
+    /** The view that lands a pearl there: {yaw, pitch}, null = no way. */
+    double[] pearlAim(class_243 to) {
+        double yaw = this.yawTo(to), best = 1.2;
+        double[] out = null;
+        for (double pitch = -78.0; pitch <= 75.0; pitch += 1.0) {
+            class_243 p = this.eye().method_1031(0.0, -0.1, 0.0), v = dir(yaw, pitch).method_1021(1.5), m = this.me.method_18798();
+            v = v.method_1031(m.field_1352, this.me.method_24828() ? 0.0 : m.field_1351, m.field_1350);
+            for (int i = 0; i < 70; i++) {
+                class_243 n = p.method_1019(v);
+                class_3965 h = this.clip(p, n);
+                if (h.method_17783() == class_239.class_240.field_1332) {
+                    double miss = h.method_17784().method_1022(to);
+                    if (miss < best) {
+                        best = miss;
+                        out = new double[]{yaw, pitch};
+                    }
+                    break;
+                }
+                p = n;
+                v = v.method_1031(0.0, -0.03, 0.0).method_1021(0.99);
+            }
+        }
+        return out;
+    }
+
+    boolean pearlFlies() {
+        for (class_1297 e : this.world.method_18112()) if (e instanceof net.minecraft.class_1684 t && t.method_24921() == this.me) return true;
+        return false;
+    }
+
+    /** Throws one there. True while busy with it. */
+    boolean pearlTo(class_243 to) {
+        if (!this.pearls.getValue() || this.now - this.pearledAt < 25 || this.pearlFlies() || this.bar(FightBase::pearl) < 0) return false;
+        double[] a = this.pearlAim(to);
+        if (a == null) return false;
+        this.take(FightBase::pearl);
+        if (this.cools(this.me.method_6047())) return false;
+        this.look(a[0], a[1], 1.2);
+        if (this.off(a[0], a[1]) < 2.5 && this.switchedAt != this.now) {
+            this.useHeld(class_1268.field_5808);
+            this.pearledAt = this.now;
+            this.log("pearl");
+        }
+        return true;
+    }
+}

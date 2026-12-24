@@ -134,6 +134,7 @@ public final class BowCartModule extends Module {
 
     /** Called right before the bow is released (the arrow is about to be shot). */
     public static void beforeRelease() {
+        if (FightBase.anyOn()) return; // a fighting bot does its own carts
         BowCartModule m = instance;
         if (m == null) return;
         m.pending = null;
@@ -144,6 +145,7 @@ public final class BowCartModule extends Module {
 
     /** Called right after the release packet went out: place everything before the arrow's first server tick. */
     public static void afterRelease() {
+        if (FightBase.anyOn()) return; // a fighting bot does its own carts
         BowCartModule m = instance;
         if (m == null) return;
         m.preview = null;

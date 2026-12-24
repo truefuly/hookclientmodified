@@ -18,6 +18,7 @@ final class SparringTest {
     private static double noiseYaw, noisePitch;
     private static final double[][] seen = new double[8][3];
     private static volatile float dealt, taken;
+    private static int walkTicks, walkSide, comboTicks, comboSide;
     private static volatile int hits, crits, sprintHits, hurts, foeSwings;
     private static float foeHp, meHp;
     // the view of the bot
@@ -109,6 +110,7 @@ final class SparringTest {
         foeTotems = -1;
         tick = looks = down30 = down45 = back = off = hits = crits = sprintHits = hurts = foeSwings = dealtRow = takenRow = bestRow = worstRow = 0;
         reset = 0;
+        walkTicks = walkSide = comboTicks = comboSide = 0;
         dealt = taken = 0;
         shakeUp = shake = pitchSum = pitchMax = speedMax = wantShake = gapSum = hpSum = 0;
         near = farTicks = farDown = 0;
@@ -135,6 +137,10 @@ final class SparringTest {
         double wy = Math.toDegrees(Math.atan2(-dx, dz)), wt = class_3532.method_15338(wy - wy0);
         if (tick > 40) {
             looks++;
+            var k = p.field_3913.field_54155;
+            boolean across = k.comp_3161() != k.comp_3162();
+            if (dist > 3.9) { walkTicks++; if (across) walkSide++; }
+            else if (dealtRow > 0) { comboTicks++; if (across) comboSide++; }
             shake += Math.abs(ty - turnYaw0) + Math.abs(tp - turnPitch0);
             shakeUp += Math.abs(tp - turnPitch0);
             wantShake += Math.abs(wt - wt0);
@@ -178,8 +184,8 @@ final class SparringTest {
     static String result() {
         int n = Math.max(1, looks);
         if (style.startsWith("duelcpvp")) return String.format(Locale.ROOT, "[self %.0f his %.0f | he self %.0f] ", meSelf, meFrom, foeSelf) + String.format(Locale.ROOT, "%s ratio %.2f he used %d totems%s, I used %d (own fault %d, health %.1f), after %.1f s | dtaps %d, no totem %d ticks (longest %d), refill %.1f, both hands %d%%, shield %d%% | his crystals %d (no spot %d) | sword hits %d got %d | pitch avg %.0f shake %.2f gap %.1f %s", style, foeUsed / (double) Math.max(1, mePops), foeUsed, foeDead ? " and DIED" : "", mePops, why.getOrDefault("me:explosion.player by me", 0) + why.getOrDefault("me:badRespawnPoint", 0), hpSum / n, tick / 20.0, taps, bare, bareMost, refills.stream().mapToInt(i -> i).average().orElse(0), both * 100 / Math.max(1, tick), covered * 100 / Math.max(1, tick), foePlaced, foeNoSpot, hits, hurts, pitchSum / n, shake / n, gapSum / n, why);
-        return String.format(Locale.ROOT, "walk: below his head %.1f max %.0f, over 8: %d%% of %d | ", farSum / Math.max(1, farTicks), farMax, farDown * 100 / Math.max(1, farTicks), farTicks) + "sent " + sent + " came " + came + " weak " + weak + " too early " + safe + " | " + String.format(Locale.ROOT, "%s dealt %.1f taken %.1f | hits %d (crit %d, sprint %d) got %d of %d swings, best combo %d, worst %d | pitch avg %.0f max %.0f, over 30: %d%%, over 45: %d%% | shake %.2f (up/down %.2f, needed %.2f) turns back %d%% top %.0f/s, off target %d%% | gap %.1f %s",
-            style, dealt, taken, hits, crits, sprintHits, hurts, foeSwings, bestRow, worstRow, pitchSum / n, pitchMax, down30 * 100 / n, down45 * 100 / n, shake / n, shakeUp / n, wantShake / n, back * 100 / n, speedMax, off * 100 / n, gapSum / n, java.util.Arrays.toString(gaps));
+        return String.format(Locale.ROOT, "walk: below his head %.1f max %.0f, over 8: %d%% of %d | ", farSum / Math.max(1, farTicks), farMax, farDown * 100 / Math.max(1, farTicks), farTicks) + "sent " + sent + " came " + came + " weak " + weak + " too early " + safe + " | " + String.format(Locale.ROOT, "%s dealt %.1f taken %.1f | hits %d (crit %d, sprint %d) got %d of %d swings, best combo %d, worst %d | pitch avg %.0f max %.0f, over 30: %d%%, over 45: %d%% | shake %.2f (up/down %.2f, needed %.2f) turns back %d%% top %.0f/s, off target %d%% | gap %.1f %s | sideways: walking up %d%%, in a combo %d%%",
+            style, dealt, taken, hits, crits, sprintHits, hurts, foeSwings, bestRow, worstRow, pitchSum / n, pitchMax, down30 * 100 / n, down45 * 100 / n, shake / n, shakeUp / n, wantShake / n, back * 100 / n, speedMax, off * 100 / n, gapSum / n, java.util.Arrays.toString(gaps), walkSide * 100 / Math.max(1, walkTicks), comboSide * 100 / Math.max(1, comboTicks));
     }
 
     /** One tick of the other player, on the server. */

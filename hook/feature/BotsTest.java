@@ -430,6 +430,21 @@ final class BotsTest {
         if (ui == 1) mc.method_1507(new HookClickGuiScreen());
         if (ui == 5 && mc.field_1755 instanceof HookClickGuiScreen g) g.testTab(hook.module.Category.BOTS);
         if (ui == 40) shot("bots_menu");
+        // hook.bots.own=true: only the pages of the client's own bots, top and bottom
+        if (Boolean.getBoolean("hook.bots.own")) {
+            int n = FightBase.ALL.size(), i = (ui - 50) / 60, at = (ui - 50) % 60;
+            if (ui >= 50 && i < n) {
+                String name = FightBase.ALL.get(i).getClass().getSimpleName();
+                if (at == 0 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(FightBase.ALL.get(i));
+                if (at == 28) {
+                    shot("bots_top_" + name);
+                    for (int s = 0; s < 12; s++) mc.field_1755.method_25401(mc.field_1755.field_22789 / 2.0, mc.field_1755.field_22790 / 2.0, 0, -1);
+                }
+                if (at == 55) shot("bots_page_" + name);
+            }
+            if (ui == 60 + n * 60) mc.method_1507(null);
+            return ui > 70 + n * 60;
+        }
         for (int i = 0; i < ClientBots.BOTS.size(); i++) {
             if (ui == 50 + i * 30 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(ClientBots.BOTS.get(i));
             if (ui == 75 + i * 30 && ClientBots.BOTS.get(i).bot.getClass().getSimpleName().matches("AutoAreaMiner|AutoBuilder|VillagerTradeBot|AutoAuctionFlipper")) {
