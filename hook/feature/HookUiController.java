@@ -600,7 +600,7 @@ public final class HookUiController {
         this.keepRoom();
         if (!(var6 >= 0.995f)) {
             var1.pushAlpha(1.0f - var6);
-            float var7 = this.an("page", this.page != null ? 1.0f : 0.0f, 10.0f);
+            float var7 = this.an("page", this.page != null ? 1.0f : 0.0f, this.page != null ? 10.0f : 16.0f);
             if (this.page != null) {
                 this.pageShown = this.page;
             }

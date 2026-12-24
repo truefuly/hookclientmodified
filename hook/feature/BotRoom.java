@@ -45,19 +45,16 @@ final class BotRoom {
         LOOKS.put("Auto Builder", new Look("builder", class_1802.field_16482, class_1802.field_20390, class_1802.field_16482, 1));
         LOOKS.put("Auto Area Miner", new Look("miner", class_1802.field_22024, class_1802.field_22024, null, 1));
         LOOKS.put("Auto Villager Trade", new Look("villager", class_1802.field_8687, class_1802.field_8687, class_1802.field_8598, 1));
-        LOOKS.put("Auto Auction Flipper", new Look("auction", class_1802.field_8695, class_1802.field_8695, class_1802.field_8407, 1));
         LOOKS.put("Spawner Protect", new Look("spawner", class_1802.field_8849, class_1802.field_22024, class_1802.field_8849, 1));
-        LOOKS.put("Auto TPA Here", new Look("tpa", class_1802.field_8634, class_1802.field_8634, null, 1));
         LOOKS.put("Auto Elytra Finder", new Look("elytra", class_1802.field_8833, class_1802.field_22022, class_1802.field_8833, 2));
         LOOKS.put("Auto Elytra Pilot", new Look("pilot", class_1802.field_8639, class_1802.field_8639, class_1802.field_8895, 2));
-        LOOKS.put("RTP Base Alert", new Look("radar", class_1802.field_38747, class_1802.field_38747, class_1802.field_27070, 2));
-        LOOKS.put("Anchor Hunter", new Look("anchor", class_1802.field_23141, class_1802.field_22024, class_1802.field_23141, 2));
     }
 
     private static final Look PLAIN = new Look("sword", class_1802.field_8866, null, null, 1);
 
     private final HookUiController c;
     private Module bot;
+    private float shownBefore;
     private float since;
     private float turn = 0.45f, spin, grab, seen;
     private boolean held;
@@ -118,8 +115,10 @@ final class BotRoom {
             this.spin = 0.0f;
             scroll[0] = scroll[1] = this.places.getOrDefault(m, 0.0f);
         }
-        if (shown < 0.9f) this.since = Math.min(this.since, 0.0f); // the figure comes in once the page stands
-        else this.since += c.dt();
+        // the figure comes in once the page stands, and fades with it when it leaves
+        if (shown < 0.9f && shown > this.shownBefore) this.since = Math.min(this.since, 0.0f);
+        else if (shown >= 0.9f) this.since += c.dt();
+        this.shownBefore = shown;
         float pad = c.d(12.0f), top = y + pad, high = h - pad * 2, rail = c.d(54.0f), stage = c.d(232.0f), gap = c.d(8.0f);
         float sx = x + pad + rail + gap, ix = sx + stage + gap, iw = x + w - pad - ix;
         for (float[] p : new float[][]{{x + pad, rail}, {sx, stage}, {ix, iw}}) {

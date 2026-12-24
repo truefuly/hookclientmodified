@@ -240,7 +240,7 @@ extends UiRenderer {
             if (var5 != null) {
                 this.ctx.method_51448().pushMatrix();
                 this.ctx.method_51448().translate((float)Math.round(var1), (float)Math.round(var2));
-                class_7532.method_52722((class_332)this.ctx, (class_8685)var5, (int)0, (int)0, (int)Math.round(var3));
+                class_7532.method_44443((class_332)this.ctx, (class_8685)var5, (int)0, (int)0, (int)Math.round(var3), this.fade(-1));
                 this.ctx.method_51448().popMatrix();
             }
         }
@@ -275,6 +275,7 @@ extends UiRenderer {
 
     @Override
     public void item(Object var1, float var2, float var3, float var4) {
+        if (this.alpha < 0.01f) return;
         this.barrier();
         this.state.method_71059();
         if (var1 instanceof class_1792 || var1 instanceof class_1799) {
@@ -283,13 +284,19 @@ extends UiRenderer {
             var7.pushMatrix();
             var7.translate(var2, var3);
             var7.scale(var4 / 16.0f, var4 / 16.0f);
-            this.ctx.method_51427(var6, 0, 0);
+            hook.utils.GuiFade.NOW[0] = this.alpha;
+            try {
+                this.ctx.method_51427(var6, 0, 0);
+            } finally {
+                hook.utils.GuiFade.NOW[0] = 1.0f;
+            }
             var7.popMatrix();
         }
     }
 
     /** A figure in the box x, y, w, h: one block is `block` high, it stands on the line `floor`. */
     void figure(net.minecraft.class_10017 state, float x, float y, float w, float h, float block, float floor, float turn) {
+        if (this.alpha < 0.01f) return;
         this.barrier();
         this.state.method_71059();
         Matrix3x2fStack m = this.ctx.method_51448();
@@ -300,7 +307,12 @@ extends UiRenderer {
         float down = (b.y - (y1 + y2) / 2.0f) / size;
         org.joml.Quaternionf tilt = new org.joml.Quaternionf().rotateX(0.16f);
         org.joml.Quaternionf rot = new org.joml.Quaternionf().rotateZ((float) Math.PI).mul(tilt).rotateY(turn);
-        this.ctx.method_70856(state, size, new org.joml.Vector3f(0.0f, down, 0.0f), rot, new org.joml.Quaternionf(tilt).conjugate(), x1, y1, x2, y2);
+        hook.utils.GuiFade.NOW[0] = this.alpha;
+        try {
+            this.ctx.method_70856(state, size, new org.joml.Vector3f(0.0f, down, 0.0f), rot, new org.joml.Quaternionf(tilt).conjugate(), x1, y1, x2, y2);
+        } finally {
+            hook.utils.GuiFade.NOW[0] = 1.0f;
+        }
     }
 
     static class_2960 upload(UiTextureData var0) {

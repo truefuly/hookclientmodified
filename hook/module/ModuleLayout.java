@@ -46,8 +46,8 @@ public final class ModuleLayout {
         tab(Category.AUTOMATION, "Privacy", "Name Protect", "Skin Protect", "Stream Proof", "Resource Blocker");
         tab(Category.AUTOMATION, "Tools", "Phone", "Quick Utilities");
 
-        tab(Category.BOTS, "Work", "Auto Builder", "Auto Area Miner", "Auto Villager Trade", "Auto Auction Flipper", "Spawner Protect", "Auto TPA Here");
-        tab(Category.BOTS, "Scout", "Auto Elytra Finder", "Auto Elytra Pilot", "RTP Base Alert", "Anchor Hunter");
+        tab(Category.BOTS, "Work", "Auto Builder", "Auto Area Miner", "Auto Villager Trade", "Spawner Protect");
+        tab(Category.BOTS, "Scout", "Auto Elytra Finder", "Auto Elytra Pilot");
         tab(Category.BOTS, "Fight", "Crystal PvP Bot", "Sword PvP Bot");
 
         // Visuals: how the game and you look

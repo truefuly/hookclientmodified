@@ -43,13 +43,9 @@ public final class ClientBots {
         new Info("AutoAreaMiner", "Auto Area Miner", "pickaxe", "Mines out the area between two corners, layer by layer"),
         new Info("AutoBuilder", "Auto Builder", "plan", "Builds a schematic for you"),
         new Info("VillagerTradeBot", "Auto Villager Trade", "villager", "Trades with villagers on its own"),
-        new Info("AutoAuctionFlipper", "Auto Auction Flipper", "flip", "Buys cheap items in the auction house and sells them again. It spends your money: set the limits first"),
         new Info("SpawnerProtect", "Spawner Protect", "cage", "Mines your spawners and leaves when a player comes close"),
-        new Info("AutoTpaHere", "Auto TPA Here", "call", "Sends teleport requests to players and walks through your list"),
         new Info("AutoElytraFinder", "Auto Elytra Finder", "ship", "Flies through the End and collects elytras from ships"),
         new Info("AutoElytraPilot", "Auto Elytra Pilot", "plane", "Flies you to a place with your elytra"),
-        new Info("RtpBaseAlert", "RTP Base Alert", "radar", "Random teleports until it finds signs of a base"),
-        new Info("AnchorHunter", "Anchor Hunter", "anchor", "Travels around and collects respawn anchors"),
         new Info("CrystalPvpBot", "Crystal PvP Bot", "crystal", "Fights players with crystals, anchors and pearls"),
         new Info("SwordPvpBot", "Sword PvP Bot", "sword", "Fights players with your sword"),
     };
@@ -296,7 +292,7 @@ public final class ClientBots {
             case "AutoBuilder" -> "Automatic knows DonutSMP by its address. On other servers the builder takes its blocks from your chests";
             case "SpawnerProtect" -> "Automatic knows DonutSMP by its address. On other servers it breaks spawners one by one, with silk touch";
             case "AutoElytraFinder", "AutoElytraPilot" -> "Automatic knows DonutSMP by its address. On other servers the bot uses the rockets and bottles you carry";
-            default -> "Automatic knows DonutSMP by its address. On other servers you can set the commands below";
+            default -> "Automatic knows DonutSMP by its address. On other servers it does without the auction house";
         }, ' ');
         if (Set.of("AutoBuilder", "AutoElytraFinder", "AutoElytraPilot").contains(kind)) {
             hook.module.setting.BooleanSetting shop = new hook.module.setting.BooleanSetting("Server Has An Auction House", false);
@@ -304,9 +300,6 @@ public final class ClientBots {
             put(w, shop, "Server", "Lets the bot buy there. Works with auction houses that look like the one on DonutSMP", '@');
             text(w, "Auction Command", "How your server searches the auction house. {item} is the item name", '%', () -> Server.shopCommand, v -> Server.shopCommand = v);
         }
-        if (Set.of("RtpBaseAlert", "AnchorHunter").contains(kind)) text(w, "Teleport Command", "The random teleport of your server, for example rtp or wild", '@', () -> Server.rtpCommand, v -> Server.rtpCommand = v);
-        if (Set.of("RtpBaseAlert", "AutoTpaHere").contains(kind)) text(w, "Request Command", "How your server asks a player to teleport to you. {player} is the name", '@', () -> Server.askCommand, v -> Server.askCommand = v);
-        if (kind.equals("AutoTpaHere")) text(w, "Home Command", "How you get home on your server. The home name is added behind it", '@', () -> Server.homeCommand, v -> Server.homeCommand = v);
     }
 
     private static void text(Bot w, String name, String text, char when, Supplier<String> get, Consumer<String> set) {

@@ -84,6 +84,9 @@ final class BotsTest {
         // pictures a second: this page against a plain tab
         if (t == 290) say("UI room fps " + mc.method_47599());
         if (t == 292) g.testTab(hook.module.Category.COMBAT);
+        // nothing may stay behind when the page or the whole menu fades out
+        if (t >= 292 && t <= 303) shot("fade_page_" + (t - 280));
+        if (t >= 352 && t <= 359) shot("fade_menu_" + (t - 340));
         if (t == 350) say("UI tab fps " + mc.method_47599());
         if (t == 352) g.method_25404(new net.minecraft.class_11908(256, 0, 0));
         if (t == 370) say("UI room closes with Esc" + (mc.field_1755 == null ? " ok" : " FAIL"));
@@ -202,10 +205,6 @@ final class BotsTest {
         new Run("villager", "VillagerTradeBot", 900, s("summon villager 0.5 200 3.5 {NoAI:1b,VillagerData:{profession:farmer,level:2,type:plains},Offers:{Recipes:[{buy:{id:wheat,count:20},sell:{id:emerald,count:1},maxUses:16,uses:0,rewardExp:1b,xp:1,priceMultiplier:0.05f}]}}", "item replace entity @s inventory.0 with wheat 64", "item replace entity @s inventory.1 with wheat 64", "TRADE"), null, () -> have("emerald") > 0),
         new Run("spawner", "SpawnerProtect", 500, s("setblock 0 200 3 spawner", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={silk_touch:1,efficiency:5}]", "tp SlamBot 0.5 200 14.5 180 0"), null, () -> solid(0, 200, 3, 0, 200, 3) == 0),
         new Run("pilot", "AutoElytraPilot", 2400, s("spreadplayers 60 60 0 5 false @s", "item replace entity @s armor.chest with elytra", "item replace entity @s hotbar.0 with firework_rocket 64", "item replace entity @s hotbar.1 with firework_rocket 64"), new String[][]{{"Destination", "\"700 0\""}, {"Auto Buy Rockets", "false"}, {"Auto Mending", "false"}, {"Auto Buy XP Bottles", "false"}, {"Log Off On Arrival", "false"}}, () -> Math.hypot(mc.field_1724.method_23317() - 700, mc.field_1724.method_23321()) < 25 && mc.field_1724.method_24828()),
-        new Run("tpa", "AutoTpaHere", 500, s("tp SlamBot 0.5 200 14.5 180 0"), null, () -> sent("home") || sent("tpahere")),
-        new Run("rtp", "RtpBaseAlert", 400, s(), null, () -> sent("rtp")),
-        new Run("anchor", "AnchorHunter", 900, s("setblock 3 200 6 respawn_anchor", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with cooked_beef 32", "tp SlamBot 0.5 200 400"), null, () -> sent("rtp") || have("respawn_anchor") > 0),
-        new Run("flipper", "AutoAuctionFlipper", 400, s("tp SlamBot 0.5 200 400"), null, () -> sent("ah")),
         new Run("finder", "AutoElytraFinder", 900, s("END", "item replace entity @s armor.chest with elytra", "item replace entity @s hotbar.0 with firework_rocket 64", "item replace entity @s hotbar.1 with firework_rocket 64", "item replace entity @s hotbar.2 with netherite_pickaxe"), new String[][]{{"Auto Mending", "false"}}, () -> mc.field_1724.method_6128() && Math.hypot(mc.field_1724.method_23317() - 1500, mc.field_1724.method_23321() - 1500) > 150),
     };
 
@@ -536,7 +535,7 @@ final class BotsTest {
         }
         for (int i = 0; i < ClientBots.BOTS.size(); i++) {
             if (ui == 50 + i * 30 && mc.field_1755 instanceof HookClickGuiScreen g) g.testPage(ClientBots.BOTS.get(i));
-            if (ui == 75 + i * 30 && ClientBots.BOTS.get(i).bot.getClass().getSimpleName().matches("AutoAreaMiner|AutoBuilder|VillagerTradeBot|AutoAuctionFlipper")) {
+            if (ui == 75 + i * 30 && ClientBots.BOTS.get(i).bot.getClass().getSimpleName().matches("AutoAreaMiner|AutoBuilder|VillagerTradeBot")) {
                 shot("bots_top_" + ClientBots.BOTS.get(i).bot.getClass().getSimpleName());
                 if (Boolean.getBoolean("hook.bots.more")) for (int n = 0; n < 6; n++) mc.field_1755.method_25401(mc.field_1755.field_22789 / 2.0, mc.field_1755.field_22790 / 2.0, 0, -1);
             }

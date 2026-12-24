@@ -27,13 +27,9 @@ BOTS = {
     'miner': ('7a6a55', '1f1b17', 'c9b48c', '58e6c8', 'lamp', 'straps'),
     'builder': ('e08a2c', '26221d', 'f4d14a', '8fe3ff', 'helmet', 'vest'),
     'villager': ('7b5a42', '241b16', 'c2a27c', '4fe07a', 'two', 'gem'),
-    'auction': ('2f3340', '14151b', 'e8c35a', 'ffd970', 'cyclops', 'tie'),
     'spawner': ('3a4a5c', '11161d', '7f95ad', 'ff7a45', 'grille', 'cage'),
-    'tpa': ('1f5a55', '0f1b1c', '58b8a2', 'c77dff', 'slit', 'core'),
     'elytra': ('8a78a8', '221c2e', 'e6dcaa', 'e28cff', 'vee', 'wings'),
     'pilot': ('6d4a30', '20160f', 'ece5d8', '7fd0ff', 'goggles', 'scarf'),
-    'radar': ('55683e', '191d13', 'aebf86', '8dff6a', 'cyclops', 'radar'),
-    'anchor': ('3c2a5c', '130e1e', '8a5cd8', 'ffb03a', 'grille', 'charge'),
 }
 
 FACES = {'head': (0, 0, 8, 8, 8), 'hat': (32, 0, 8, 8, 8), 'body': (16, 16, 8, 12, 4), 'jacket': (16, 32, 8, 12, 4),

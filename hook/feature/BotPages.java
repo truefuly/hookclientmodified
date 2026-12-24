@@ -63,27 +63,12 @@ final class BotPages {
             Display: Status Overlay = Status Card; Villager ESP = Mark Villagers
             Hidden: -Interaction Range; -Turn Speed; -Trade Delay; -Interaction Delay; -Retry Delay; -GUI Timeout; -Restock Check Delay
             """),
-        Map.entry("AutoAuctionFlipper", """
-            Flipping: Auto-Pick Items = Pick Items For Me; Items to Flip = Items | Which items to buy cheap and sell again; Mode | Flip buys and sells again, Snipe Only keeps what it buys, Analyze only reads prices
-            Money: Min Profit / Item = Least Profit Per Item; Max Total Spend = Most In Total | Turns the bot off after this many coins, 0 = no limit
-            Commands: @Search Command | How your server searches the auction house. {item} is the item name; @Sell Command | How your server lists an item. {price} is the price, {count} the amount
-            MORE
-            Prices: Max Unit Price = Most Per Item | Never pays more than this for one item, 0 = no limit; Min Return % = Least Profit %; Sales Tax %; Resell % = Sell At % Of The Price
-            Tools: Scan Prices; Reset Profit; Notifications
-            Words On Your Server: @Search By = Search Names; @AH Title Word; @Price Keyword; @Confirm Yes Word; @Confirm No Word; @Confirm Title Word; @Sell Confirm Slot; @Next Page Word; @Already-Bought Word; @Listed Word; @List-Fail Word
-            Hidden: -Reference %; -Min Listings; -Price Is Per; -Max AH Pages; -Max Flips / Sweep; -Click Spacing; -Refresh Cooldown
-            """),
         Map.entry("SpawnerProtect", """
             Alarm: Detect Range = Player Distance | How close a player must come; Ignore Friends
             MORE
             Mining: Spawner Range = Spawner Distance; Auto Tool = Pick Best Tool; #Sneak Mine = Take Whole Stacks | Crouches so each break takes 64 spawners of a stack
             Messages: Chat Feedback = Chat Messages; Logoff Message = Log Off Message
             Hidden: -Break Delay; -Rotate Speed; -Max Mine Time; -Pickup Wait
-            """),
-        Map.entry("AutoTpaHere", """
-            Requests: Request Interval = Seconds Between Requests; Home Name | Your home inside the trap. Leave it empty for plain /home; Ignore Friends
-            MORE
-            Players: Player Cooldown = Minutes Per Player; Wait For Accept = Wait For An Answer; Skip Players; Wait After Death
             """),
         Map.entry("AutoElytraFinder", """
             Flight: Flight Altitude = Flight Height; Firework Minimum Count = Least Rockets | Lands safely when you have fewer
@@ -97,22 +82,6 @@ final class BotPages {
             MORE
             Supplies: Auto Mending = Mend With XP Bottles; $Auto Buy Rockets = Buy Rockets; $Auto Buy XP Bottles = Buy XP Bottles; $Price Limit; $Trip Budget; $Rocket Stacks; $XP Bottle Stacks
             Display: Waypoint Line = Route Line; Status Card; Notifications
-            """),
-        Map.entry("RtpBaseAlert", """
-            Teleports: #Region; Delay = Seconds Between Teleports
-            When It Finds A Base: Flag Action = Then; Min Flags = Least Signs | How many signs of a base it needs
-            Safety: Stop On Player = Stop When A Player Is Near
-            MORE
-            Players: TPAHere = Call Players; TPAHere Names = Players To Call
-            Fine Tuning: #Every 10th = Every 10th Time; Anti Death = Leave On Low Health; Health = Leave At Health
-            """),
-        Map.entry("AnchorHunter", """
-            Hunt: #Region; Stop After = Stop After Anchors; Ender Chest Stash = Store In Ender Chest
-            Safety: Log Out If Caught = Log Off If Caught
-            MORE
-            Ways: Dig To Hidden Anchors; Pearl Travel = Use Ender Pearls
-            Players: Player Range = Player Distance; Ignore Friends
-            Display: Notifications; Status Card; Show Path
             """),
         Map.entry("CrystalPvpBot", """
             Fight: Playstyle | Terminator never lets go, Balanced is careful; Detection Range; Combos; Use Anchors
