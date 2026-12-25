@@ -197,6 +197,8 @@ final class SparringTest {
             for (class_3222 x : srv.method_3760().method_14571()) if (x != b && !x.method_5477().getString().equals("SlamBoy")) me = x;
             if (b == null && tick > 40) foeDead = true;
             if (b == null || me == null) return;
+            // nobody starves: without food the one who can not refill it had no sprint after two minutes
+            if (MirrorTest.HOST) for (class_3222 p : new class_3222[]{b, me}) if (p.method_7344().method_7586() < 20) { p.method_7344().method_7580(20); p.method_7344().method_7581(5.0F); }
             count(b, me);
             if (style.startsWith("duelcpvp")) crystals(srv, b, me);
             if (Boolean.getBoolean("hook.duel.log")) {
@@ -342,6 +344,7 @@ final class SparringTest {
             else if (--refill == 0 && (ENDLESS || foeUsed < TOTEMS)) b.method_6122(net.minecraft.class_1268.field_5810, new net.minecraft.class_1799(net.minecraft.class_1802.field_8288));
             else if (refill == 0) refill = 1;
         } else refill = 0;
+        if (ArenaTest.now != null && (ArenaTest.now.foe().equals("elytra") || ArenaTest.now.foe().equals("windmace"))) return; // only mace and wings
         net.minecraft.class_3218 w = (net.minecraft.class_3218) b.method_51469();
         if (mine != null) {
             if (nextCrystal <= 0) {
@@ -473,6 +476,11 @@ final class SparringTest {
         now[1] = me.method_23320();
         now[2] = me.method_23321();
         if (tick < 12) return;
+        if (ArenaTest.now != null && (ArenaTest.now.foe().equals("elytra") || ArenaTest.now.foe().equals("windmace"))) {
+            if (ArenaTest.now.foe().equals("windmace")) hops(srv, b, me, old);
+            else glides(srv, b, me, old);
+            return;
+        }
         noiseYaw = noiseYaw * 0.85 + random.nextGaussian() * 0.06;
         noisePitch = noisePitch * 0.85 + random.nextGaussian() * 0.05;
         double px = old[0] + (now[0] - old[0]) * 0.7 + noiseYaw, pz = old[2] + (now[2] - old[2]) * 0.7 + noiseYaw;
@@ -560,6 +568,145 @@ final class SparringTest {
             swing = true;
             reset = 3 + random.nextInt(2);
         }
+    }
+
+    private static int flight, flightAt, passes, smashes, topAt;
+    private static double turnedYaw, turnedPitch, eyeX, eyeY, eyeZ;
+    private static boolean rockets;
+
+    /** Up with rockets, a turn, down with the mace, away again: real wings and real rockets, eyes three ticks old, and only so many degrees a tick. */
+    private static void glides(MinecraftServer srv, class_3222 b, class_3222 me, double[] old) {
+        if (tick == 12) {
+            run(srv, "stop");
+            flight = passes = smashes = 0;
+            topAt = 20;
+        }
+        if (tick < 24) return;
+        boolean wings = b.method_6118(net.minecraft.class_1304.field_6174).method_31574(net.minecraft.class_1802.field_8833);
+        if (flight == 0 && !wings) {
+            if (b.method_24828() && tick - flightAt < 9) return; // hands need a moment for the wings and the wind charge
+            cmd(srv, "attribute SlamBot fall_damage_multiplier base set 0");
+            cmd(srv, "item replace entity SlamBot armor.chest with elytra[unbreakable={}]");
+            cmd(srv, "item replace entity SlamBot weapon.mainhand with mace[enchantments={density:5,wind_burst:1}]");
+            return;
+        }
+        var v = b.method_18798();
+        double up = b.method_23318() - me.method_23318(), far = Math.hypot(b.method_23317() - me.method_23317(), b.method_23321() - me.method_23321());
+        if (flight == 0 && !b.method_6128()) {
+            if (b.method_24828()) v = new net.minecraft.class_243(v.field_1352, 0.95, v.field_1350); // his wind charge
+            b.method_18799(v);
+            if (!b.method_24828()) b.method_23669();
+        }
+        double wantYaw = turnedYaw, wantPitch = -62;
+        boolean rocket = true;
+        if (flight == 0) {
+            if (Math.abs(b.method_23317()) > 26 || Math.abs(b.method_23321()) > 26) wantYaw = Math.toDegrees(Math.atan2(b.method_23317(), -b.method_23321()));
+            if (up > topAt) {
+                flight = 1;
+                flightAt = tick;
+                rockets = random.nextInt(2) == 0;
+                passes++;
+            }
+        } else {
+            double speed = Math.max(0.4, v.method_1033()), dist = Math.sqrt(far * far + up * up), t = Math.min(8, dist / speed);
+            double tx = old[0] + (me.method_23317() - eyeX) * t, tz = old[2] + (me.method_23321() - eyeZ) * t, ty = old[1] - 0.6;
+            double dx = tx - b.method_23317(), dy = ty - b.method_23320(), dz = tz - b.method_23321();
+            wantYaw = Math.toDegrees(Math.atan2(-dx, dz));
+            wantPitch = Math.toDegrees(Math.atan2(-dy, Math.hypot(dx, dz)));
+            rocket = rockets && tick - flightAt > 6 && tick - flightAt < 16;
+            var box = me.method_5829();
+            var e = b.method_33571();
+            double nx = Math.max(box.field_1323, Math.min(box.field_1320, e.field_1352)), ny = Math.max(box.field_1322, Math.min(box.field_1325, e.field_1351)), nz = Math.max(box.field_1321, Math.min(box.field_1324, e.field_1350));
+            if (wings && dist < 8.0) { // a mace only smashes without wings: chestplate on, the rest of the way he falls
+                cmd(srv, "item replace entity SlamBot armor.chest with netherite_chestplate[enchantments={protection:4}]");
+                b.method_66281();
+            }
+            boolean near = !wings && e.method_1022(new net.minecraft.class_243(nx, ny, nz)) < 2.95;
+            if (near && b.field_6017 > 1.5) {
+                float before = me.method_6032() + me.method_6067();
+                boolean shield = me.method_6039();
+                double fall = b.field_6017;
+                b.method_7324(me);
+                b.method_6104(net.minecraft.class_1268.field_5808);
+                smashes++;
+                System.out.println(String.format(Locale.ROOT, "CARTTEST DIVE %d hits, fall %.1f, shield %b, health %.1f > %.1f, passes %d", tick, fall, shield, before, me.method_6032() + me.method_6067(), passes));
+                flight = 0;
+                flightAt = tick;
+                topAt = 16 + random.nextInt(14);
+            } else if (up < 0.6 || b.method_24828() || tick - flightAt > 70) {
+                System.out.println(String.format(Locale.ROOT, "CARTTEST DIVE %d misses by %.1f, passes %d", tick, far, passes));
+                flight = 0;
+                flightAt = tick;
+                topAt = 16 + random.nextInt(14);
+            }
+        }
+        eyeX = me.method_23317();
+        eyeZ = me.method_23321();
+        double most = 13;
+        turnedYaw += Math.max(-most, Math.min(most, class_3532.method_15338(wantYaw - turnedYaw)));
+        turnedPitch += Math.max(-most, Math.min(most, wantPitch - turnedPitch));
+        b.method_36456((float) turnedYaw);
+        b.method_5847((float) turnedYaw);
+        b.method_36457((float) turnedPitch);
+        if (rocket && b.method_6128()) {
+            double y = Math.toRadians(turnedYaw), p = Math.toRadians(turnedPitch), c = Math.cos(p), lx = -Math.sin(y) * c, ly = -Math.sin(p), lz = Math.cos(y) * c;
+            v = b.method_18798();
+            b.method_18800(v.field_1352 + lx * 0.1 + (lx * 1.5 - v.field_1352) * 0.5, v.field_1351 + ly * 0.1 + (ly * 1.5 - v.field_1351) * 0.5, v.field_1350 + lz * 0.1 + (lz * 1.5 - v.field_1350) * 0.5);
+        }
+        if (Boolean.getBoolean("hook.duel.log") && tick % 5 == 0) System.out.println(String.format(Locale.ROOT, "CARTTEST WINGS %d state %d up %.1f far %.1f speed %.2f fall %.1f hp %.1f", tick, flight, up, far, b.method_18798().method_1033(), b.field_6017, b.method_6032()));
+    }
+
+    /** A mace and wind charges, no wings: walks up, launches, steers a little on the way down like everybody can. */
+    private static void hops(MinecraftServer srv, class_3222 b, class_3222 me, double[] old) {
+        if (tick == 12) {
+            run(srv, "stop");
+            cmd(srv, "attribute SlamBot fall_damage_multiplier base set 0");
+            cmd(srv, "item replace entity SlamBot weapon.mainhand with mace[enchantments={density:5,wind_burst:1}]");
+            flight = passes = smashes = 0;
+            flightAt = tick;
+        }
+        if (tick < 24) return;
+        double dx = old[0] - b.method_23317(), dz = old[2] - b.method_23321(), far = Math.hypot(dx, dz), l = Math.max(0.1, far);
+        double wantYaw = Math.toDegrees(Math.atan2(-dx, dz)), wantPitch = Math.toDegrees(Math.atan2(b.method_23320() - old[1], l));
+        turnedYaw += Math.max(-13, Math.min(13, class_3532.method_15338(wantYaw - turnedYaw)));
+        turnedPitch += Math.max(-13, Math.min(13, wantPitch - turnedPitch));
+        b.method_36456((float) turnedYaw);
+        b.method_5847((float) turnedYaw);
+        b.method_36457((float) turnedPitch);
+        var v = b.method_18798();
+        if (b.method_24828()) {
+            if (flight == 1 && tick - flightAt > 6) {
+                System.out.println(String.format(Locale.ROOT, "CARTTEST DIVE %d misses by %.1f, passes %d", tick, far, passes));
+                flight = 0;
+                flightAt = tick;
+            }
+            if (far < 6.5 && tick - flightAt > 16) {
+                flight = 1;
+                flightAt = tick;
+                passes++;
+                b.method_18800(dx / l * Math.min(0.28, far / 26), 1.25, dz / l * Math.min(0.28, far / 26)); // jump and wind charge: about eight blocks
+            } else b.method_18800(v.field_1352 * 0.4 + dx / l * 0.17, v.field_1351, v.field_1350 * 0.4 + dz / l * 0.17);
+            return;
+        }
+        b.method_18800(v.field_1352 + dx / l * 0.024, v.field_1351, v.field_1350 + dz / l * 0.024);
+        var box = me.method_5829();
+        var e = b.method_33571();
+        double nx = Math.max(box.field_1323, Math.min(box.field_1320, e.field_1352)), ny = Math.max(box.field_1322, Math.min(box.field_1325, e.field_1351)), nz = Math.max(box.field_1321, Math.min(box.field_1324, e.field_1350));
+        if (flight == 1 && v.field_1351 < 0 && b.field_6017 > 1.5 && e.method_1022(new net.minecraft.class_243(nx, ny, nz)) < 2.95) {
+            float before = me.method_6032() + me.method_6067();
+            boolean shield = me.method_6039();
+            double fall = b.field_6017;
+            b.method_7324(me);
+            b.method_6104(net.minecraft.class_1268.field_5808);
+            smashes++;
+            System.out.println(String.format(Locale.ROOT, "CARTTEST DIVE %d hits, fall %.1f, shield %b, health %.1f > %.1f, passes %d", tick, fall, shield, before, me.method_6032() + me.method_6067(), passes));
+            flight = 0;
+            flightAt = tick;
+        }
+    }
+
+    private static void cmd(MinecraftServer srv, String c) {
+        srv.method_3734().method_44252(srv.method_3739().method_9217(), c);
     }
 
     /** The game can run faster in tests: both players still move tick by tick. */

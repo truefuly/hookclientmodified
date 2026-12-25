@@ -170,6 +170,7 @@ final class FightTest {
     }
 
     static void tick(class_310 client) {
+        if (client.field_1687 != null && client.field_1687.method_75260() % 200 == 0) System.out.println("CARTTEST FPS " + client.method_47599());
         mc = client;
         class_746 p = mc.field_1724;
         if (p == null || mc.field_1687 == null) return;
@@ -194,6 +195,13 @@ final class FightTest {
         return null;
     }
 
+    private static void flight(net.minecraft.class_1297 e, String what) {
+        boolean arrow = e instanceof net.minecraft.class_1665;
+        if (!arrow && !(e instanceof net.minecraft.class_1701)) return;
+        net.minecraft.class_1297 by = arrow ? ((net.minecraft.class_1665) e).method_24921() : null;
+        say(String.format(Locale.ROOT, "  %d TRACK %s %d %s age %d at %.2f %.2f %.2f speed %.2f fire %b by %s", tick, arrow ? "arrow" : "cart", e.method_5628(), what, e.field_6012, e.method_23317(), e.method_23318(), e.method_23321(), e.method_18798().method_1033(), e.method_5809(), by == null ? "-" : by.method_5477().getString().startsWith("SlamBot") ? "HIM" : "ME"));
+    }
+
     private static void step(class_746 p) {
         if (clock == 1) make();
         if (clock == 60 && MirrorTest.HOST) MirrorTest.open(mc);
@@ -206,6 +214,20 @@ final class FightTest {
         if (!hooked) {
             hooked = true;
             net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.START_SERVER_TICK.register(FightTest::server);
+            if (LOG) net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.register((e, d, base, took, blocked) -> {
+                if (d.method_5525().startsWith("explosion") && d.method_5526() != null) {
+                    net.minecraft.class_243 from = new net.minecraft.class_243(d.method_5526().method_23317(), d.method_5526().method_23318(), d.method_5526().method_23321()), feet = new net.minecraft.class_243(e.method_23317(), e.method_23318(), e.method_23321());
+                    say(String.format(Locale.ROOT, "  %d BLAST at %.1f %.1f %.1f on %s at %.1f %.1f %.1f far %.1f seen %.2f raw %.0f life %.1f", tick, from.field_1352, from.field_1351, from.field_1350, e.method_5477().getString().equals("SlamBot") ? "HIM" : "ME", feet.field_1352, feet.field_1351, feet.field_1350, from.method_1022(feet), net.minecraft.class_9892.method_61731(from, e), base, e.method_6032() + e.method_6067()));
+                }
+                if (last != null && e == last) say(String.format(Locale.ROOT, "  %d damage: %s, %.1f of it %.1f got through, shield %b", tick, d.method_5525(), base, took, blocked));
+            });
+            if (LOG) { // what became of every arrow and every cart
+                net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register((e, w) -> flight(e, "comes"));
+                net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_UNLOAD.register((e, w) -> flight(e, "goes " + e.method_35049()));
+                net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(x -> {
+                    for (net.minecraft.class_1297 e : x.method_30002().method_27909()) if (e.field_6012 <= 2 && e instanceof net.minecraft.class_1665) flight(e, "flies");
+                });
+            }
             if (LOG) net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((a, w, hand, e, hr) -> {
                 if (!w.method_8608() && !a.method_5477().getString().startsWith("SlamBot")) say(String.format(Locale.ROOT, "  %d server: %s charge %.2f fall %.1f sprint %b ground %b his hurt time %d", tick, a.method_6047().method_7909(), a.method_7261(0.5F), a.field_6017, a.method_5624(), a.method_24828(), e.field_6008));
                 return net.minecraft.class_1269.field_5811;
@@ -353,14 +375,30 @@ final class FightTest {
         if (meHp >= 0 && mine < meHp - 0.01F) {
             taken += meHp - mine;
             foeHits++;
-            if (LOG) say(String.format(Locale.ROOT, "  %d got %.1f (%s) hp %.1f", tick, meHp - mine, cause(me, me), mine));
+            if (LOG) say(String.format(Locale.ROOT, "  %d got %.1f (%s) hp %.1f | he is %.1f over me, %.1f away, my ground %b vy %.2f fall %.1f hand %s", tick, meHp - mine, cause(me, me), mine, last == null ? 0.0 : last.method_23318() - me.method_23318(), last == null ? 0.0 : Math.hypot(last.method_23317() - me.method_23317(), last.method_23321() - me.method_23321()), me.method_24828(), me.method_18798().field_1351, me.field_6017, me.method_6047().method_7909()));
         }
         meHp = mine;
     }
 
+    private static boolean shieldUp, shieldGone;
+
     private static void him(MinecraftServer srv, class_3222 b, class_3222 me, Fight f) {
         last = b;
         float hp = b.method_6032() + b.method_6067();
+        // his shield as the game sees it: up, or taken away for five seconds by an axe
+        boolean up = b.method_6039(), gone = b.method_7357().method_7904(new class_1799(class_1802.field_8255));
+        if (LOG && (up != shieldUp || gone != shieldGone)) say("  " + tick + " his shield " + (gone ? "taken away" : up ? "up" : "down") + ", my hand " + me.method_6047().method_7909() + " load " + me.method_7261(0.5F));
+        if (up || gone && !shieldGone) try { // the test player forgets to forget: a hit his shield took leaves the damage of the hit before, the game sets it to nothing
+            if (b.field_6008 > 10 && b.field_6235 == 0 || gone && !shieldGone) {
+                var before = net.minecraft.class_1309.class.getDeclaredField("field_6253");
+                before.setAccessible(true);
+                if (!MirrorTest.HOST) before.setFloat(b, 0);
+            }
+        } catch (ReflectiveOperationException e) {
+            say("shield " + e);
+        }
+        shieldUp = up;
+        shieldGone = gone;
         class_1799 totem = new class_1799(class_1802.field_8288);
         if (MirrorTest.HOST) { // a real player with real totems and the same bot
             int have = 0;

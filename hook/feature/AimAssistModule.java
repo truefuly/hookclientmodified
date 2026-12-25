@@ -29,7 +29,7 @@ public final class AimAssistModule extends Module {
 
     public enum When { Always, HoldingAttack }
 
-    private final NumberSetting strength = new NumberSetting(EncryptedString.of("Strength"), 1.0, 10.0, 4.0, 1.0).getValue(EncryptedString.of("How strongly the camera is pulled: 1 = barely, 5 = strong, 10 = very strong. Always as fast as a hand can be"));
+    private final NumberSetting strength = new NumberSetting(EncryptedString.of("Strength"), 1.0, 10.0, 4.0, 1.0).getValue(EncryptedString.of("How strongly the camera is pulled: 1 = barely noticeable, 5 = strong, 10 = extremely strong. Never faster than a hand can be"));
     private final NumberSetting range = new NumberSetting(EncryptedString.of("Range"), 2.0, 8.0, 4.5, 0.1).getValue(EncryptedString.of("Only helps with enemies closer than this (blocks)"));
     private final NumberSetting angle = new NumberSetting(EncryptedString.of("Aim Angle"), 5.0, 120.0, 40.0, 5.0).getValue(EncryptedString.of("How far from your crosshair the enemy may be, in degrees"));
     private final ModeSetting<AimAt> aimAt = new ModeSetting<AimAt>(EncryptedString.of("Aim At"), AimAt.Nearest, AimAt.class).setDescription(EncryptedString.of("Nearest: the closest part of the enemy to your crosshair"));
@@ -41,6 +41,9 @@ public final class AimAssistModule extends Module {
     private final BooleanSetting fightOnly = new BooleanSetting(EncryptedString.of("Fight Target Only"), true).setDescription(EncryptedString.of("Only helps with the enemy you are hitting (the last one you hit in the past 4 seconds)"));
     private final BooleanSetting reachable = new BooleanSetting(EncryptedString.of("Reachable Only"), true).setDescription(EncryptedString.of("Skips enemies behind walls, stuck in cobwebs or out of hit range"));
     private final BooleanSetting yield = new BooleanSetting(EncryptedString.of("Mouse Wins"), true).setDescription(EncryptedString.of("Lets go while you move the mouse away from the enemy"));
+
+    /** Share of the missing way it makes per second, at strength 1 and 10. */
+    private static final double PULL_LOW = 0.4, PULL_HIGH = 40.0;
 
     private final hook.utils.MouseTurn.Rest rest = new hook.utils.MouseTurn.Rest();
     private class_1309 target, fight;
@@ -104,19 +107,18 @@ public final class AimAssistModule extends Module {
 
         float[] off = this.offset(next, eye, tick, yaw, pitch);
         float dy = off[0], dp = this.vertical.getValue() ? off[1] : 0.0f;
-        // your own movement away from the enemy: let go, come back slowly
-        if (this.yield.getValue() && mouseYaw * dy + mousePitch * dp < 0.0f && Math.abs(mouseYaw) + Math.abs(mousePitch) > 4.0f * dt) this.letGo = 0.15f;
+        float r = this.strength.getFloatValue(), part = Math.max(0.0f, Math.min(1.0f, (r - 1.0f) / 9.0f));
+        // your own movement away from the enemy: let go, come back slowly; the stronger, the more it takes and the sooner it is back
+        if (this.yield.getValue() && mouseYaw * dy + mousePitch * dp < 0.0f && Math.abs(mouseYaw) + Math.abs(mousePitch) > (4.0f + 170.0f * part * part) * dt) this.letGo = 0.15f - 0.11f * part;
         else this.letGo = Math.max(0.0f, this.letGo - dt);
         if (this.letGo > 0.0f) {
             this.still();
             this.ease = 0.0f;
             return;
         }
-        this.ease = Math.min(1.0f, this.ease + dt * 8.0f);
-        float r = this.strength.getFloatValue();
-        // 1 = barely, 5 = strong, 10 = very strong; the speeds stay in what a hand does while it follows someone
-        float s = 0.8f * r * r;
-        double pull = Math.min(s * 1.3, 5.0 + r) * this.ease, most = Math.min(s * 30.0, 250.0 + 75.0 * r);
+        this.ease = Math.min(1.0f, this.ease + dt * (6.0f + 24.0f * part));
+        // from hardly there to stuck to them; even the strongest is not faster than a quick flick of a hand
+        double pull = Math.min(PULL_LOW + (PULL_HIGH - PULL_LOW) * Math.pow(part, 1.25), 0.72 / dt) * this.ease, most = 10.0 + 1390.0 * Math.pow(part, 0.9);
         // never quite the same strength
         double t = now / 1.0e9;
         pull *= 1.0 + 0.08 * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 7.1);
@@ -126,7 +128,7 @@ public final class AimAssistModule extends Module {
             wantPitch *= most / fast;
         }
         // a hand has to build up its speed and to slow down again
-        double build = 1.0 - Math.exp(-30.0 * dt);
+        double build = 1.0 - Math.exp(-(30.0 + 60.0 * part) * dt);
         this.speedYaw += (wantYaw - this.speedYaw) * build;
         this.speedPitch += (wantPitch - this.speedPitch) * build;
         if (dy == 0.0f && Math.abs(this.speedYaw) < 1.0) this.speedYaw = 0.0;

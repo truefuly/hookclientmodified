@@ -25,22 +25,78 @@ public final class MouseTurn {
      * A wide flick is faster than a small correction, sideways ones bend a little and no two are the same.
      */
     public static final class Hand {
+        /** Pace of the hand against that of a good player, how early in the move it is fastest, and how much faster it may get at most. */
+        private static final double PACE = Double.parseDouble(System.getProperty("hook.hand.pace", "0.88")), LEAN = Double.parseDouble(System.getProperty("hook.hand.lean", "1")), CAP = Double.parseDouble(System.getProperty("hook.hand.cap", "9"));
         private final java.util.Random random = new java.util.Random();
         private double vy, vp, most, brake, build, bend, way;
+        /** One sure move instead of a pull: sets off softly, is fastest in the middle and lands without crawling, a wide one takes a little longer. */
+        private final boolean sure;
+        private double time, lasts, toYaw, toPitch;
+
+        public Hand() {
+            this(false);
+        }
+
+        public Hand(boolean sure) {
+            this.sure = sure;
+        }
 
         /** @param speed top speed in degrees per tick (110 = a fast flick), @param way degrees to go */
         public void start(double speed, double way) {
             speed *= this.vary(1.0, 0.07, 0.84, 1.16);
+            if (this.sure) {
+                this.vy = this.lastYaw * 0.6;
+                this.vp = this.lastPitch * 0.6;
+            }
             this.bend = this.vary(0.12, 0.04, 0.03, 0.2) * (this.random.nextInt(5) == 0 ? -1 : 1);
             double k = Math.max(0.4, speed / 110.0);
             this.most = speed * 20.0;
             this.brake = 22000.0 * k;
             this.build = 26.0 * Math.sqrt(k) * this.vary(1.0, 0.08, 0.82, 1.18);
             this.way = way;
+            this.time = 0.0;
+            this.lasts = PACE * (0.07 + 0.0155 * Math.sqrt(Math.max(0.0, way))) / Math.max(0.3, Math.min(CAP, speed / 110.0));
+            this.bend = this.sure ? this.bend * 0.45 : this.bend;
         }
 
+        /** How much of the way is done at this part of the time. */
+        private static double done(double t) {
+            t = LEAN == 1.0 ? Math.min(1.0, t) : Math.pow(Math.min(1.0, t), LEAN);
+            return t * t * t * (10.0 + t * (6.0 * t - 15.0));
+        }
+
+        private double[] sureMove(double yaw, double pitch, double dt) {
+            int n = (int) Math.ceil(dt / 0.004);
+            double h = dt / n, my = 0, mp = 0;
+            for (int i = 0; i < n; i++) {
+                double ry = yaw - my, rp = pitch - mp, share = 1.0 - Math.exp(-22.0 * h), side = 0.0;
+                if (this.time == 0.0) {
+                    double l = Math.max(1.0e-6, Math.hypot(ry, rp));
+                    this.toYaw = ry / l;
+                    this.toPitch = rp / l;
+                }
+                if (this.time < this.lasts) {
+                    double a = done(this.time / this.lasts), b = done((this.time + h) / this.lasts), u = Math.sin(Math.PI * a), w = Math.sin(Math.PI * b);
+                    share = Math.min(1.0 - Math.exp(-60.0 * h), (b - a) / Math.max(1.0e-6, 1.0 - a));
+                    side = Math.min(60.0, this.way) * this.bend * (w * w - u * u);
+                }
+                // what the hand still carries from the move before runs out in a curve
+                double fade = Math.exp(-h / 0.03), sy = ry * share - this.toPitch * side + this.vy * h, sp = rp * share + this.toYaw * side + this.vp * h;
+                this.vy *= fade;
+                this.vp *= fade;
+                this.time += h;
+                my += sy;
+                mp += sp;
+            }
+            this.lastYaw = my / dt;
+            this.lastPitch = mp / dt;
+            return new double[]{my, mp};
+        }
+
+        private double lastYaw, lastPitch;
+
         public void stop() {
-            this.vy = this.vp = 0.0;
+            this.vy = this.vp = this.lastYaw = this.lastPitch = 0.0;
         }
 
         private double vary(double mean, double by, double min, double max) {
@@ -49,6 +105,7 @@ public final class MouseTurn {
 
         /** The turn {yaw, pitch} of the next {@code dt} seconds when this much is left. */
         public double[] move(double yaw, double pitch, double dt) {
+            if (this.sure) return dt <= 0.0 ? new double[]{0.0, 0.0} : this.sureMove(yaw, pitch, dt);
             // small steps in between keep the motion the same at any FPS
             int n = (int) Math.ceil(dt / 0.004);
             double h = dt / n, my = 0, mp = 0;
@@ -187,12 +244,12 @@ public final class MouseTurn {
         if (want > 1.0) {
             double much = Math.min(1.0, (want - 1.0) / 3.0);
             if (lastWant < 0.5) {
-                slant = (RANDOM.nextBoolean() ? 1 : -1) * (0.05 + 0.09 * RANDOM.nextDouble());
+                slant = (RANDOM.nextBoolean() ? 1 : -1) * (0.015 + 0.045 * RANDOM.nextDouble());
                 pace = 0.0;
                 owed = 0.0;
             }
-            pace = Math.max(-0.14, Math.min(0.14, pace * 0.7 + RANDOM.nextGaussian() * 0.045));
-            slant = Math.max(-0.2, Math.min(0.2, slant * 0.88 + RANDOM.nextGaussian() * 0.03));
+            pace = Math.max(-0.05, Math.min(0.05, pace * 0.8 + RANDOM.nextGaussian() * 0.015));
+            slant = Math.max(-0.07, Math.min(0.07, slant * 0.92 + RANDOM.nextGaussian() * 0.006));
             double k = 1.0 + pace * much;
             if (lastWant < 0.5) {
                 double start = 1.0 - much * (0.3 + 0.2 * RANDOM.nextDouble());

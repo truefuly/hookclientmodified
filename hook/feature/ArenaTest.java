@@ -19,6 +19,10 @@ final class ArenaTest {
     }
 
     private static final Fight[] ALL = make();
+    /** Somebody with wings and a mace. */
+    private static final Fight[] WINGS = {new Fight("duelcpvpe01", 1, "elytra", 0, "full", 6), new Fight("duelcpvpe02", 1, "elytra", 0, "noshield", 6), new Fight("duelcpvpe03", 4, "elytra", 0, "full", 6),
+        new Fight("duelcpvpe04", 2, "elytra", 0, "diamond", 6), new Fight("duelcpvpe05", 5, "elytra", 0, "nopearl", 6), new Fight("duelcpvpe06", 4, "elytra", 0, "noanchor", 6),
+        new Fight("duelcpvpe07", 1, "windmace", 0, "full", 6), new Fight("duelcpvpe08", 1, "windmace", 0, "noshield", 6), new Fight("duelcpvpe09", 4, "windmace", 0, "full", 6)};
     /** The fight that runs now, or null in the other tests. */
     static volatile Fight now;
 
@@ -43,6 +47,7 @@ final class ArenaTest {
 
     static Fight of(String label) {
         for (Fight f : ALL) if (f.name.equals(label)) return f;
+        for (Fight f : WINGS) if (f.name.equals(label)) return f;
         return null;
     }
 
@@ -56,6 +61,7 @@ final class ArenaTest {
     static List<String> names() {
         List<String> out = new ArrayList<>();
         for (Fight f : ALL) out.add(f.name);
+        for (Fight f : WINGS) out.add(f.name);
         return out;
     }
 
@@ -72,7 +78,7 @@ final class ArenaTest {
         if (!kit.equals("nopearl")) bar.add("ender_pearl 16");
         if (!kit.equals("noapple")) bar.add("golden_apple 32");
         if (!kit.equals("noanchor")) { bar.add("respawn_anchor 16"); bar.add("glowstone 64"); }
-        if (!kit.equals("noshield") && !kit.equals("kb2") && !kit.equals("few")) bar.add("shield");
+        if (!kit.equals("noshield") && !kit.equals("kb2") && !kit.equals("few")) bar.add(f.foe.equals("elytra") || f.foe.equals("windmace") ? "shield[enchantments={unbreaking:3}]" : "shield");
         if (kit.equals("mixedup")) java.util.Collections.shuffle(bar, new Random(5));
         while (bar.size() > 8) bar.remove(bar.size() - 1);
         for (int i = 0; i < bar.size(); i++) c.add("item replace entity @s hotbar." + i + " with " + bar.get(i));

@@ -216,7 +216,13 @@ public abstract class FightBase extends Module {
         if (this.foe == null) {
             this.doing = "Waiting for somebody to fight";
             if (!this.totem() && !this.eat(this.life() < 18) && !this.mendArmor()) this.rest();
-        } else this.fight();
+        } else {
+            if (LOG && this.foe != null) {
+                double far = Math.max(0.5, this.flat()), wide = Math.toDegrees(Math.atan(0.3 / far));
+                System.out.println(String.format(java.util.Locale.ROOT, "CARTTEST EYES off %.1f wide %.1f high %.1f far %.1f soon %b pitch %.0f ground %b gone %b real %.0f dy %.1f doing %s", wrap(this.yawTo(this.foe.method_73189()) - this.me.method_36454()), wide, this.me.method_36455() - this.pitchTo(this.foe.method_73189().method_1031(0.0, 1.2, 0.0)), far, false, this.me.method_36455(), this.me.method_24828(), this.hidden() != null, this.off(this.foe.method_5829().method_1005()), this.foe.method_23318() - this.me.method_23318(), this.doing.replaceAll("[0-9].*|SlamBot.?|LoaderTest.?", "").trim()));
+            }
+            this.fight();
+        }
         if (this.isEnabled()) this.press();
     }
 
@@ -436,7 +442,7 @@ public abstract class FightBase extends Module {
 
     // ------------------------------------------------------------------ the hand on the mouse
 
-    private final MouseTurn.Hand mouse = new MouseTurn.Hand();
+    private final MouseTurn.Hand mouse = new MouseTurn.Hand(!"0".equals(System.getProperty("hook.fight.sure")));
     private final MouseTurn.Rest rest = new MouseTurn.Rest();
     private double goalYaw, goalPitch, driftYaw, driftPitch;
     private boolean looking;
@@ -453,7 +459,7 @@ public abstract class FightBase extends Module {
         double dy = wrap(yaw - this.goalYaw), dp = pitch - this.goalPitch, jumped = Math.hypot(dy, dp), way = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455());
         boolean fresh = !this.looking || this.now - this.lookAt > 2;
         double turn = wrap(yaw - this.me.method_36454());
-        if (Math.abs(turn) > 38.0) {
+        if (Math.abs(turn) * (STEER > 0.0 ? Math.cos(Math.toRadians(this.me.method_36455())) : 1.0) > 38.0) { // looking down, much yaw is only a small turn
             this.bigAt = this.now;
             this.bigTurn = turn;
         }
@@ -462,9 +468,14 @@ public abstract class FightBase extends Module {
             this.rest.clear();
             this.frameAt = System.nanoTime();
         }
-        if (fresh || jumped > 12.0) this.mouse.start(this.hand.getValue() * faster, way);
+        // rushing past: the same way as a tick ago, the hand is already moving and only keeps going
+        boolean rushes = FOLLOW > 0.0 && !fresh && jumped >= 12.0 && jumped < 75.0 && this.jumpSize > 4.0 && dy * this.jumpYaw + dp * this.jumpPitch > 0.7 * jumped * this.jumpSize;
+        this.jumpYaw = dy;
+        this.jumpPitch = dp;
+        this.jumpSize = jumped;
+        if (fresh || jumped > 12.0 && !rushes) this.mouse.start(this.hand.getValue() * faster, way);
         // a target that moves: the hand goes along instead of running after it
-        boolean follows = !fresh && jumped < 12.0;
+        boolean follows = !fresh && (jumped < 12.0 || rushes);
         this.driftYaw = follows ? dy : 0.0;
         this.driftPitch = follows ? dp : 0.0;
         this.goalYaw = yaw;
@@ -475,6 +486,11 @@ public abstract class FightBase extends Module {
         if (System.nanoTime() - this.frameAt > 40_000_000L) this.glide(); // few frames: the tick moves the camera
     }
 
+    private static final double FOLLOW = Double.parseDouble(System.getProperty("hook.fight.follow", "1")), LEAD = Double.parseDouble(System.getProperty("hook.fight.lead", "0.8"));
+    private double jumpYaw, jumpPitch, jumpSize;
+
+    /** A quiet hand: looks around less and less far. */
+    private static final boolean QUIET = !"0".equals(System.getProperty("hook.fight.quiet"));
     private static final double GAZE = Double.parseDouble(System.getProperty("hook.fight.gaze", "1"));
     private double restYaw, restPitch, slack = 8.0, waveA = Math.random() * 6.0, waveB = Math.random() * 6.0;
     private int gazeAt = -100, gazeNext;
@@ -495,13 +511,22 @@ public abstract class FightBase extends Module {
         if (gone != null || landing != null) due = 99;
         if (GAZE <= 0.0 || due <= 6) {
             this.gazeAt = -100;
+            class_243 v = this.me.method_18798();
+            if (LEAD > 0.0 && v.field_1351 < -0.35) box = box.method_997(v.method_1021(-LEAD)); // falling fast: where they are seen from a moment later
             this.look(this.aimAt(box, lowest, highest));
             return;
         }
         class_243 body = new class_243((box.field_1323 + box.field_1320) / 2, box.field_1322 + (box.field_1325 - box.field_1322) * 0.7, (box.field_1321 + box.field_1324) / 2);
         double yaw = this.yawTo(body), pitch = this.pitchTo(body), far = this.gap();
         if (Math.abs(pitch) > 14.0) pitch -= Math.signum(pitch) * Math.min(8.0, (Math.abs(pitch) - 14.0) * 0.4); // the horizon stays in the picture
-        double off = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455()), back = wrap(yaw - this.me.method_36454());
+        double beneath = Math.abs(pitch) > 40.0 ? 0.0 : this.eyesBelow() * clamp((far - 2.2) / 3.0, 0.0, 1.0);
+        pitch += beneath;
+        boolean steers = STEER > 0.0 && !Double.isNaN(this.steerYaw) && Math.abs(pitch) > 48.0;
+        if (steers) yaw = this.steerYaw; // falling: the eyes are over them anyway, the view points to where we want to get
+        this.steerYaw = Double.NaN;
+        double flatter = STEER > 0.0 ? Math.cos(Math.toRadians(this.me.method_36455())) : 1.0;
+        double off = Math.hypot(wrap(yaw - this.me.method_36454()) * flatter, pitch - this.me.method_36455()), back = wrap(yaw - this.me.method_36454()) * flatter;
+        if (steers && Math.abs(back) > 30.0 * flatter) off = Math.max(off, 22.0);
         if (CALM && this.now - this.bigAt < 9 && back * this.bigTurn < 0.0 && Math.abs(back) > 25.0) { // just turned here: nobody swings straight back again
             this.look(this.me.method_36454() + Math.signum(back) * 2.0, this.me.method_36455(), 0.5);
             return;
@@ -515,10 +540,10 @@ public abstract class FightBase extends Module {
         this.gazeAt = this.now;
         if (off > this.slack * GAZE && this.now >= this.gazeNext || off > 21.0) {
             double lead = clamp(wrap(yaw - this.watchedYaw), -6.0, 6.0) * 2.0; // to where they are going
-            this.restYaw = yaw + lead + this.dice.nextGaussian() * (CALM ? 1.6 : 3.2);
-            this.restPitch = clamp(pitch + this.dice.nextGaussian() * 2.4 + 1.5, -89.0, 89.0);
-            this.slack = (far < 5.0 ? 6.0 : 5.0) + this.dice.nextDouble() * 7.0;
-            this.gazeNext = this.now + (CALM ? 8 : 5) + this.dice.nextInt(8);
+            this.restYaw = yaw + lead + this.dice.nextGaussian() * ((QUIET ? 0.9 : CALM ? 1.6 : 3.2) + beneath * 0.25);
+            this.restPitch = clamp(pitch + this.dice.nextGaussian() * ((QUIET ? 1.1 : 2.4) + beneath * 0.12) + 1.5, -89.0, 89.0);
+            this.slack = (far < 5.0 ? 6.0 : 5.0) + (QUIET ? 2.5 : 0.0) + this.dice.nextDouble() * 7.0;
+            this.gazeNext = this.now + (QUIET ? 10 : CALM ? 8 : 5) + this.dice.nextInt(8);
         } else { // the hand goes along a little, never all the way
             this.restYaw += clamp(wrap(yaw - this.watchedYaw), -8.0, 8.0) * 0.4;
             this.restPitch += clamp(pitch - this.restPitch, -1.0, 1.0) * 0.12;
@@ -526,6 +551,15 @@ public abstract class FightBase extends Module {
         this.watchedYaw = yaw;
         this.look(this.restYaw, this.restPitch, 0.7);
     }
+
+    /** Degrees below them where the eyes rest between two actions: on the ground in front of their feet, where the next block goes. */
+    double eyesBelow() {
+        return 0.0;
+    }
+
+    static final double STEER = Double.parseDouble(System.getProperty("hook.fight.steer", "0"));
+    /** For one call of watch: looking down, the view turns that way. */
+    double steerYaw = Double.NaN;
 
     private int pearlId = -1, pearlFor;
     private double missX, missZ;
