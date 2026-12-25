@@ -27,6 +27,10 @@ public final class VerseFallClientInitializer implements ClientModInitializer {
             net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(c -> hook.feature.AuroraTest.tick());
         if (hook.feature.RenderModulesTest.ENABLED)
             net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(c -> hook.feature.RenderModulesTest.tick());
+        if (System.getProperty("hook.pearltest") != null) // the test runs inside the module, so it has to be on
+            net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(c -> {
+                if (c.field_1724 != null) for (hook.module.Module m : hook.Hook.INSTANCE.getModuleManager().c()) if (m instanceof hook.feature.PearlCatchModule != m.isEnabled()) m.toggle();
+            });
         if (hook.feature.AutoBreedTest.ENABLED)
             net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(c -> hook.feature.AutoBreedTest.tick());
     }

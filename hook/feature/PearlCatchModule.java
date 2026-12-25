@@ -128,20 +128,20 @@ public final class PearlCatchModule extends Module {
 
     /**
      * Our pearl's path rebuilt from its spawn packet: exact start and velocity (with the server's random spread).
-     * The packet may be sent after the pearl already moved a tick or two, so match its velocity to the throw.
+     * The packet may be sent after the pearl already moved a tick or two, so match its position to the throw.
      */
     private class_243[] packetPearlPath(int ticks) {
         class_243 pos = this.spawnPos, vel = this.spawnVel;
         if (pos == null || vel == null || this.pearlVel == null) return null;
         int bestK = 0;
         double best = Double.MAX_VALUE;
-        class_243 v = this.pearlVel;
+        // by its place, not its speed: the random spread of a throw is bigger than what one tick changes the speed
+        class_243[] guess = this.pearlPath(this.pearlStart, this.pearlVel, 3, false);
         for (int k = 0; k <= 3; k++) {
-            double d = v.method_1020(vel).method_1033();
+            double d = guess[k].method_1022(pos);
             if (d < best) { best = d; bestK = k; }
-            v = v.method_1031(0.0, -PEARL_GRAVITY, 0.0).method_1021(PEARL_DRAG);
         }
-        if (best > 0.15) return null; // not our throw
+        if (best > 0.6) return null; // not our throw
         class_243[] path = new class_243[ticks + 1];
         class_243[] analytic = this.pearlPath(this.pearlStart, this.pearlVel, Math.min(ticks, bestK), false);
         for (int t = 0; t < bestK && t <= ticks; t++) path[t] = analytic[Math.min(t, analytic.length - 1)];

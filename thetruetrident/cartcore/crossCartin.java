@@ -73,7 +73,7 @@ implements ClientModInitializer {
     private static void B(class_310 class_3102, class_3675.class_306 class_3062) {
         if (CartcoreCore.swapChargedCrossbowSlot((class_1657)class_3102.field_1724)) {
             float f = CartcoreCore.getPhysicalPitch((class_1657)class_3102.field_1724);
-            class_3102.field_1724.method_36457(Math.max(-90.0f, f - 3.0f));
+            hook.utils.MouseTurn.to(class_3102.field_1724, class_3102.field_1724.method_36454(), Math.max(-90.0f, f - 3.0f));
             crossCartin.A(class_3062);
             CartcoreCore.releaseCartAim(class_3102);
         } else {

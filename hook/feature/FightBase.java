@@ -219,6 +219,7 @@ public abstract class FightBase extends Module {
         } else {
             if (LOG && this.foe != null) {
                 double far = Math.max(0.5, this.flat()), wide = Math.toDegrees(Math.atan(0.3 / far));
+                System.out.println(String.format(java.util.Locale.ROOT, "CARTTEST LOOKS %d OWN %.2f %.2f", this.now, this.me.method_36454(), this.me.method_36455()));
                 System.out.println(String.format(java.util.Locale.ROOT, "CARTTEST EYES off %.1f wide %.1f high %.1f far %.1f soon %b pitch %.0f ground %b gone %b real %.0f dy %.1f doing %s", wrap(this.yawTo(this.foe.method_73189()) - this.me.method_36454()), wide, this.me.method_36455() - this.pitchTo(this.foe.method_73189().method_1031(0.0, 1.2, 0.0)), far, false, this.me.method_36455(), this.me.method_24828(), this.hidden() != null, this.off(this.foe.method_5829().method_1005()), this.foe.method_23318() - this.me.method_23318(), this.doing.replaceAll("[0-9].*|SlamBot.?|LoaderTest.?", "").trim()));
             }
             this.fight();

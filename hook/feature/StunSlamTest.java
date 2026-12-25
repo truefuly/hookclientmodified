@@ -139,7 +139,7 @@ final class StunSlamTest {
         if (at == 15 && f.speed > 0) p.method_18800(0, -f.speed, 0);
         if (at > 12 && at <= 14 && f.speed > 0) p.method_18800(0, 0, 0);
         if (at < 16) return;
-        p.method_36457(90);
+        p.method_36457(hook.utils.MouseTurn.down(p));
         mc.method_1576().execute(() -> {
             class_3222 b = mc.method_1576().method_3760().method_14566("SlamBot");
             if (b == null) return;

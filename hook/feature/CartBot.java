@@ -185,8 +185,15 @@ public final class CartBot extends FightBase {
         return new class_243(e.field_1352, e.field_1351 + least - this.me.method_23318(), e.field_1350);
     }
 
+    private static final double BOWNEAR = n("bownear", 0), COVERFAR = n("coverfar", 99);
+
     /** Looks for the best rail. Null = nothing good here now. */
     private CartPlanner.Plan search(boolean bow, int ticks) {
+        // 620 bow carts counted: close to a moving enemy only every third one hits, and the sword does more in that time
+        if (bow && this.gap() < BOWNEAR && Math.hypot(this.foeMove.field_1352, this.foeMove.field_1350) > 0.06) {
+            this.why = "too close for the bow";
+            return null;
+        }
         class_243 foe = this.later(ticks), eye = this.eye(), low = this.lowEye();
         class_238 them = this.boxAt(foe), mine = this.me.method_5829();
         double foeLife = this.foe.method_6032() + this.foe.method_6067(), power = bow ? REAL > 0 ? 4.0 + 0.75 * this.pull((int) DRAW) : 5.2 : 6.0;
@@ -226,7 +233,7 @@ public final class CartBot extends FightBase {
             }
             if (!this.cover.getValue() && cost > this.life() - 1.5 && (!totem(this.me.method_6079()) || gain < foeLife)) continue;
             class_2338 side = null;
-            if (!bow && base == null && this.cover.getValue() && cost > 1.5 && (SURE <= 0 || this.now - this.noWalls > 160) && (this.gap() > NEARCOVER || this.now - this.hitAt < 8)) {
+            if (!bow && base == null && this.cover.getValue() && cost > 1.5 && (SURE <= 0 || this.now - this.noWalls > 160) && this.gap() < COVERFAR && (this.gap() > NEARCOVER || this.now - this.hitAt < 8)) {
                 side = this.wallFor(r, c, them, mine);
                 if (side != null) {
                     class_238 b = new class_238(side);
@@ -598,7 +605,8 @@ public final class CartBot extends FightBase {
         }
         // the bow: looks at the spot while it is drawn, and lets go when the arrow is just slow enough
         int drawn = this.me.method_6115() && bow(this.me.method_6030()) ? this.me.method_6048() : 0, clicks = this.steps.size() - 1 - this.stepAt;
-        if (this.instead || drawn > DRAW + HOLDON || waited > 14 + Math.max(0.0, HOLDON - 3.0)) {
+        double more = FITS > 0 && !this.instead && drawn > DRAW && this.bowOff < 10.0 ? 3.0 : 0.0; // nearly there
+        if (this.instead || drawn > DRAW + HOLDON + more || waited > 14 + Math.max(0.0, HOLDON - 3.0) + more) {
             if (!this.instead) this.log(String.format(Locale.ROOT, "no angle after %d, gap %.1f, %s, my ground %s", drawn, this.gap(), this.noAngle, this.me.method_24828()));
             // no way to the rail: the arrow is drawn, so it goes into them instead of back into the quiver
             double[] body = SURE > 0 && drawn >= 4 && drawn < 22 && this.sees() && !this.blocks() && this.now - this.seqSince < 40 ? this.arrowAim(this.pull(Math.max(drawn + 1, 6))) : null;
@@ -621,6 +629,7 @@ public final class CartBot extends FightBase {
             return;
         }
         if (drawn == 0) {
+            this.bowOff = 99.0;
             if (this.take(CartBot::bow) && this.now != this.switchedAt) this.mc.field_1761.method_2919(this.me, class_1268.field_5808);
             this.use = true;
             return;
@@ -649,18 +658,24 @@ public final class CartBot extends FightBase {
             this.noAngle = "no way to the rail";
             return;
         }
-        this.noAngle = String.format(Locale.ROOT, "eyes %.0f off", this.off(a[0], a[1]));
+        this.bowOff = this.off(a[0], a[1]);
+        this.noAngle = String.format(Locale.ROOT, "eyes %.0f off", this.bowOff);
+        // not the perfect angle but a hit: that is what counts. The server still has the view of the tick before, so both have to do
+        double yawNow = this.me.method_36454(), pitchNow = this.me.method_36455();
+        int fits = FITS > 0 && drawn >= DRAW && this.bowOff >= 1.8 && this.bowOff < 14.0 ? Math.min(this.wouldHit(this.flight(drawn), clicks, yawNow, pitchNow), this.wouldHit(this.flight(drawn), clicks, this.yawBefore, this.pitchBefore)) : -1;
+        this.yawBefore = yawNow;
+        this.pitchBefore = pitchNow;
         this.look(a[0], a[1], FAST);
         // a shot in the middle of a jump goes wide: a moment later the feet are down
         if (LANDED > 0 && !this.me.method_24828() && drawn < DRAW + 3 && this.me.method_18798().field_1351 < 0.1 && this.clear(1.2)) return;
-        if (drawn >= DRAW && this.off(a[0], a[1]) < 1.8) {
+        if (drawn >= DRAW && (this.off(a[0], a[1]) < 1.8 || fits > 0)) {
             this.mc.field_1761.method_2897(this.me);
             this.use = false;
             this.bows++;
             this.sentSpeed = this.flight(drawn);
             this.lastShot = this.now;
-            this.arrowAt = this.now + (int) a[2];
-            this.log(String.format(Locale.ROOT, "looses%s drawn %d arrow %d ticks, pitch %.0f, %d clicks", this.times, drawn, (int) a[2], a[1], clicks));
+            this.arrowAt = this.now + (fits > 0 ? fits : (int) a[2]);
+            this.log(String.format(Locale.ROOT, "looses%s drawn %d arrow %d ticks, pitch %.0f, %d clicks%s", this.times, drawn, fits > 0 ? fits : (int) a[2], a[1], clicks, fits > 0 ? String.format(Locale.ROOT, " fits, %.1f off", this.bowOff) : ""));
             this.next();
             // the eyes go on to the rail at once
             if (!this.steps.isEmpty()) this.look(CartPlanner.nearTop(this.rail, this.rail.method_10264() + 0.01, this.eye(), 0.3));
@@ -899,6 +914,23 @@ public final class CartBot extends FightBase {
     }
 
     /** The view that brings the arrow to a cart on this rail, not before this many clicks are done. */
+    private static final double FITS = n("fits", 1);
+    private double bowOff = 99.0, yawBefore, pitchBefore;
+
+    /** Ticks until an arrow let go with this view reaches the cart, also a little faster or slower; -1 = it does not. */
+    private int wouldHit(double speed, int clicks, double yaw, double pitch) {
+        if (speed < 0.5) return -1;
+        class_238 box = CartPlanner.cartBox(this.rail).method_1011(0.07), them = this.foe.method_5829();
+        class_243 start = new class_243(this.me.method_23317(), this.me.method_23320() - 0.1, this.me.method_23321()), m = this.me.method_60478();
+        int ticks = -1;
+        for (double k : new double[]{1.0, 0.86, 1.16}) {
+            CartPlanner.Trace t = CartPlanner.trace(start, dir(yaw, pitch).method_1021(speed * k).method_1031(m.field_1352, this.me.method_24828() ? 0.0 : m.field_1351, m.field_1350), box);
+            if (!t.hitsCart || !this.clear(t, them) || t.segs.size() < (clicks <= 0 ? 2 : clicks == 1 ? FLYA : FLYB) || t.segs.size() > LONG) return -1;
+            if (ticks < 0) ticks = t.segs.size();
+        }
+        return ticks;
+    }
+
     private double[] bowAim(class_2338 r, double speed, int clicks) {
         if (speed < 0.5) return null;
         class_238 box = CartPlanner.cartBox(r), them = this.foe.method_5829();

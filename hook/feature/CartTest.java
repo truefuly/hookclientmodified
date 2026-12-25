@@ -143,8 +143,7 @@ public final class CartTest {
             double up = t.kind.startsWith("bow") && t.height == 1 ? 0.45 : 0.0;
             class_243 target = new class_243(tx + 0.5, 151 + Math.min(t.height, 1) + up, tz + 0.5);
             float[] a = CartPlanner.aimAt(p.method_33571(), target);
-            p.method_36456(a[0]);
-            p.method_36457(t.kind.equals("bowup") ? -60.0f : t.kind.equals("bowlob") ? -30.0f - t.dist * 5.0f : a[1]);
+            hook.utils.MouseTurn.to(p, a[0], t.kind.equals("bowup") ? -60.0f : t.kind.equals("bowlob") ? -30.0f - t.dist * 5.0f : a[1]);
             lastFail = null;
             planInfo = null;
             stepLog = null;
@@ -1217,18 +1216,18 @@ public final class CartTest {
             hook.manager.Friends.remove("EspTest");
         }
         if (clock > 160 && clock <= 200 && clock % 2 == 0) System.out.println("CARTTEST AIM enemy t=" + (clock - 160) + " yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " on=" + mc.field_1692);
-        if (clock == 200) { p.method_36456(-3.0f); p.method_36457(5.0f); }
+        if (clock == 200) { hook.utils.MouseTurn.to(p, -3.0f, 5.0f); }
         if (clock == 215) System.out.println("CARTTEST AIM on hitbox: yaw=" + p.method_36454() + " pitch=" + p.method_36455() + " (want -3 5, free)");
-        if (clock >= 216 && clock < 226) p.method_5872(4.0 / 0.15, 0.0);
+        if (clock >= 216 && clock < 226) hook.utils.MouseTurn.by(p, 4.0, 0.0, null);
         if (clock == 226) System.out.println("CARTTEST AIM dragged 40 degrees away: yaw=" + p.method_36454() + " (want about 37)");
-        if (clock == 226) { cmd("fill -3 150 2 3 153 2 stone"); p.method_36456(25.0f); }
-        if (clock == 228) p.method_36456(25.0f);
+        if (clock == 226) { cmd("fill -3 150 2 3 153 2 stone"); hook.utils.MouseTurn.to(p, 25.0f, p.method_36455()); }
+        if (clock == 228) hook.utils.MouseTurn.to(p, 25.0f, p.method_36455());
         if (clock == 250) {
             System.out.println("CARTTEST AIM behind wall: yaw=" + p.method_36454() + " (want 25)");
             cmd("fill -3 150 2 3 153 2 air");
             friendFake.method_5808(0.5, 150.0, 8.5, 180.0f, 0.0f);
         }
-        if (clock == 256) p.method_36456(25.0f);
+        if (clock == 256) hook.utils.MouseTurn.to(p, 25.0f, p.method_36455());
         if (clock == 280) {
             System.out.println("CARTTEST AIM too far: yaw=" + p.method_36454() + " (want 25)");
             System.out.println("CARTTEST DONE aim");

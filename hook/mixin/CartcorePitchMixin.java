@@ -58,7 +58,7 @@ implements B {
         float f2;
         if (CartcoreCore.targetPitch != null && this.field_6012 > CartcoreCore.cartActionLockUntilTick) {
             if (this.cartcore$lastPitch != 0.0f) {
-                this.method_36457(this.cartcore$lastPitch);
+                hook.utils.MouseTurn.to((class_746) (Object) this, this.method_36454(), this.cartcore$lastPitch);
             }
             CartcoreCore.targetPitch = null;
             CartcoreCore.pitchSpeed = 5.0f;

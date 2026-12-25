@@ -245,7 +245,7 @@ public class CartcoreCore {
             B b = (B)class_7462;
             float f = b.getLastPitch();
             if (f != 0.0f) {
-                class_3102.field_1724.method_36457(f);
+                hook.utils.MouseTurn.to(class_3102.field_1724, class_3102.field_1724.method_36454(), f);
             }
             b.setLastPitch(0.0f);
         }

@@ -42,12 +42,25 @@ extends class_742 {
         super(world, profile);
     }
 
+    @org.spongepowered.asm.mixin.Unique
+    private int hook$botTurned;
+
     @Inject(method={"sendMovementPackets"}, at={@At(value="HEAD")}, cancellable=true)
     private void onSendMovementPackets(CallbackInfo ci) {
         EventManager.b(new SendMovementPacketsEvent());
         class_746 self = (class_746)(Object)this;
-        if (hook.feature.ClientBots.anyOn()) hook.utils.MouseTurn.bot(self);
+        if (hook.feature.ClientBots.anyOn()) {
+            hook$botTurned = 2;
+            // a view only the server gets is on its steps already, the camera of the player stays out of it
+            if (hook.bots.world.MathClampUtils.isClampActive()) hook.utils.MouseTurn.aside();
+            else hook.utils.MouseTurn.bot(self);
+        }
+        else if (hook$botTurned > 0) { // switched off in the middle of a turn: the last view it set still goes out
+            hook$botTurned--;
+            hook.utils.MouseTurn.settle(self);
+        }
         hook.feature.KillAuraModule.before(self);
+        hook.utils.MouseTurn.begins();
         if (hook.feature.FlyModule.dip(self)) {
             hook.feature.KillAuraModule.after(self);
             ci.cancel();

@@ -81,7 +81,7 @@ final class SparringTest {
             }
             var at = d.method_5510();
             if (Boolean.getBoolean("hook.duel.log")) System.out.println(String.format(Locale.ROOT, "CARTTEST DMG %d %s %s by %s base %.1f took %.1f blocked %s left %.1f %s vy %.2f blast %s", tick, who, kind, mine ? "SELF" : by, base, took, blocked, p.method_6032() + p.method_6067(), p.method_24828() ? "ground" : "air",
-                p.method_18798().field_1351, at == null ? "?" : String.format(Locale.ROOT, "dy %.2f far %.2f", at.field_1351 - p.method_23318(), Math.hypot(at.field_1352 - p.method_23317(), at.field_1350 - p.method_23321()))));
+                p.method_18798().field_1351, at == null ? "?" : String.format(Locale.ROOT, "dy %.2f far %.2f ang %.0f use %d", at.field_1351 - p.method_23318(), Math.hypot(at.field_1352 - p.method_23317(), at.field_1350 - p.method_23321()), Math.abs(class_3532.method_15338(Math.toDegrees(Math.atan2(-(at.field_1352 - p.method_23317()), at.field_1350 - p.method_23321())) - p.method_5791())), p.method_6115() ? p.method_6048() : -1)));
         });
     }
 
@@ -154,6 +154,10 @@ final class SparringTest {
                 farMax = Math.max(farMax, low);
                 if (low > 8) farDown++;
                 if (Boolean.getBoolean("hook.duel.log") && tick % 4 == 0) System.out.println(String.format(Locale.ROOT, "CARTTEST WALK %d dist %.1f pitch %.0f his head %.0f off %.0f", tick, dist, pitch, level, class_3532.method_15338(wy - yaw)));
+            }
+            if (dist < 9 && Boolean.getBoolean("hook.duel.log")) {
+                net.minecraft.class_10185 in = p.field_3913.field_54155;
+                System.out.println("CARTTEST KEYS " + tick + " " + (in.comp_3159() ? "W" : "") + (in.comp_3160() ? "S" : "") + (in.comp_3161() ? "A" : "") + (in.comp_3162() ? "D" : "") + (in.comp_3163() ? "J" : "") + " d " + String.format(Locale.ROOT, "%.1f", dist));
             }
             if (pitch > 30) down30++;
             if (pitch > 45) down45++;

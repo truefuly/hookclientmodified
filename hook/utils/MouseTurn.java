@@ -207,6 +207,21 @@ public final class MouseTurn {
 
     // ------------------------------------------------------------------ bots
 
+    /** The view closest to this one {yaw, pitch} that a mouse can reach from what the server knows. */
+    public static float[] reach(float[] view) {
+        double g = step();
+        long x = Math.round(class_3532.method_15393(view[0] - seenYaw) / g), y = Math.round((view[1] - seenPitch) / g);
+        return new float[]{seenYaw + (float) (x * raw()) * 0.15f, class_3532.method_15363(seenPitch + (float) (y * raw()) * 0.15f, -90.0f, 90.0f)};
+    }
+
+    private static boolean wasAside;
+
+    /** The bot turns a view of its own that is not on the screen. */
+    public static void aside() {
+        wasAside = true;
+        lastWant = owed = strayYaw = strayPitch = 0.0;
+    }
+
     private static final java.util.Random RANDOM = new java.util.Random();
     /** A bot clicked in this tick: its view has to stay where it aimed. */
     private static boolean clicked;
@@ -234,7 +249,8 @@ public final class MouseTurn {
         double yaw = class_3532.method_15393(p.method_36454() - seenYaw), pitch = p.method_36455() - seenPitch, want = Math.hypot(yaw, pitch);
         if (!follows) lastWant = owed = pace = slant = strayYaw = strayPitch = 0.0;
         // a teleport is no turn
-        if (!follows || clicked || hook.feature.ClientBots.ownHand(p) || want > 75.0) {
+        if (!follows || clicked || wasAside || hook.feature.ClientBots.ownHand(p) || want > 75.0) {
+            wasAside = false;
             lastWant = clicked ? want : 0.0;
             owed = 0.0;
             settle(p);
@@ -297,13 +313,69 @@ public final class MouseTurn {
         return Math.abs(turn) >= Math.abs(stray) ? 0.0 : stray + turn;
     }
 
+    private static boolean went;
+    private static float wentYaw, wentPitch;
+
+    /** The movement of this tick is about to go out. */
+    public static void begins() {
+        went = false;
+    }
+
+    private static boolean placed;
+
+    /** Every packet on its way to the server. */
+    public static void packet(net.minecraft.class_2596<?> packet) {
+        if (packet instanceof net.minecraft.class_2793) placed = true;
+        if (packet instanceof net.minecraft.class_2828 m && m.method_36172()) {
+            if (placed) { // the server has put the player somewhere and turned them itself: steps count from there
+                placed = false;
+                seenYaw = wireYaw = m.method_12271(0.0f);
+                seenPitch = wirePitch = m.method_12270(0.0f);
+            }
+            went = true;
+            wentYaw = m.method_12271(0.0f);
+            wentPitch = m.method_12270(0.0f);
+        }
+        if (WATCH) wire(packet);
+    }
+
     /** The movement of this tick went out with this view. */
     public static void sent(class_746 p) {
         if (WATCH) watch(p);
         if (hook.feature.ClientBots.anyOn()) hookbots.BotView.sent(p, seenYaw, seenPitch);
         clicked = false;
-        seenYaw = p.method_36454();
-        seenPitch = p.method_36455();
+        // what went out counts, also when somebody has put another view back since
+        seenYaw = went ? wentYaw : p.method_36454();
+        seenPitch = went ? wentPitch : p.method_36455();
+        went = false;
+    }
+
+    private static float wireYaw = Float.NaN, wirePitch;
+    private static int wireGood, wireBad;
+
+    /** Test: the same check on the packets themselves, so nothing that swaps the view shortly before or after can hide from it. */
+    private static void wire(net.minecraft.class_2596<?> packet) {
+        float yaw, pitch;
+        String kind;
+        if (packet instanceof net.minecraft.class_2828 m && m.method_36172()) {
+            yaw = m.method_12271(0.0f);
+            pitch = m.method_12270(0.0f);
+            kind = "move";
+        } else if (packet instanceof net.minecraft.class_2886 u) {
+            yaw = u.method_60586();
+            pitch = u.method_60587();
+            kind = "use";
+        } else return;
+        class_746 p = class_310.method_1551().field_1724;
+        double g = step(), y = class_3532.method_15393(yaw - wireYaw) / g, x = (pitch - wirePitch) / g;
+        boolean first = Float.isNaN(wireYaw), edge = Math.abs(pitch) >= 90.0f || Math.abs(wirePitch) >= 90.0f;
+        wireYaw = yaw;
+        wirePitch = pitch;
+        if (first || Math.abs(y) < 1.0e-3 && Math.abs(x) < 1.0e-3) return;
+        boolean ok = Math.abs(y - Math.round(y)) < 0.02 && (edge || Math.abs(x - Math.round(x)) < 0.02);
+        if (ok) wireGood++;
+        else wireBad++;
+        System.out.println("CARTTEST WIRE " + (ok ? "ok" : "OFF") + " " + kind + String.format(java.util.Locale.ROOT, " %.3f %.3f to %.2f %.2f", y, x, yaw, pitch) + " good " + wireGood + " off " + wireBad + " tick " + (p == null ? -1 : p.field_6012) + (p == null ? "" : String.format(java.util.Locale.ROOT, " own %.2f %.2f", p.method_36454(), p.method_36455())));
     }
 
     /** Test: does every view the server gets lie on a mouse step from the last one, and how fast was the turn? */

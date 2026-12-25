@@ -148,6 +148,7 @@ public final class ClientBots {
                 }
             }
             HookBots.onStarted = () -> started = true;
+            hook.bots.world.MathClampUtils.mouse = hook.utils.MouseTurn::reach;
             HookBots.onTick = () -> {
                 sync();
                 hook.bots.render.MatrixEspUtils.updateFlagTime();

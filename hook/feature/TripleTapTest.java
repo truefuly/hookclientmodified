@@ -116,8 +116,7 @@ final class TripleTapTest {
         }
         if (t == 10) {
             p.method_31548().method_61496(3);
-            p.method_36456(c.extra.equals("none") ? 0f : 18f);
-            p.method_36457(10f);
+            hook.utils.MouseTurn.to(p, c.extra.equals("none") ? 0f : 18f, 10f);
             CartTest.cmd("summon mannequin 0.5 " + (c.extra.equals("high") ? 157 : 151) + " " + (-2.5 + Math.min(c.dist, 14)) + " {Tags:[tt],equipment:{" + gear(c.armor) + (c.totems > 0 ? ",offhand:{id:\"totem_of_undying\"}" : "") + "}" + (c.armor == 3 ? ",attributes:[{id:\"knockback_resistance\",base:1.0}]" : "") + "}");
             opt.toggle(c.extra.equals("optimizer"));
             for (hook.module.setting.Setting s : m.getSettings()) {

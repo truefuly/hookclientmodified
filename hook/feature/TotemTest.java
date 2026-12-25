@@ -25,8 +25,7 @@ public final class TotemTest {
             left = 64;
         }
         if (t < 30) return;
-        p.method_36457(40f);
-        p.method_36456((t - 30) * 5f);
+        hook.utils.MouseTurn.to(p, (t - 30) * 5f, 40f);
         mc.field_1690.field_1904.method_23481(t < 100);
         if (t == 30) net.minecraft.class_304.method_1420(net.minecraft.class_3675.class_307.field_1672.method_1447(1));
         int now = p.method_31548().method_5438(0).method_7947();

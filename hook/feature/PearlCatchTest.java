@@ -54,8 +54,8 @@ final class PearlCatchTest {
         if (clock == 100) {
             cmd("gamemode creative");
             cmd("kill @e[type=!player]");
-            cmd("tp @s 0.5 150 0.5 0 0");
-            cmd("fill -3 149 -3 3 149 3 glass");
+            cmd("tp @s 0.5 250 0.5 0 0");
+            cmd("fill -3 249 -3 3 249 3 glass");
             cmd("item replace entity @s hotbar.0 with ender_pearl 16");
             cmd("item replace entity @s hotbar.1 with wind_charge 64");
             cmd("effect give @s resistance infinite 255 true");
@@ -73,7 +73,7 @@ final class PearlCatchTest {
             }
             Trial t = TRIALS.get(trial);
             cmd("kill @e[type=!player]");
-            cmd("tp @s 0.5 150 0.5 " + t.yaw + " " + t.pitch);
+            cmd("tp @s 0.5 250 0.5 " + t.yaw + " " + t.pitch);
             if (p.method_31549().field_7479) cmd("gamemode creative");
             phase = 1;
             clock = 140;
@@ -149,7 +149,7 @@ final class PearlCatchTest {
             double best = Double.MAX_VALUE;
             for (class_243 w : winds.values()) best = Math.min(best, w.method_1022(playerNow));
             for (class_243 w : nowWinds.values()) best = Math.min(best, w.method_1022(playerNow));
-            boolean onGlass = playerNow.field_1351 < 150.2 && Math.abs(playerNow.field_1352 - 0.5) < 4 && Math.abs(playerNow.field_1350 - 0.5) < 4;
+            boolean onGlass = playerNow.field_1351 < 250.2 && Math.abs(playerNow.field_1352 - 0.5) < 4 && Math.abs(playerNow.field_1350 - 0.5) < 4;
             String tag = windsSeen == 0 ? "NOWIND" : best < 2.0 && !onGlass ? "CATCH" : "MISS";
             result = String.format("%s windDist=%.2f landed=(%.1f %.1f %.1f) winds=%d", tag, best, playerNow.field_1352, playerNow.field_1351, playerNow.field_1350, windsSeen);
             return;
