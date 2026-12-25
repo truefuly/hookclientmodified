@@ -59,8 +59,13 @@ public final class SpearMaceBot extends FightBase {
         return s.method_31574(class_1802.field_49098);
     }
 
+    /** Top speed of the hand in degrees per second: half a turn in three tenths of a second. The look straight up for the pearl is a practised flick, a bit quicker. */
+    private static final double TOP = n("top", 1100), CATCHTOP = n("catchtop", 1500);
+    private static final int AIRKEYS = (int) n("airkeys", 1);
+
     @Override
     void begin() {
+        this.mouse.top = TOP;
         this.windAt = this.lungeAt = this.smashAt = this.stunAt = -100;
         this.backTo = -1;
         this.higherAt = this.againFor = -100;
@@ -304,6 +309,8 @@ public final class SpearMaceBot extends FightBase {
 
     @Override
     void fight() {
+        this.mouse.top = this.catchStep == 1 || this.catchStep == 2 ? CATCHTOP : TOP;
+        this.fingers = this.me.method_24828() ? FINGERS : Math.min(FINGERS, AIRKEYS); // short taps steer the fall
         this.stock();
         if (this.backTo >= 0 && this.now > this.lungeAt && this.now > this.swapAt + 2) {
             this.slot(this.backTo);
@@ -936,9 +943,14 @@ public final class SpearMaceBot extends FightBase {
         return true;
     }
 
+    private double catchYaw;
+
     private void startCatch() {
         this.catchStep = 1;
+        this.mouse.top = CATCHTOP;
         this.catchAt = this.now;
+        double round = this.flat() > 1.5 ? wrap(this.yawTo(this.foe.method_73189()) - this.me.method_36454()) : 0.0;
+        this.catchYaw = this.me.method_36454() + (Math.abs(round) < n("catchturn", 60) ? round : 0.0); // a bit to their side on the way up, a half turn would come too late
         this.catchRest = this.dice.nextInt((int) Math.max(8.0, Math.min(60.0, CATCHGAP * 0.43)));
         this.catching();
     }
@@ -951,7 +963,7 @@ public final class SpearMaceBot extends FightBase {
             this.catchStep = 0;
             return false;
         }
-        double yaw = this.me.method_36454();
+        double yaw = NECK > 0 ? this.catchYaw : this.me.method_36454();
         boolean air = (this.againFor == this.smashAt && this.now - this.smashAt < 20 || this.climbs) && !this.me.method_24828();
         if (air && this.catchStep == 1 && this.me.method_18798().field_1351 < (this.climbs ? -0.4 : 0.1)) { // too late, it would only cost the next hit
             this.catchStep = 0;
@@ -1037,7 +1049,7 @@ public final class SpearMaceBot extends FightBase {
         this.doing = "Breaking their cart";
         this.stopEating();
         class_238 b = near.method_5829();
-        if (near(this.eye(), b) < 2.95) {
+        if (near(this.eye(), b) < 2.95 && this.inView(near.method_73189(), 95.0)) {
             int blade = this.bar(FightBase::sword);
             if (this.me.method_7261(0.5F) <= 0.6F && blade >= 0) this.slot(blade);
             class_243 aim = this.aimAt(b, 0.3, 0.9), e = this.eye();
@@ -1194,7 +1206,7 @@ public final class SpearMaceBot extends FightBase {
             if (!this.free(way, 3.5)) continue;
             for (int j = 0; j < 2; j++) {
                 if (j == 1 && (!this.me.method_24828() || this.me.method_7344().method_7586() <= 6)) continue;
-                double m = Math.min(5.5, this.missBy(way, j == 1, t)) - Math.abs(wrap(way - view)) / 180.0 * 0.5;
+                double m = Math.min(5.5, this.missBy(way, j == 1, t)) - Math.abs(wrap(way - view)) / 180.0 * 0.5 - (NECK > 0 ? Math.max(0.0, Math.abs(wrap(way - view)) - 70.0) / 110.0 * 2.5 : 0.0);
                 if (m > best) {
                     best = m;
                     bestWay = way;
@@ -1309,9 +1321,14 @@ public final class SpearMaceBot extends FightBase {
         if (FLEE > 0 && this.pearlAway(way)) return true;
         if (above && this.danger() <= 9) return false; // too late to run: aside
         this.ready();
-        this.look(way, 3.0, 1.3);
-        this.go(way, true);
-        if (this.me.method_24828() && this.me.method_5624()) this.jump = true;
+        if (NECK > 0) {
+            this.leave(way, 3.0, gap);
+            if (!this.runs()) return gap < 5.0 || above;
+        } else {
+            this.look(way, 3.0, 1.3);
+            this.go(way, true);
+            if (this.me.method_24828() && this.me.method_5624()) this.jump = true;
+        }
         if (this.lungeReady() && this.off(way, 3.0) < 8.0 && gap < (HOP > 0 ? 7.0 : 5.0) && (HOP <= 0 || !this.me.method_24828())) this.lunge();
         return gap < 5.0 || above;
     }

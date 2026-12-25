@@ -27,6 +27,10 @@ public final class MouseTurn {
     public static final class Hand {
         /** Pace of the hand against that of a good player, how early in the move it is fastest, and how much faster it may get at most. */
         private static final double PACE = Double.parseDouble(System.getProperty("hook.hand.pace", "0.88")), LEAN = Double.parseDouble(System.getProperty("hook.hand.lean", "1")), CAP = Double.parseDouble(System.getProperty("hook.hand.cap", "9"));
+        /** Degrees per second nobody gets past with a mouse: half a turn takes about three tenths of a second. */
+        private static final double TOP = Double.parseDouble(System.getProperty("hook.hand.top", "1100"));
+        /** The fastest this hand gets, in degrees per second. */
+        public double top = TOP;
         private final java.util.Random random = new java.util.Random();
         private double vy, vp, most, brake, build, bend, way;
         /** One sure move instead of a pull: sets off softly, is fastest in the middle and lands without crawling, a wide one takes a little longer. */
@@ -56,6 +60,7 @@ public final class MouseTurn {
             this.way = way;
             this.time = 0.0;
             this.lasts = PACE * (0.07 + 0.0155 * Math.sqrt(Math.max(0.0, way))) / Math.max(0.3, Math.min(CAP, speed / 110.0));
+            if (this.sure) this.lasts = Math.max(this.lasts, 1.875 * way / this.top);
             this.bend = this.sure ? this.bend * 0.45 : this.bend;
         }
 
@@ -82,6 +87,11 @@ public final class MouseTurn {
                 }
                 // what the hand still carries from the move before runs out in a curve
                 double fade = Math.exp(-h / 0.03), sy = ry * share - this.toPitch * side + this.vy * h, sp = rp * share + this.toYaw * side + this.vp * h;
+                double fast = Math.hypot(sy, sp) / (this.top * 1.12 * h);
+                if (fast > 1.0) {
+                    sy /= fast;
+                    sp /= fast;
+                }
                 this.vy *= fade;
                 this.vp *= fade;
                 this.time += h;

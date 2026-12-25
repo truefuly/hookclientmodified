@@ -76,6 +76,8 @@ final class SparringTest {
             if (!(e instanceof class_3222 p) || !style.startsWith("duelcpvp")) return;
             String kind = d.method_5525(), by = d.method_5529() == null ? kind.startsWith("badRespawn") ? anchorBy : "-" : d.method_5529().method_5477().getString(), who = p.method_5477().getString();
             boolean mine = by.equals(who);
+            if (d.method_48789(net.minecraft.class_8103.field_42246) && d.method_5526() == null) fires.put(who, tick);
+            if (kind.startsWith("player")) thrown.add(new Thrown(p, tick, tick - fires.getOrDefault(who, -999), took, p.method_24828(), p.method_23317(), p.method_23318(), p.method_23321()));
             if (kind.startsWith("badRespawn") || kind.startsWith("explosion")) {
                 if (who.equals("SlamBot")) { if (mine) foeSelf += took; } else if (who.equals("LoaderTest")) { if (mine) meSelf += took; else meFrom += took; }
             }
@@ -87,6 +89,40 @@ final class SparringTest {
 
     private static float meSelf, meFrom, foeSelf;
 
+    /** What a sword hit does to the one who is hit: how high and how far he goes in the next eight ticks, and how long ago the fire hurt him. */
+    private static final class Thrown {
+        final class_3222 who;
+        final int at, fire;
+        final float took;
+        final boolean ground;
+        final double x, y, z;
+        double up;
+
+        Thrown(class_3222 who, int at, int fire, float took, boolean ground, double x, double y, double z) {
+            this.who = who; this.at = at; this.fire = fire; this.took = took; this.ground = ground; this.x = x; this.y = y; this.z = z;
+        }
+    }
+
+    private static final java.util.List<Thrown> thrown = new java.util.ArrayList<>();
+    private static final java.util.Map<String, Integer> fires = new java.util.HashMap<>();
+    /** on = the enemy burns all the time, in = he stands in the fire all the time. */
+    private static final String BURN = System.getProperty("hook.duel.burn", "");
+
+    private static void burns(class_3222 b) {
+        if (!BURN.isEmpty() && tick > 20) {
+            b.method_6016(net.minecraft.class_1294.field_5918);
+            if (b.method_20802() <= 20) b.method_20803(200 + Math.max(0, b.method_20802()) % 20);
+            if (BURN.equals("in")) b.method_64397((net.minecraft.class_3218) b.method_73183(), b.method_48923().method_48794(), 1.0F);
+        }
+        for (var i = thrown.iterator(); i.hasNext(); ) {
+            Thrown t = i.next();
+            t.up = Math.max(t.up, t.who.method_23318() - t.y);
+            if (tick >= t.at && tick - t.at < 8) continue;
+            i.remove();
+            if (tick >= t.at) System.out.println(String.format(Locale.ROOT, "CARTTEST THROWN %d %s up %.2f far %.2f took %.1f %s fire %d", t.at, t.who.method_5477().getString(), t.up, Math.hypot(t.who.method_23317() - t.x, t.who.method_23321() - t.z), t.took, t.ground ? "ground" : "air", t.fire));
+        }
+    }
+
     static void start(String name) {
         ArenaTest.Fight f = ArenaTest.now = ArenaTest.of(name);
         if (f != null) {
@@ -95,6 +131,8 @@ final class SparringTest {
             PAUSE = new int[]{14, 8, 2}[f.skill()];
         }
         meSelf = meFrom = foeSelf = 0;
+        thrown.clear();
+        fires.clear();
         // the other test player gets up again at once when it dies: only this event shows that the fight is over
         if (!deaths) net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((who, by) -> {
             if (!(who instanceof class_3222 p) || !p.method_5477().getString().equals("SlamBot") || tick < 5) return;
@@ -204,6 +242,7 @@ final class SparringTest {
             // nobody starves: without food the one who can not refill it had no sprint after two minutes
             if (MirrorTest.HOST) for (class_3222 p : new class_3222[]{b, me}) if (p.method_7344().method_7586() < 20) { p.method_7344().method_7580(20); p.method_7344().method_7581(5.0F); }
             count(b, me);
+            if (style.startsWith("duelcpvp")) burns(b);
             if (style.startsWith("duelcpvp")) crystals(srv, b, me);
             if (Boolean.getBoolean("hook.duel.log")) {
                 if (hits != lastHits) { lastHits = hits; since = 0; }
