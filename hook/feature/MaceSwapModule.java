@@ -188,6 +188,7 @@ public final class MaceSwapModule extends Module {
             // the mace slam follows after a new random time out of "Axe To Mace Delay"
             this.slamTarget = target;
             this.slamTicks = 0;
+            this.lookedAway = 0L;
             this.slamAt = System.nanoTime() + Math.round(this.stunDelay.getRandomDoubleInRange() * 50_000_000.0);
             this.slamOriginal = original;
             return;
@@ -331,6 +332,41 @@ public final class MaceSwapModule extends Module {
         return distance(eye, target) <= reach && distance(eye.method_1019(v), target) > reach;
     }
 
+    /** How long the mace waits for a view that left the target, in ns (4 ticks). */
+    private static final long LOOK_BACK = 200_000_000L;
+    private long lookedAway;
+    /** For the test: when the last mace hit of a stun slam went out. */
+    static long maceSentAt;
+
+    /** Is the crosshair on the target right now? Taken from the view of this very moment, along the way of the last move and, right before a move, of the coming one. */
+    private boolean looksAt(class_746 player, class_1297 target, boolean beforeMove) {
+        class_243 look = player.method_5828(1.0f);
+        class_243 eye = player.method_33571();
+        class_238 box = target.method_5829();
+        class_243 came = new class_243(player.method_23317() - player.field_6014, player.method_23318() - player.field_6036, player.method_23321() - player.field_5969);
+        class_238 before = box.method_989(target.field_6014 - target.method_23317(), target.field_6036 - target.method_23318(), target.field_5969 - target.method_23321());
+        // the picture is between the last two ticks, so both places of the target count
+        boolean on = faces(eye.method_1020(came), came, look, before) || faces(eye, beforeMove && !this.lands(player, player.method_5829(), player.method_18798()) ? player.method_18798() : class_243.field_1353, look, box);
+        return on && player.method_6057(target);
+    }
+
+    /** Like meets, but the view has to really point at the body: not just cut a corner of a head right under the eyes, or anything from inside it. */
+    private static boolean faces(class_243 eye, class_243 move, class_243 look, class_238 box) {
+        for (int i = 0; i <= 8; ++i) {
+            class_243 from = eye.method_1019(move.method_1021(i / 8.0)), to = from.method_1019(look.method_1021(6.0));
+            class_243 in = box.method_1005().method_1020(from);
+            boolean inside = box.method_1006(from), ahead = in.method_1033() < 0.05 || in.method_1026(look) > 0.64 * in.method_1033();
+            if (inside && ahead) return true;
+            if (inside) continue;
+            java.util.Optional<class_243> front = box.method_992(from, to);
+            if (front.isEmpty()) continue;
+            if (ahead) return true;
+            java.util.Optional<class_243> back = box.method_992(to, from);
+            if (back.isPresent() && back.get().method_1022(front.get()) > 0.6) return true;
+        }
+        return false;
+    }
+
     /** Sends the mace hit of a stun slam once its delay is over, or just before the fall ends. */
     private void fireSlam(boolean beforeMove) {
         class_746 player = this.mc.field_1724;
@@ -341,13 +377,28 @@ public final class MaceSwapModule extends Module {
         if (!due && !(beforeMove && !player.method_24828() && this.lastChance(player, this.slamTarget))) return;
         class_1297 target = this.slamTarget;
         int original = this.slamOriginal;
+        // looked away for a moment and the fall is over by now: a mace without the fall is worth nothing
+        boolean late = this.lookedAway != 0L && !class_9362.method_58659(player);
+        if (late || !this.looksAt(player, target, beforeMove)) {
+            // turned away since the axe hit: no mace. A short slip may still come back, after that the slam is over
+            if (this.lookedAway == 0L) this.lookedAway = System.nanoTime();
+            boolean over = late || player.method_24828() || System.nanoTime() - this.lookedAway > LOOK_BACK || target.method_31481() || !target.method_5805();
+            if (!over) return;
+            this.slamTarget = null;
+            this.lookedAway = 0L;
+            if (System.getProperty("hook.carttest") != null) System.out.println("CARTTEST STUNSLAM no mace, not looking at the target");
+            if (this.switchBack.getValue() && original >= 0) InventoryUtil.swap(original);
+            return;
+        }
         this.slamTarget = null;
+        this.lookedAway = 0L;
         int mace = this.findMace();
         if (target.method_31481() || !target.method_5805() || distance(player.method_33571(), target) > 5.9 || mace < 0 || this.mc.field_1761 == null) {
             if (this.switchBack.getValue() && original >= 0) InventoryUtil.swap(original);
             return;
         }
         if (System.getProperty("hook.carttest") != null) System.out.println("CARTTEST STUNSLAM mace hit " + (System.nanoTime() - this.slamAt) / 1.0E6 + " ms after the set delay");
+        maceSentAt = System.nanoTime(); if (Boolean.getBoolean("hook.slam.see")) System.out.println("CARTTEST STUNSLAM sees from " + player.method_33571() + " look " + player.method_5828(1.0f) + " pitch " + player.method_36455() + " box " + target.method_5829() + " move " + player.method_18798() + " before " + beforeMove);
         InventoryUtil.swap(mace);
         this.maceAttack(target);
         this.message("Shield break + " + this.maceName(mace) + " slam", class_124.field_1075);

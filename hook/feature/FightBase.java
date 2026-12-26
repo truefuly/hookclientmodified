@@ -525,9 +525,11 @@ public abstract class FightBase extends Module {
             this.bigTurn = turn;
         }
         if (fresh) {
-            this.mouse.stop();
-            this.rest.clear();
-            this.frameAt = System.nanoTime();
+            if (!this.mouse.flows()) {
+                this.mouse.stop();
+                this.rest.clear();
+            }
+            if (System.nanoTime() - this.frameAt > 60_000_000L) this.frameAt = System.nanoTime();
         }
         // rushing past: the same way as a tick ago, the hand is already moving and only keeps going
         boolean rushes = FOLLOW > 0.0 && !fresh && jumped >= 12.0 && jumped < 75.0 && this.jumpSize > 4.0 && dy * this.jumpYaw + dp * this.jumpPitch > 0.7 * jumped * this.jumpSize;
@@ -549,6 +551,10 @@ public abstract class FightBase extends Module {
 
     /** So many ticks a half turn is stuck to before the next one the other way. 0 = none. */
     private static final int STICK = Integer.getInteger("hook.fight.stick", 13), STICKMOST = Integer.getInteger("hook.fight.stickmost", 9);
+    /** The same for a look up or down. */
+    private static final int STICKUP = Integer.getInteger("hook.fight.stickup", 1);
+    /** Somebody high above or far below is only watched from the edge of the picture: the view does not go steeper than this for it. */
+    private static final double LEVEL = Double.parseDouble(System.getProperty("hook.fight.level", "54"));
     /** This look can not wait: a hit is due, or something comes down on him. Counts for one call. */
     boolean must;
     private int stuckAt = -100, stuckFor;
@@ -562,8 +568,8 @@ public abstract class FightBase extends Module {
         boolean urgent = this.must;
         this.must = false;
         if (STICK <= 0 || !this.sticks()) return false;
-        double steep = Math.cos(Math.toRadians(Math.min(Math.abs(this.me.method_36455()), Math.abs(pitch)))), turn = Math.abs(wrap(yaw - this.me.method_36454())) * steep;
-        boolean other = this.looking && this.now - this.lookAt <= 2 && Math.abs(wrap(yaw - this.goalYaw)) * steep > 70.0;
+        double steep = Math.cos(Math.toRadians(Math.min(Math.abs(this.me.method_36455()), Math.abs(pitch)))), turn = Math.hypot(wrap(yaw - this.me.method_36454()) * steep, STICKUP > 0 ? pitch - this.me.method_36455() : 0.0);
+        boolean other = this.looking && this.now - this.lookAt <= 2 && Math.hypot(wrap(yaw - this.goalYaw) * steep, STICKUP > 0 ? pitch - this.goalPitch : 0.0) > 70.0;
         if (!urgent && other && turn > 70.0 && this.now - this.stuckAt < STICK && this.stuckFor < STICKMOST) {
             this.stuckFor++;
             this.stuck++;
@@ -635,7 +641,10 @@ public abstract class FightBase extends Module {
         }
         class_243 body = new class_243((box.field_1323 + box.field_1320) / 2, box.field_1322 + (box.field_1325 - box.field_1322) * 0.7, (box.field_1321 + box.field_1324) / 2);
         double yaw = this.shortWay(body, due), pitch = this.pitchTo(body), far = this.gap();
-        if (Math.abs(pitch) > 14.0) pitch -= Math.signum(pitch) * Math.min(8.0, (Math.abs(pitch) - 14.0) * 0.4); // the horizon stays in the picture
+        if (LEVEL < 90.0 && Math.abs(pitch) > LEVEL) {
+            if (Math.hypot(body.field_1352 - this.me.method_23317(), body.field_1350 - this.me.method_23321()) < 2.5 && Math.abs(wrap(yaw - this.me.method_36454())) > 25.0) yaw = this.me.method_36454(); // over the head: no turning around for it
+            pitch = Math.signum(pitch) * LEVEL;
+        } else if (Math.abs(pitch) > 14.0) pitch -= Math.signum(pitch) * Math.min(8.0, (Math.abs(pitch) - 14.0) * 0.4); // the horizon stays in the picture
         double beneath = Math.abs(pitch) > 40.0 ? 0.0 : this.eyesBelow() * clamp((far - 2.2) / 3.0, 0.0, 1.0);
         pitch += beneath;
         boolean steers = STEER > 0.0 && !Double.isNaN(this.steerYaw) && Math.abs(pitch) > 48.0;
@@ -870,15 +879,29 @@ public abstract class FightBase extends Module {
         double dt = Math.min(0.06, (t - this.frameAt) / 1.0e9);
         if (dt <= 0.0) return;
         this.frameAt = t;
-        if (!this.looking || this.me == null || this.mc.field_1724 != this.me) return;
-        if (this.now - this.lookAt > 2) {
-            this.looking = false;
+        if (this.me == null || this.mc.field_1724 != this.me) return;
+        if (this.looking && this.now - this.lookAt > 2) this.looking = false;
+        if (!this.looking) {
+            if (!this.mouse.flows()) return;
+            double[] m = this.mouse.coast(dt);
+            if (m[0] != 0.0 || m[1] != 0.0) this.spin.moved(this.now, MouseTurn.by(this.me, this.spin.may(this.now, m[0]), m[1], this.rest)[0]);
+            this.frame(t);
             return;
         }
         double ahead = Math.min(1.0, (t - this.tickAt) / 5.0e7);
         double y = wrap(this.goalYaw + this.driftYaw * ahead - this.me.method_36454()), p = Math.max(-90.0, Math.min(90.0, this.goalPitch + this.driftPitch * ahead)) - this.me.method_36455();
+        this.mouse.goesYaw = ahead < 1.0 ? this.driftYaw * 20.0 : 0.0;
+        this.mouse.goesPitch = ahead < 1.0 ? this.driftPitch * 20.0 : 0.0;
         double[] m = this.mouse.move(y, p, dt);
         this.spin.moved(this.now, MouseTurn.by(this.me, this.spin.may(this.now, m[0]), m[1], this.rest)[0]);
+        this.frame(t);
+    }
+
+    private static final boolean FRAMES = Boolean.getBoolean("hook.fight.frames");
+
+    /** For tests: the view of every single frame. */
+    private void frame(long t) {
+        if (FRAMES) System.out.println(String.format(java.util.Locale.ROOT, "FRAME %.2f %.2f %.2f %.2f %.2f %d %s", t / 1.0e6, this.me.method_36454(), this.me.method_36455(), this.goalYaw, this.goalPitch, this.now, this.doing));
     }
 
     @EventListener
@@ -1432,6 +1455,47 @@ public abstract class FightBase extends Module {
         this.eating = false;
     }
 
+    private static final boolean POTS = !"0".equals(System.getProperty("hook.fight.pots"));
+    private int potAt = -1000;
+    int pots;
+
+    /** A splash potion that helps and whose effect is not running. */
+    private boolean helps(class_1799 s) {
+        if (!s.method_31574(class_1802.field_8436)) return false;
+        var in = s.method_58694(net.minecraft.class_9334.field_49651);
+        if (in == null) return false;
+        boolean any = false;
+        for (net.minecraft.class_1293 e : in.method_57397()) {
+            if (!((net.minecraft.class_1291) e.method_5579().comp_349()).method_5573() || this.me.method_6059(e.method_5579())) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /** Splash potions on himself while there is room: all that are missing, one after the other. True while the hands are busy with it. */
+    boolean potions(double gap, int danger) {
+        if (!POTS || this.now - this.potAt < 4 || gap < (this.now - this.potAt < 30 ? 6.0 : 8.5) || danger < 99 || !this.me.method_24828() || this.me.method_6115()) return this.now - this.potAt < 4 && this.now > this.potAt && gap > 6.0;
+        int slot = this.bar(this::helps);
+        if (slot < 0) {
+            int bag = this.find(this::helps);
+            if (bag < 9) return false;
+            this.move(bag, this.spare(), false);
+            return true;
+        }
+        this.doing = "Throwing a potion";
+        this.slot(slot);
+        this.must = true;
+        this.look(this.me.method_36454(), 82.0, 1.0);
+        this.go(this.me.method_36454(), true);
+        if (this.me.method_36455() > 74.0 && this.now > this.switchedAt && this.held() == slot) {
+            this.useHeld(class_1268.field_5808);
+            this.potAt = this.now;
+            this.pots++;
+            this.log("potion");
+        }
+        return true;
+    }
+
     boolean regenerates() {
         return this.me.method_6059(class_1294.field_5924);
     }
@@ -1511,6 +1575,7 @@ public abstract class FightBase extends Module {
         if (a == null) return false;
         this.take(FightBase::pearl);
         if (this.cools(this.me.method_6047())) return false;
+        this.must = true;
         this.look(a[0], a[1], 1.2);
         if (this.off(a[0], a[1]) < 2.5 && this.switchedAt != this.now) {
             this.useHeld(class_1268.field_5808);

@@ -111,7 +111,35 @@ final class FightTest {
 
     private static final String SWORD = "netherite_sword[enchantments={sharpness:5,knockback:1}]", MACE = "mace[enchantments={density:5,wind_burst:1}]", BREACH = "mace[enchantments={breach:4,wind_burst:1}]", SPEAR = "netherite_spear[enchantments={lunge:3,sharpness:5}]";
 
+    /** hook.fight.cartkit=lt or ht: the kits of the tier tests. lt: bow only, for LT5 to LT3. ht: two crossbows, for HT3 and up. */
+    private static final String TIER = System.getProperty("hook.fight.cartkit", "");
+
+    private static void tierKit(String who) {
+        boolean lt = TIER.equals("lt");
+        String pot = "splash_potion[potion_contents={potion:\"minecraft:";
+        String[] bar = lt ? new String[]{"bow[enchantments={flame:1,power:5}]", "golden_apple 64", "ender_pearl 16", "netherite_sword[enchantments={sharpness:5}]", "netherite_axe[enchantments={sharpness:5}]", "rail 64", "tnt_minecart", "end_stone 64", "tnt_minecart"}
+            : new String[]{SWORD, "crossbow[enchantments={quick_charge:3}]", "rail 64", "tnt_minecart", "flint_and_steel", "crossbow[enchantments={quick_charge:3}]", "end_stone 64", "ender_pearl 16", "golden_apple 64"};
+        for (int i = 0; i < bar.length; i++) cmd("item replace entity " + who + " hotbar." + i + " with " + bar[i]);
+        cmd("item replace entity " + who + " weapon.offhand with totem_of_undying");
+        java.util.List<String> bag = new java.util.ArrayList<>();
+        for (int i = 1; i < TOTEMS; i++) bag.add("totem_of_undying");
+        bag.add("arrow 64");
+        for (int i = 0; i < (lt ? 3 : 2); i++) bag.add("ender_pearl 16");
+        for (int i = 0; i < 2; i++) for (String p : new String[]{"strong_swiftness", "strong_strength", "long_fire_resistance"}) bag.add(pot + p + "\"}]");
+        bag.add("rail 64");
+        bag.add("cobweb 64");
+        bag.add("experience_bottle 64");
+        if (!lt) bag.add("end_stone 64");
+        int most = lt ? bag.size() + 12 : 27;
+        while (bag.size() < Math.min(27, most)) bag.add("tnt_minecart");
+        for (int i = 0; i < bag.size() && i < 27; i++) cmd("item replace entity " + who + " inventory." + i + " with " + bag.get(i));
+    }
+
     private static void kit(String kit, String who) {
+        if (kit.equals("cart") && !TIER.isEmpty()) {
+            tierKit(who);
+            return;
+        }
         String[] bar = switch (kit) {
             case "cart" -> new String[]{SWORD, "bow[enchantments={flame:1,power:5,punch:1}]", "crossbow[enchantments={quick_charge:3}]", "rail 64", "tnt_minecart", "flint_and_steel", "cobblestone 64", "ender_pearl 16", "golden_apple 64"};
             case "smp" -> new String[]{SWORD, "bow[enchantments={power:5,punch:1}]", "cobweb 64", "cobblestone 64", "netherite_axe[enchantments={sharpness:5}]", "ender_pearl 16", "golden_apple 64", "arrow 64", "cooked_beef 64"};

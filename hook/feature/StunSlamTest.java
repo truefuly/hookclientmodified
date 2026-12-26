@@ -13,8 +13,13 @@ import net.minecraft.class_746;
 /** Test only (-Dhook.carttest.only=stunslam): real clicks on a server side bot with a shield, at many fall speeds and delays. */
 final class StunSlamTest {
     /** height over the bot's head, extra speed down, click ticks early (0 = once in reach), slow falling. */
-    private record Fall(String name, double height, double speed, int early, boolean slow) {
+    private record Fall(String name, double height, double speed, int early, boolean slow, int away) {
+        Fall(String name, double height, double speed, int early, boolean slow) {
+            this(name, height, speed, early, slow, 0);
+        }
     }
+
+    private static long awayAt, startedAt;
 
     private static final Fall[] FALLS = {
         new Fall("2 blocks", 2.2, 0, 0, false), new Fall("4 blocks", 4, 0, 0, false), new Fall("10 blocks", 10, 0, 0, false),
@@ -22,6 +27,11 @@ final class StunSlamTest {
         new Fall("3.2 per tick", 25, 3.2, 0, false), new Fall("3.8 per tick", 25, 3.8, 0, false), new Fall("3.8 per tick, other step", 27, 3.8, 1, false),
         new Fall("3.8 per tick, third step", 28.5, 3.8, 1, false), new Fall("slow falling", 5, 0, 0, true),
         new Fall("10 blocks, 2 ticks early", 10, 0, 2, false), new Fall("30 blocks, 2 early", 30, 0, 2, false), new Fall("80 blocks, 3 early", 80, 0, 3, false),
+        // the view after the axe hit. 1: far away and stays there, 2: away sideways, 3: away for a tick and back, 4: only shakes a little
+        new Fall("4 blocks, looks away", 4, 0, 0, false, 1), new Fall("10 blocks, looks away", 10, 0, 0, false, 1), new Fall("30 blocks, looks away", 30, 0, 0, false, 1),
+        new Fall("4 blocks, looks sideways", 4, 0, 0, false, 2), new Fall("10 blocks, looks sideways", 10, 0, 0, false, 2),
+        new Fall("4 blocks, away and back", 4, 0, 0, false, 3), new Fall("10 blocks, away and back", 10, 0, 0, false, 3),
+        new Fall("4 blocks, small shake", 4, 0, 0, false, 4), new Fall("10 blocks, small shake", 10, 0, 0, false, 4),
         new Fall("3.8 per tick, 2 early", 25, 3.8, 2, false), new Fall("3.8 per tick, 4 early", 27, 3.8, 4, false),
     };
     private static final double[][] DELAYS = {{0, 0}, {0.5, 0.9}, {1.2, 1.9}, {2.5, 3.5}, {5, 5}, {0, 5}};
@@ -67,6 +77,7 @@ final class StunSlamTest {
             CartTest.cmd("item replace entity SlamBot weapon.offhand with shield[unbreakable={}]");
         }
         if (clock < 200) return;
+        if (run >= 0 && run < Integer.getInteger("hook.slam.from", 0)) run = Integer.getInteger("hook.slam.from", 0);
         if (run >= Math.min(FALLS.length * DELAYS.length, Integer.getInteger("hook.slam.max", 999))) {
             CartTest.cmd("player SlamBot kill");
             CartTest.cmd("team remove slamtest");
@@ -103,6 +114,8 @@ final class StunSlamTest {
                 m.setCurrentMax(d[1]);
             }
             clicked = false;
+            awayAt = 0L;
+            startedAt = System.nanoTime();
             p.method_31548().method_61496(0);
             CartTest.cmd("effect clear @s");
             CartTest.cmd("tp @s 0.5 200 5.5");
@@ -140,11 +153,13 @@ final class StunSlamTest {
         if (at == 15 && f.speed > 0) p.method_18800(0, -f.speed, 0);
         if (at > 12 && at <= 14 && f.speed > 0) p.method_18800(0, 0, 0);
         if (at < 16) return;
-        p.method_36457(hook.utils.MouseTurn.down(p));
+        boolean gone = clicked && at > clickedAt && (f.away == 1 || f.away == 2 || f.away == 3 && at <= clickedAt + 1);
+        if (gone && awayAt == 0L) awayAt = System.nanoTime();
+        p.method_36457(gone ? f.away == 1 ? -30.0F : 25.0F : f.away == 4 && clicked && (at & 1) == 0 ? hook.utils.MouseTurn.down(p) - 3.9F : hook.utils.MouseTurn.down(p));
         mc.method_1576().execute(() -> {
             class_3222 b = mc.method_1576().method_3760().method_14566("SlamBot");
             if (b == null) return;
-            if (Integer.getInteger("hook.slam.max", 999) < 999 && clicked && at <= clickedAt + 6) {
+            if (Integer.getInteger("hook.slam.max", 999) < 20 && clicked && at <= clickedAt + 6) {
                 class_3222 me = mc.method_1576().method_3760().method_14566("LoaderTest");
                 System.out.println("CARTTEST STUNSLAM server y=" + me.method_23318() + " z=" + me.method_23321() + " fall=" + me.field_6017 + " hand=" + me.method_6047() + " wear=" + me.method_6047().method_7919()
                     + " ground=" + me.method_24828() + " | bot " + b.method_23318() + " z=" + b.method_23321() + " yaw=" + b.method_36454() + " hp=" + b.method_6032() + " blocking=" + b.method_6039() + " hurt=" + b.field_6008 + " effects=" + b.method_6026().size());
@@ -174,7 +189,11 @@ final class StunSlamTest {
             double h = Math.max(1.5, fallSeen), want = 4 * Math.min(3, h) + 2 * Math.max(0, Math.min(5, h - 3)) + Math.max(0, h - 8);
             // with slow falling the game never allows a smash: then nothing may happen but the plain click
             boolean good = f.slow ? blocking && !shieldDown && damage == 0 : blocking && shieldDown && damage >= want * 0.95;
+            // turned away before the mace went out: only the axe may have hit
+            if (f.away == 1 || f.away == 2) good = blocking && shieldDown && (MaceSwapModule.maceSentAt < awayAt ? damage < want * 0.95 : false) || MaceSwapModule.maceSentAt > startedAt && MaceSwapModule.maceSentAt < awayAt;
+            if (f.away == 3) good = blocking && shieldDown; // back in time or not, both are right as long as no hit goes out while the view is away
             if (good) ok++;
+            if (f.away > 0) System.out.println("CARTTEST STUNSLAM view " + f.away + ": mace " + (MaceSwapModule.maceSentAt < startedAt ? "never" : awayAt == 0L ? "with the view on it" : (MaceSwapModule.maceSentAt - awayAt) / 1000000L + " ms after looking away") + ", damage " + damage + " a full smash " + want);
             System.out.println("CARTTEST STUNSLAM " + (good ? "ok   " : "FAIL ") + f.name + " | delay " + d[0] + "-" + d[1] + " | speed " + String.format(java.util.Locale.ROOT, "%.2f", speedAtClick)
                     + " fall " + String.format(java.util.Locale.ROOT, "%.1f", fallSeen) + " | blocked=" + blocking + " shieldBroken=" + shieldDown + " damage=" + damage + " wanted>=" + String.format(java.util.Locale.ROOT, "%.1f", want));
             run++;

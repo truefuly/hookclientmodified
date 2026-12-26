@@ -48,7 +48,7 @@ public final class MouseTurn {
         /** @param speed top speed in degrees per tick (110 = a fast flick), @param way degrees to go */
         public void start(double speed, double way) {
             speed *= this.vary(1.0, 0.07, 0.84, 1.16);
-            if (this.sure) {
+            if (this.sure && !FLOW) {
                 this.vy = this.lastYaw * 0.6;
                 this.vp = this.lastPitch * 0.6;
             }
@@ -105,8 +105,61 @@ public final class MouseTurn {
 
         private double lastYaw, lastPitch;
 
+        /** One flowing hand: speed and push never jump, neither at a new target nor while going along with one. */
+        private static final boolean FLOW = !"0".equals(System.getProperty("hook.hand.flow"));
+        /** Seconds the hand needs to be back on something that moves. */
+        private static final double CLOSE = Double.parseDouble(System.getProperty("hook.hand.close", "0.09"));
+        private double ay, ap;
+        /** How fast the target itself moves, in degrees per second. */
+        public double goesYaw, goesPitch;
+
+        public boolean flows() {
+            return this.sure && FLOW;
+        }
+
+        /** The softest way there (least jerk) from the speed the hand has now, planned anew all the time. */
+        private double[] flow(double yaw, double pitch, double dt) {
+            int n = (int) Math.ceil(dt / 0.002);
+            double h = dt / n, my = 0, mp = 0;
+            for (int i = 0; i < n; i++) {
+                double ry = yaw + this.goesYaw * (i * h - dt) - my, rp = pitch + this.goesPitch * (i * h - dt) - mp;
+                double left = this.lasts - this.time, t = Math.max(CLOSE, left);
+                if (left > CLOSE) { // a wide move goes in a slight curve
+                    double k = this.bend * 0.5 * (left - CLOSE) / Math.max(0.02, this.lasts), y = ry;
+                    ry -= rp * k;
+                    rp += y * k;
+                }
+                double jy = 60.0 * ry / (t * t * t) + 36.0 * (this.goesYaw - this.vy) / (t * t) - 9.0 * this.ay / t;
+                double jp = 60.0 * rp / (t * t * t) + 36.0 * (this.goesPitch - this.vp) / (t * t) - 9.0 * this.ap / t;
+                this.ay += jy * h;
+                this.ap += jp * h;
+                this.vy += this.ay * h;
+                this.vp += this.ap * h;
+                double fast = Math.hypot(this.vy, this.vp) / (this.top * 1.12);
+                if (fast > 1.0) {
+                    this.vy /= fast;
+                    this.vp /= fast;
+                    this.ay = this.ap = 0.0;
+                }
+                this.time += h;
+                my += this.vy * h;
+                mp += this.vp * h;
+            }
+            return new double[]{my, mp};
+        }
+
+        /** Nothing to look at any more: the hand runs out softly instead of stopping dead. */
+        public double[] coast(double dt) {
+            double k = Math.exp(-dt / 0.055), y = this.vy * dt, p = this.vp * dt;
+            this.vy *= k;
+            this.vp *= k;
+            this.ay = this.ap = 0.0;
+            if (Math.hypot(this.vy, this.vp) < 3.0) this.vy = this.vp = 0.0;
+            return new double[]{y, p};
+        }
+
         public void stop() {
-            this.vy = this.vp = this.lastYaw = this.lastPitch = 0.0;
+            this.vy = this.vp = this.lastYaw = this.lastPitch = this.ay = this.ap = 0.0;
         }
 
         private double vary(double mean, double by, double min, double max) {
@@ -115,6 +168,7 @@ public final class MouseTurn {
 
         /** The turn {yaw, pitch} of the next {@code dt} seconds when this much is left. */
         public double[] move(double yaw, double pitch, double dt) {
+            if (this.sure && FLOW) return dt <= 0.0 ? new double[]{0.0, 0.0} : this.flow(yaw, pitch, dt);
             if (this.sure) return dt <= 0.0 ? new double[]{0.0, 0.0} : this.sureMove(yaw, pitch, dt);
             // small steps in between keep the motion the same at any FPS
             int n = (int) Math.ceil(dt / 0.004);

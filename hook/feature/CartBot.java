@@ -1189,8 +1189,10 @@ public final class CartBot extends FightBase {
         out.add(new Need(FightBase::sword, 1));
         out.add(new Need(FightBase::apple, 1));
         out.add(new Need(FightBase::pearl, 1));
-        if (this.bowKit || BAR != 1) out.add(new Need(CartBot::cart, 2));
-        if (!this.bowKit && BAR != 0) out.add(new Need(CartBot::xbow, 2));
+        // no bow in this kit, but a second crossbow: two shots one after the other are worth more than a second cart in the bar
+        boolean twin = TWIN > 0 && !this.bowKit && this.amount(CartBot::xbow) >= 2;
+        if (!twin && (this.bowKit || BAR != 1)) out.add(new Need(CartBot::cart, 2));
+        if (twin || !this.bowKit && BAR != 0) out.add(new Need(CartBot::xbow, 2));
         if (this.bowKit || BAR != 2) out.add(new Need(CartBot::block, 1));
         return out;
     }
@@ -1377,6 +1379,7 @@ public final class CartBot extends FightBase {
         }
         if (this.restock(gap)) return;
         if (gap > 14.0 && this.mendArmor()) return;
+        if (this.potions(gap, this.theirCart == null ? 99 : 0)) return;
         if ((gap > 4.6 || this.count(CartBot::cart, 9) == 0 || this.now - this.cartSince < 12) && this.now - this.hitAt > 2 && this.arrange()) return;
         this.doing = "Fighting " + this.name() + ", " + Math.max(1, Math.round(this.foe.method_6032())) + " health";
         boolean pure = this.pure(), ready = !pure && (this.mixed ? this.xset ? this.xReady() || (BOWS > 0 || this.quick()) && this.bowReady() : this.bowReady() : this.bowKit ? this.bowReady() : this.bar(CartBot::loaded) >= 0);
@@ -1853,6 +1856,12 @@ public final class CartBot extends FightBase {
         return false;
     }
 
+    /** How often a cart of theirs is broken with the sword although there is a way around it. */
+    private static final double BREAKS = n("breaks", 0.12);
+    private boolean breaks;
+    private int pushed;
+    private static final double TWIN = n("twin", 1);
+
     private class_2338 guarded, guardCell;
     private int guardAt = -100, guards;
 
@@ -1871,7 +1880,7 @@ public final class CartBot extends FightBase {
                 int age = this.now - this.rails.computeIfAbsent(q.method_10062(), k -> this.now);
                 if (!cart && (age < 1 || age > 12)) continue;
                 class_243 b = this.blastOf(q);
-                if (cart && near(this.eye(), CartPlanner.cartBox(q)) < 2.9) continue; // the sword is quicker
+                if (BREAKS >= 1.0 && cart && near(this.eye(), CartPlanner.cartBox(q)) < 2.9) continue; // the sword is quicker
                 double hurt = damage(this.me, b.method_1022(this.me.method_73189()), this.seen(b, body), 5.6);
                 if (hurt > most) {
                     most = hurt;
@@ -2178,6 +2187,7 @@ public final class CartBot extends FightBase {
         if (this.threat != worst) {
             this.threat = worst;
             this.threatSince = this.now;
+            this.breaks = this.dice.nextDouble() < BREAKS || most >= this.life() - 0.5 && !totem(this.me.method_6079());
         }
         if (this.now - this.threatSince > 24) { // cannot be reached: lives with it
             this.spared.put(worst.method_5628(), this.now + 100);
@@ -2185,12 +2195,21 @@ public final class CartBot extends FightBase {
             return false;
         }
         if (this.now - this.threatSince < 2) return false; // nobody reacts at once
-        this.doing = "Breaking their cart";
         this.stopEating();
         this.steps.clear();
         class_238 b = worst.method_5829();
         double far = near(this.eye(), b);
-        if (this.parry.getValue() && far < 3.0 && this.inView(worst.method_73189(), 95.0)) {
+        boolean out = false;
+        for (double a : new double[]{0.0, 45.0, -45.0, 90.0, -90.0}) out |= this.safe(this.yawTo(worst.method_73189()) + 180.0 + a, 3.0, 3);
+        if (!this.breaks && out) {
+            // no block fits: a sprint hit throws them out of reach of their own cart, otherwise he gets away from it
+            this.doing = "Getting away from their cart";
+            if (this.melee.getValue() && gap < 3.0 && this.now - this.hitAt > 11 && this.me.method_7261(0.5F) > 0.9F && this.inView(this.foe.method_73189(), 60.0) && this.strike(gap)) {
+                if (this.hitAt == this.now) this.pushed++;
+                return true;
+            }
+        } else this.doing = "Breaking their cart";
+        if ((this.breaks || !out) && this.parry.getValue() && far < 3.0 && this.inView(worst.method_73189(), 95.0)) {
             if (this.me.method_6115()) this.mc.field_1761.method_2897(this.me);
             int blade = this.bar(FightBase::sword);
             boolean loaded = this.me.method_7261(0.5F) > 0.6F;
