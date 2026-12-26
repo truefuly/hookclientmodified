@@ -657,6 +657,7 @@ public abstract class FightBase extends Module {
         boolean steers = STEER > 0.0 && !Double.isNaN(this.steerYaw) && Math.abs(pitch) > 48.0;
         if (steers) yaw = this.steerYaw; // falling: the eyes are over them anyway, the view points to where we want to get
         this.steerYaw = Double.NaN;
+        if (!steers) pitch = this.lazy(pitch, far < 3.0 ? NOD * 0.8 : NOD);
         double flatter = STEER > 0.0 ? Math.cos(Math.toRadians(this.me.method_36455())) : 1.0;
         double off = Math.hypot(wrap(yaw - this.me.method_36454()) * flatter, pitch - this.me.method_36455()), back = wrap(yaw - this.me.method_36454()) * flatter;
         if (steers && Math.abs(back) > 30.0 * flatter) off = Math.max(off, 22.0);
@@ -685,6 +686,14 @@ public abstract class FightBase extends Module {
         // nothing is due: a wide look takes its time, the hand only hurries when there is a reason
         double wide = Math.hypot(wrap(this.restYaw - this.me.method_36454()) * flatter, this.restPitch - this.me.method_36455());
         this.look(this.restYaw, this.restPitch, EASE > 0.0 && wide > 20.0 ? Math.min(0.7, this.pace(wide, Math.min(due - 2.0, EASE * (4.0 + wide / 13.0)))) : 0.7);
+    }
+
+    /** Nothing to aim at: the head goes up or down only as far as it takes to have them in the picture, it does not nod after every step of theirs. 0 = off. */
+    private static final double NOD = Double.parseDouble(System.getProperty("hook.fight.nod", "14"));
+
+    private double lazy(double pitch, double wide) {
+        double now = this.me.method_36455();
+        return NOD <= 0.0 || Math.abs(now) > 62.0 ? pitch : clamp(now, pitch - wide, pitch + wide);
     }
 
     private static final double EASE = Double.parseDouble(System.getProperty("hook.fight.ease", "1"));
@@ -794,6 +803,7 @@ public abstract class FightBase extends Module {
 
     /** The view of somebody who runs somewhere: not on a rail, it swings a little. */
     void lookAlong(double yaw, double pitch) {
+        pitch = this.lazy(pitch, NOD);
         double k = GAZE <= 0.0 ? 0.0 : GAZE;
         this.look(yaw + k * (4.5 * Math.sin(this.now * 0.061 + this.waveA) + 2.5 * Math.sin(this.now * 0.143 + this.waveB)), pitch + k * (2.6 * Math.sin(this.now * 0.047 + this.waveB) + 1.2 * Math.sin(this.now * 0.17 + this.waveA)), 0.5);
     }
