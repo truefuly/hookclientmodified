@@ -1702,11 +1702,16 @@ public final class CartBot extends FightBase {
     }
 
     /** We hang in a web: a hit when they are in reach, away with a pearl when it gets dangerous, else the sword cuts it. */
+    private static final double FINISH = Double.parseDouble(System.getProperty("hook.cartbot.finish", "1"));
+    private class_2338 cutting;
+    private boolean climbing;
+
     private boolean freeSelf(double gap) {
         class_2338 w = this.webOn(this.me);
         if (w == null) {
             if (this.caught >= 0) this.cut++;
             this.caught = -1;
+            this.cutting = null;
             return false;
         }
         if (this.caught < 0) this.caught = this.now;
@@ -1723,7 +1728,8 @@ public final class CartBot extends FightBase {
             if (this.refuge != null && this.pearlTo(this.refuge)) return true;
         }
         if (sword >= 0 && this.held() != sword) this.slot(sword);
-        if (gap < 3.0 && this.me.method_7261(0.5F) > 0.85F) {
+        // a cut that has begun is finished: every hit in between starts it all over again, and in the air it takes two seconds
+        if (gap < 3.0 && !(FINISH > 0 && w.equals(this.cutting)) && this.me.method_7261(0.5F) > 0.85F) {
             this.watch(0.4, 0.9, 0);
             if (this.now > this.switchedAt && this.crosshair(3.0, 0.0) <= 3.0) {
                 this.hit(this.foe);
@@ -1734,7 +1740,10 @@ public final class CartBot extends FightBase {
         class_243 c = new class_243(w.method_10263() + 0.5, w.method_10264() + 0.4, w.method_10260() + 0.5);
         this.look(this.me.method_36454(), this.eye().field_1351 > w.method_10264() + 1.0 ? 72.0 : 20.0, 1.2);
         if (this.me.method_6115()) this.mc.field_1761.method_2897(this.me);
-        else if (this.now > this.switchedAt) this.dig(w, class_2350.field_11036);
+        else if (this.now > this.switchedAt) {
+            this.cutting = w;
+            this.dig(w, class_2350.field_11036);
+        }
         if (gap < 6.0) this.go(this.away(), false);
         return true;
     }
@@ -1862,12 +1871,14 @@ public final class CartBot extends FightBase {
     private int pushed;
     private static final double TWIN = n("twin", 1);
 
+    /** A block he has begun with is finished, also when a jump takes him off the ground meanwhile. */
+    private static final double BEGUN = n("begun", 1);
     private class_2338 guarded, guardCell;
     private int guardAt = -100, guards;
 
     /** Their cart or rail is down and out of reach of the sword: a block right in front of it takes the blast. True while placing it. */
     private boolean guard(double gap) {
-        if (!this.cover.getValue() || gap > 10.0 || !this.me.method_24828() || this.bar(CartBot::block) < 0 || this.webOn(this.me) != null) return false;
+        if (!this.cover.getValue() || gap > 10.0 || !this.me.method_24828() && (BEGUN <= 0 || this.guardCell == null) || this.bar(CartBot::block) < 0 || this.webOn(this.me) != null) return false;
         if (this.clickedCarts > 0 && !this.steps.isEmpty()) return false; // our own is nearly there: it goes off first
         if (this.guardCell == null) {
             class_2338 f = this.me.method_24515(), rail = null;
@@ -2252,13 +2263,18 @@ public final class CartBot extends FightBase {
         double up = this.foe.method_23318() - this.me.method_23318();
         if (up < 1.5 || !this.me.method_24828() && this.lowSince < 0 || this.deep(this.me.method_24515()) == 0 && up < 2.5) {
             this.lowSince = -1;
+            this.climbing = false;
             return false;
         }
         if (this.lowSince < 0) this.lowSince = this.now;
         int t = this.now - this.lowSince;
         if (t < 15) return false;
+        // they are already on the way down to us: no block for one tick and straight back to the sword
+        if (FINISH > 0 && t >= 15 && !this.climbing && this.later(6).field_1351 - this.me.method_23318() < 1.5) return false;
+        boolean starts = !this.climbing;
+        this.climbing = true;
         this.doing = "Climbing out";
-        if (SURE > 0 && t == 15) this.climbUp = this.now; // one way out: first the pearl, and if that finds no place, blocks until he is up
+        if (SURE > 0 && starts) this.climbUp = this.now; // one way out: first the pearl, and if that finds no place, blocks until he is up
         if (SURE > 0 ? this.climbUp > 0 && this.now - this.climbUp < 14 : t % 40 < 15) {
             double way = this.away();
             for (double a = 0.0; a < 360.0; a += 60.0) {

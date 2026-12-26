@@ -604,7 +604,13 @@ public final class SpearMaceBot extends FightBase {
         this.melee(gap);
     }
 
-    private static final double COMBO = n("combo", 1), COMBOMAX = n("combomax", 4), COMBOSTART = n("combostart", 0.5), NEARLUNGE = n("nearlunge", 2.6), LANDPITCH = n("landpitch", 79), PEARLIN = n("pearlin", 1);
+    /** The spear reaches further, but it does not help a view that is not on them: how far beside them it may still be, in blocks. 0 = never mind the view. */
+    private static final double SIGHT = n("sight", 0.6);
+    /** Ticks a hit begun with the spear goes before the soft landing. 0 = the landing breaks it off. */
+    private static final int POLED = Integer.getInteger("hook.mace.poled", 2);
+    /** How quickly the view goes up for a pearl of his own; more than a hand can do looks like a machine. */
+    private static final double UPWARD = Double.parseDouble(System.getProperty("hook.mace.upward", "0.8"));
+    private static final double VAIN = n("vain", 2.0), SOFTLY = n("softly", 1), COMBO = n("combo", 1), COMBOMAX = n("combomax", 4), COMBOSTART = n("combostart", 0.5), NEARLUNGE = n("nearlunge", 2.6), LANDPITCH = n("landpitch", 79), PEARLIN = n("pearlin", 1);
     private int foeHigh = -1000, comboSeen = -100, comboLast = -100, comboHits, comboUntil = -100, comboNext, combos, pearlInUntil = -100, pearlInNext, pearlIns;
 
     /** They have just been hit and stand within reach: the next hit follows before anything else. Ends when they hit back, get away or come from above. */
@@ -839,7 +845,9 @@ public final class SpearMaceBot extends FightBase {
         int land = this.fallsTo(this.me.method_23318() - below);
         double hurts = fallen + below - 3.0;
         boolean overThem = this.flat() < 3.2 && this.me.method_23318() > this.foe.method_23318() - 0.5;
-        boolean gone = falls && (t == 0 && far > 3.0 || miss > 3.4 && !this.lungeReady() && t < 7) || falls && this.me.method_23318() + 1.6 < this.foe.method_23318() - 2.0;
+        // the spear is out for a hit from further away: that hit comes first, a tick later it is over either way
+        boolean poled = POLED > 0 && this.now - this.poleAt <= POLED && this.closest(2) < REACH - 0.05 && land > 1;
+        boolean gone = !poled && falls && (t == 0 && far > 3.0 || miss > 3.4 && !this.lungeReady() && t < 7) || falls && this.me.method_23318() + 1.6 < this.foe.method_23318() - 2.0;
         // too fast for axe and mace one after the other: off the ground with a wind charge, and down again more slowly
         boolean tight = STUNSAVE > 0 && falls && STUNGAP > 0 && !this.saving && land >= 3 && land <= SAVELAND && this.windReady() && this.slams.getValue() && this.blocks() && this.now - this.stunAt > 12 && this.bar(FightBase::axe) >= 0 && this.slamTime(v) == 0;
         if (tight) {
@@ -850,7 +858,7 @@ public final class SpearMaceBot extends FightBase {
             this.saving = true;
             this.take(SpearMaceBot::wind);
             this.must = true;
-            this.look(this.me.method_36454(), LATCH > 0 ? LANDPITCH : 88.0, 1.25);
+            this.look(this.me.method_36454(), LATCH > 0 ? LANDPITCH : 88.0, SOFTLY > 0 ? Math.max(0.5, this.pace(Math.abs(LANDPITCH - this.me.method_36455()), land - (SAVETICK > 0 ? SAVETICK + this.lag() : 2) - 0.5)) : 1.25);
             this.doing = "Landing softly";
             if (this.me.method_36455() > Math.min(75.0, LANDPITCH - 7.0) && (SAVETICK > 0 ? land <= SAVETICK + this.lag() : below < 1.2 + Math.abs(v.field_1351) * SAVEAT) && this.now > this.switchedAt) { // the charge needs its moment to the ground and back
                 this.useHeld(class_1268.field_5808);
@@ -871,6 +879,10 @@ public final class SpearMaceBot extends FightBase {
         this.steady = miss <= Math.max(1.6, steer + 0.9) && v.field_1351 < 0.25;
         double least = Math.max(1.6, SWIFT > 0 && this.me.method_7344().method_7586() > DASHFOOD ? Math.min(steer + 0.9, KEEN) : steer + 0.9);
         boolean near = NEARLUNGE > 0.0 && this.flat() < NEARLUNGE && miss < 4.2; // nearly over them already: the keys do it, no spear needed
+        if (miss > least && VAIN > 0.0) { // even with the spear he comes down too far away: the dash is worth nothing here
+            double k = (1.0 - Math.pow(0.91, t)) / 0.09;
+            if (miss - this.lungePower() * k > VAIN) near = true;
+        }
         if (miss > least && !near && time && this.lungeReady() && v.field_1351 < (SHOW > 0 ? EARLY : 0.06) && this.now - this.windAt > 2) {
             double k = (1.0 - Math.pow(0.91, t)) / 0.09, need = miss / Math.max(1.0, k), power = this.lungePower();
             double down = Math.toDegrees(Math.acos(Math.min(1.0, need / power)));
@@ -903,7 +915,7 @@ public final class SpearMaceBot extends FightBase {
         if (here > reach) {
             this.chanceAt = -1;
             int pole = REACH > 3.0 && reach < REACH ? this.bar(FightBase::spear) : -1;
-            if (pole >= 0 && far < REACH + 1.6 && this.now > this.switchedAt) { // three blocks will not do: the spear, and the mace a tick later
+            if (pole >= 0 && far < REACH + 1.6 && this.now > this.switchedAt && (SIGHT <= 0.0 || far > 2.95 && this.crosshair(REACH + 2.5, SIGHT) < 90.0)) { // three blocks will not do: the spear, and the mace a tick later
                 double most = this.closest(5);
                 boolean further = this.fromFurther(fallen, land);
                 if (further || most > 2.85 && most < REACH - 0.1 && this.closest(1) < REACH + (CRIT > 0 ? -0.1 : 0.3)) {
@@ -1301,6 +1313,8 @@ public final class SpearMaceBot extends FightBase {
         this.catching();
     }
 
+    private static final double HELD = n("held", 1);
+
     /** Straight up: pearl, a tick later the wind charge. Where they meet we are, and the burst throws us higher still. */
     private boolean catching() {
         if (this.catchStep == 0) return false;
@@ -1315,11 +1329,18 @@ public final class SpearMaceBot extends FightBase {
             this.catchStep = 0;
             return false;
         }
+        if (HELD > 0 && this.catchStep != 2 && this.bareHand()) { // just popped: the totem goes back into the hand while the view goes up, not after the catch
+            if (this.catchStep == 1) {
+                this.must = true;
+                this.look(yaw, -88.0, UPWARD);
+            }
+            if (this.totem()) return true;
+        }
         switch (this.catchStep) {
             case 1 -> {
                 this.take(FightBase::pearl);
                 this.must = true;
-                this.look(yaw, -88.0, 1.3);
+                this.look(yaw, -88.0, UPWARD);
                 // both have to leave at the same angle, or they pass each other far up
                 boolean still = STILL <= 0 || this.me.method_36455() < -84.0 && Math.abs(this.me.method_36455() - this.catchWas) < STILL && this.now > this.catchAt;
                 this.catchWas = this.me.method_36455();
@@ -1333,7 +1354,7 @@ public final class SpearMaceBot extends FightBase {
             }
             case 2 -> {
                 this.must = true;
-                this.look(yaw, STILL <= 0 ? -88.0 : this.catchPitch, 1.3);
+                this.look(yaw, STILL <= 0 ? -88.0 : this.catchPitch, UPWARD);
                 this.useHeld(class_1268.field_5808);
                 this.windAt = this.now;
                 this.catchCount++;

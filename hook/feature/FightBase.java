@@ -46,6 +46,7 @@ import net.minecraft.class_243;
 public abstract class FightBase extends Module {
     static final List<FightBase> ALL = new ArrayList<>();
     static final boolean LOG = Boolean.getBoolean("hook.duel.log");
+    private static final boolean WHO = Boolean.getBoolean("hook.fight.who");
     final transient UiGlyph tile;
     private final transient Map<Setting, String> topics = new LinkedHashMap<>();
     private transient List<Setting> tuning = new ArrayList<>();
@@ -510,6 +511,12 @@ public abstract class FightBase extends Module {
     void look(double yaw, double pitch, double faster) {
         pitch = Math.max(-90.0, Math.min(90.0, pitch));
         boolean hurry = this.must;
+        if (WHO) {
+            StackTraceElement[] by = new Throwable().getStackTrace();
+            StringBuilder who = new StringBuilder();
+            for (int i = 1; i < Math.min(5, by.length); i++) who.append(' ').append(by[i].getLineNumber());
+            this.log("WANTS " + this.now + " " + Math.round(wrap(yaw)) + " " + Math.round(pitch) + " x" + faster + " " + hurry + who);
+        }
         if (this.keepsLooking(yaw, pitch)) return;
         double half = wrap(yaw - this.me.method_36454());
         // nearly half around, and he has just turned that way: back the way he came, not once around himself
@@ -675,7 +682,16 @@ public abstract class FightBase extends Module {
             this.restPitch += clamp(pitch - this.restPitch, -1.0, 1.0) * 0.12;
         }
         this.watchedYaw = yaw;
-        this.look(this.restYaw, this.restPitch, 0.7);
+        // nothing is due: a wide look takes its time, the hand only hurries when there is a reason
+        double wide = Math.hypot(wrap(this.restYaw - this.me.method_36454()) * flatter, this.restPitch - this.me.method_36455());
+        this.look(this.restYaw, this.restPitch, EASE > 0.0 && wide > 20.0 ? Math.min(0.7, this.pace(wide, Math.min(due - 2.0, EASE * (4.0 + wide / 13.0)))) : 0.7);
+    }
+
+    private static final double EASE = Double.parseDouble(System.getProperty("hook.fight.ease", "1"));
+
+    /** How fast the hand has to be to turn that far in so many ticks. */
+    double pace(double way, double ticks) {
+        return clamp(0.88 * (0.07 + 0.0155 * Math.sqrt(Math.max(0.0, way))) / (Math.max(1.0, ticks) * 0.05), 0.35, 1.25);
     }
 
     private static final double STEEP = Double.parseDouble(System.getProperty("hook.fight.steep", "1"));
