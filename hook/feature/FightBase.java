@@ -127,6 +127,12 @@ public abstract class FightBase extends Module {
         return false;
     }
 
+    /** One of them has an enemy in front of it. */
+    public static boolean fighting() {
+        for (FightBase b : ALL) if (b.isEnabled() && b.foe != null) return true;
+        return false;
+    }
+
     // ------------------------------------------------------------------ every tick
 
     /** First tick after switching on. */
@@ -183,6 +189,8 @@ public abstract class FightBase extends Module {
         this.me = p;
         this.world = this.mc.field_1687;
         this.now++;
+        this.wound = fresh ? 0.0 : this.wound * 0.97 + wrap(p.method_36454() - this.woundYaw);
+        this.woundYaw = p.method_36454();
         this.fwd = this.back = this.left = this.right = this.jump = this.sneak = this.run = this.use = false;
         if (fresh) {
             this.foe = null;
@@ -488,6 +496,7 @@ public abstract class FightBase extends Module {
 
     final MouseTurn.Hand mouse = new MouseTurn.Hand(!"0".equals(System.getProperty("hook.fight.sure")));
     private final MouseTurn.Rest rest = new MouseTurn.Rest();
+    private final hook.utils.NoSpin spin = new hook.utils.NoSpin();
     private double goalYaw, goalPitch, driftYaw, driftPitch;
     private boolean looking;
     private int lookAt = -10;
@@ -500,6 +509,14 @@ public abstract class FightBase extends Module {
     /** Where to look from now on; the camera gets there frame by frame. */
     void look(double yaw, double pitch, double faster) {
         pitch = Math.max(-90.0, Math.min(90.0, pitch));
+        boolean hurry = this.must;
+        if (this.keepsLooking(yaw, pitch)) return;
+        double half = wrap(yaw - this.me.method_36454());
+        // nearly half around, and he has just turned that way: back the way he came, not once around himself
+        if (UNWIND > 0.0 && !hurry && Math.abs(half) > 128.0 && half * this.wound > 0.0 && Math.abs(this.wound + half) > 240.0) {
+            this.backs++;
+            yaw = wrap(this.me.method_36454() - Math.signum(half) * 130.0);
+        }
         double dy = wrap(yaw - this.goalYaw), dp = pitch - this.goalPitch, jumped = Math.hypot(dy, dp), way = Math.hypot(wrap(yaw - this.me.method_36454()), pitch - this.me.method_36455());
         boolean fresh = !this.looking || this.now - this.lookAt > 2;
         double turn = wrap(yaw - this.me.method_36454());
@@ -530,6 +547,44 @@ public abstract class FightBase extends Module {
         if (System.nanoTime() - this.frameAt > 40_000_000L) this.glide(); // few frames: the tick moves the camera
     }
 
+    /** So many ticks a half turn is stuck to before the next one the other way. 0 = none. */
+    private static final int STICK = Integer.getInteger("hook.fight.stick", 13), STICKMOST = Integer.getInteger("hook.fight.stickmost", 9);
+    /** This look can not wait: a hit is due, or something comes down on him. Counts for one call. */
+    boolean must;
+    private int stuckAt = -100, stuckFor;
+    int stuck;
+
+    /**
+     * He has just turned around, and now he would turn again: nobody who knows what he does looks there and straight back. What was decided
+     * is gone through with, and the next turn comes a moment later, unless it can not wait.
+     */
+    private boolean keepsLooking(double yaw, double pitch) {
+        boolean urgent = this.must;
+        this.must = false;
+        if (STICK <= 0 || !this.sticks()) return false;
+        double steep = Math.cos(Math.toRadians(Math.min(Math.abs(this.me.method_36455()), Math.abs(pitch)))), turn = Math.abs(wrap(yaw - this.me.method_36454())) * steep;
+        boolean other = this.looking && this.now - this.lookAt <= 2 && Math.abs(wrap(yaw - this.goalYaw)) * steep > 70.0;
+        if (!urgent && other && turn > 70.0 && this.now - this.stuckAt < STICK && this.stuckFor < STICKMOST) {
+            this.stuckFor++;
+            this.stuck++;
+            this.lookAt = this.now;
+            this.driftYaw = this.driftPitch = 0.0;
+            this.tickAt = System.nanoTime();
+            if (System.nanoTime() - this.frameAt > 40_000_000L) this.glide();
+            return true;
+        }
+        if (turn > 70.0 && (other || !this.looking || this.now - this.lookAt > 2)) {
+            this.stuckAt = this.now;
+            this.stuckFor = 0;
+        }
+        return false;
+    }
+
+    /** Whether this bot goes through with a turn. */
+    boolean sticks() {
+        return false;
+    }
+
     private static final double FOLLOW = Double.parseDouble(System.getProperty("hook.fight.follow", "1")), LEAD = Double.parseDouble(System.getProperty("hook.fight.lead", "0.8"));
     private double jumpYaw, jumpPitch, jumpSize;
 
@@ -547,6 +602,17 @@ public abstract class FightBase extends Module {
      *
      * @param due ticks until the crosshair has to be on them
      */
+    /** Ticks the server is ahead of the picture: only for what the server itself aims, like a raised spear. */
+    int ahead;
+
+    /** How far they are from the eyes along the view, at the place where the server has them already. */
+    double serverSees(double reach, int ticks) {
+        class_243 e = this.eye(), to = e.method_1019(dir(this.me.method_36454(), this.me.method_36455()).method_1021(reach));
+        class_238 b = this.boxAt(this.later(ticks));
+        class_243 at = b.method_1006(e) ? e : b.method_992(e, to).orElse(null);
+        return at == null || this.clip(e, at).method_17783() == class_239.class_240.field_1332 ? 99.0 : e.method_1022(at);
+    }
+
     void watch(double lowest, double highest, int due) {
         if (due > 6 && this.runsOn()) { // the eyes stay where he runs
             this.fleeYaw = wrap(this.fleeYaw + clamp(wrap(this.away() - this.fleeYaw), -7.0, 7.0));
@@ -554,7 +620,7 @@ public abstract class FightBase extends Module {
             return;
         }
         class_243 gone = this.hidden();
-        class_238 box = this.boxAt(gone == null ? this.later(1) : gone);
+        class_238 box = this.boxAt(gone == null ? this.later(1 + this.ahead) : gone);
         class_243 landing = gone == null && due > 6 ? this.pearlGuess() : null;
         if (landing != null) box = this.boxAt(landing);
         if (gone != null || landing != null) due = 99;
@@ -563,6 +629,7 @@ public abstract class FightBase extends Module {
             class_243 v = this.me.method_18798();
             if (LEAD > 0.0 && v.field_1351 < -0.35) box = box.method_997(v.method_1021(-LEAD)); // falling fast: where they are seen from a moment later
             class_243 at = this.aimAt(box, lowest, highest);
+            this.must = true;
             this.look(this.shortWay(at, due), this.pitchTo(at), 1.0);
             return;
         }
@@ -605,7 +672,7 @@ public abstract class FightBase extends Module {
     private static final double STEEP = Double.parseDouble(System.getProperty("hook.fight.steep", "1"));
 
     /** Right above or below them it takes no half turn to have them in the crosshair: only as far around as needed. */
-    private double shortWay(class_243 at, int due) {
+    double shortWay(class_243 at, int due) {
         double yaw = this.yawTo(at);
         if (STEEP <= 0.0 || Math.abs(this.pitchTo(at)) < 58.0) return yaw;
         double flat = Math.hypot(at.field_1352 - this.me.method_23317(), at.field_1350 - this.me.method_23321()), turn = wrap(yaw - this.me.method_36454());
@@ -675,10 +742,23 @@ public abstract class FightBase extends Module {
         return this.inSight;
     }
 
+    private int glanceAt = -1000;
+
+    /** Somebody who walks looks where he walks; somebody who stands keeps his view. The point is as low as feet. */
+    private class_243 ahead() {
+        class_243 v = this.me.method_18798(), at = this.me.method_73189();
+        double l = v.method_37267();
+        if (l > 0.09) return at.method_1031(v.field_1352 / l * 7.0, 0.0, v.field_1350 / l * 7.0);
+        double yaw = Math.toRadians(this.me.method_36454());
+        return at.method_1031(-Math.sin(yaw) * 7.0, 0.0, Math.cos(yaw) * 7.0);
+    }
+
     /** Eyes do not go through walls: where he was last seen, later about where the noise comes from. Null = in sight. */
     class_243 hidden() {
         if (!SIGHT || this.foe == null || this.visibleNow() || this.now - this.sawAt <= 3) return null;
-        if (this.lastSeen != null && this.now - this.sawAt < 25) return this.lastSeen;
+        if (this.lastSeen != null && this.now - this.sawAt < 14) return this.lastSeen;
+        if (this.now >= this.glanceAt + 13) this.glanceAt = this.now + 45 + this.dice.nextInt(50);
+        if (this.now < this.glanceAt) return this.ahead(); // eyes on the own way, with a short look over now and then
         if (this.guess == null || this.now >= this.guessUntil) {
             double wide = Math.min(5.0, 0.8 + this.flat() * 0.28);
             this.guess = this.foe.method_73189().method_1031(this.dice.nextGaussian() * wide, 0.0, this.dice.nextGaussian() * wide);
@@ -798,7 +878,7 @@ public abstract class FightBase extends Module {
         double ahead = Math.min(1.0, (t - this.tickAt) / 5.0e7);
         double y = wrap(this.goalYaw + this.driftYaw * ahead - this.me.method_36454()), p = Math.max(-90.0, Math.min(90.0, this.goalPitch + this.driftPitch * ahead)) - this.me.method_36455();
         double[] m = this.mouse.move(y, p, dt);
-        MouseTurn.by(this.me, m[0], m[1], this.rest);
+        this.spin.moved(this.now, MouseTurn.by(this.me, this.spin.may(this.now, m[0]), m[1], this.rest)[0]);
     }
 
     @EventListener
@@ -1000,6 +1080,8 @@ public abstract class FightBase extends Module {
     private double fleeYaw;
     private int fleeFrom = -1000, fleeTo = -1000;
 
+    static final double ROOM = Double.parseDouble(System.getProperty("hook.fight.room", "3.8")); // nobody turns his back on somebody who can reach him
+
     /** He has turned around and runs. */
     boolean runs() {
         return NECK > 0.0 && this.now <= this.fleeTo;
@@ -1025,7 +1107,7 @@ public abstract class FightBase extends Module {
     void leave(double way, double pitch, double gap) {
         if (!this.runs()) {
             boolean ahead = this.turnTo(way) < 70.0;
-            if (!ahead && (gap < 2.6 || this.now - this.fleeTo < 140 || this.now - this.bigAt < 20)) {
+            if (!ahead && (gap < ROOM || this.now - this.fleeTo < 140 || this.now - this.bigAt < 20)) {
                 this.watch(0.3, 0.9, 99);
                 double side = way + 40.0 * this.circling();
                 this.go(this.safe(side, 2.0, 3) ? side : way, false);
@@ -1077,7 +1159,27 @@ public abstract class FightBase extends Module {
     private double awayYaw;
     private int awayAt = -100, awayFrom = -100;
 
+    private static final double UNWIND = Double.parseDouble(System.getProperty("hook.fight.unwind", "0.5"));
+    private double wound, woundYaw;
+    int backs;
+
+    /** What it costs to turn that way: who has just turned around to the left turns back to the right, and not once around himself. */
+    double winds(double way) {
+        return UNWIND <= 0.0 || Math.abs(this.wound) < 80.0 ? 0.0 : UNWIND * Math.max(0.0, Math.abs(this.wound + wrap(way - this.me.method_36454())) - 190.0);
+    }
+
     private double wayOut(double back) {
+        if (UNWIND > 0.0 && Math.abs(this.wound) >= 80.0) {
+            double best = 1.0e9, way = back;
+            for (int a = -120; a <= 120; a += 20) {
+                double cost = Math.abs(a) + this.winds(back + a);
+                if (cost < best && this.free(back + a, 5.0)) {
+                    best = cost;
+                    way = back + a;
+                }
+            }
+            return way;
+        }
         for (int a = 0; a <= 120; a += 20) for (int s : new int[]{1, -1}) if (this.free(back + a * s, 5.0)) return back + a * s;
         return back;
     }

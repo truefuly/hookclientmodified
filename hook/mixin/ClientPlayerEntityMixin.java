@@ -76,6 +76,7 @@ extends class_742 {
     @Inject(method={"tick"}, at={@At(value="HEAD")})
     private void onPlayerTick(CallbackInfo ci) {
         EventManager.b(new TickEvent());
+        if (hook.feature.ClientBots.onFeet((class_746)(Object)this)) this.field_7489 = 0;
     }
 }
 

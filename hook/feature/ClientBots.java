@@ -208,6 +208,22 @@ public final class ClientBots {
         return o;
     }
 
+    /** Is one of the bots fighting right now? */
+    public static boolean fights() {
+        return hook.bots.categories.bots.SwordPvpBot.isSwordBotActive() || hook.bots.categories.bots.CrystalPvpBot.isWaitingPlayer() || FightBase.fighting();
+    }
+
+    /** They all fight on their feet: where flying is allowed two quick jumps would switch it on, and flying that is on ends. */
+    public static boolean onFeet(net.minecraft.class_746 p) {
+        if (p.method_7325() || !fights()) return false;
+        var a = p.method_31549();
+        if (a.field_7479) {
+            a.field_7479 = false;
+            if (a.field_7478) p.method_7355();
+        }
+        return true;
+    }
+
     /** Is a bot at work? */
     public static boolean anyOn() {
         for (Bot b : BOTS) if (b.bot.isEnabled()) return true;

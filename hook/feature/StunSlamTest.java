@@ -57,6 +57,7 @@ final class StunSlamTest {
             mm.toggle(true);
         }
         if (clock == 150) {
+            CartTest.cmd("clear SlamBot");
             CartTest.cmd("gamemode survival SlamBot");
             CartTest.cmd("team add slamtest");
             CartTest.cmd("team modify slamtest collisionRule never");

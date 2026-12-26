@@ -24,6 +24,7 @@ final class FightTest {
     private static final String RUNS = System.getProperty("hook.fight.runs", "mace-.*");
     private static final int LONG = Integer.getInteger("hook.fight.ticks", 1600), TOTEMS = Integer.getInteger("hook.fight.totems", 5), TIMES = Integer.getInteger("hook.fight.times", 1);
     private static final boolean LOG = Boolean.getBoolean("hook.duel.log");
+    private static final float WEAK = Float.parseFloat(System.getProperty("hook.duel.weak", "0"));
     private static final String[] FOES = {"rush", "crit", "space", "circle", "jump", "still", "shield", "flee", "mace", "cart"};
     private static final int[] GROUNDS = {1, 4, 2, 1, 4, 5, 1, 4, 1, 1};
 
@@ -86,6 +87,15 @@ final class FightTest {
             this.pops = foePops; this.side = FightTest.side; this.sideFor = FightTest.sideFor; this.reset = FightTest.reset; this.refill = foeRefill; this.stage = FightTest.stage; this.stageAt = FightTest.stageAt;
             this.away = FightTest.away; this.near = FightTest.near; this.stuck = FightTest.stuck; this.cartAt = FightTest.cartAt; this.hp = foeHp; this.swing = FightTest.swing; this.last = FightTest.last; this.cart = FightTest.cart;
         }
+    }
+
+    /** A raised spear close to them: where the server has both, and where the picture has them. */
+    private static void spear(MinecraftServer srv) {
+        class_3222 b = foe(srv), a = me(srv);
+        if (a == null || b == null || !a.method_6115() || !a.method_6030().method_7909().toString().contains("spear") || a.method_5739(b) > 8.0F) return;
+        String seen = "-";
+        if (mc.field_1687 != null) for (net.minecraft.class_1657 p : mc.field_1687.method_18456()) if (p.method_5477().getString().startsWith("SlamBot")) seen = String.format(Locale.ROOT, "%.2f %.2f %.2f", p.method_23317(), p.method_23318(), p.method_23321());
+        say(String.format(Locale.ROOT, "  %d SPEAR used %d eye %.2f %.2f %.2f view %.1f %.1f foe %.2f %.2f %.2f seen %s", tick, a.method_6048(), a.method_23317(), a.method_23320(), a.method_23321(), a.method_36454(), a.method_36455(), b.method_23317(), b.method_23318(), b.method_23321(), seen));
     }
 
     private static class_3222 foe(MinecraftServer srv) {
@@ -207,6 +217,7 @@ final class FightTest {
         if (clock == 60 && MirrorTest.HOST) MirrorTest.open(mc);
         if (clock == 40) all("gamemode creative|difficulty peaceful|time set day|weather clear|gamerule spawn_mobs false|effect clear @s|tp @s 0.5 202 0.5 0 0|forceload add -48 -48 48 48");
         if (clock == 80) all("fill -20 199 -20 20 199 45 smooth_stone" + (MirrorTest.HOST ? "" : "|playerspawn SlamBot at 0.5 200 20.5"));
+        if (clock == 118) cmd("team remove foes");
         if (clock == 120) cmd("gamemode survival SlamBot");
         if (clock < 140) return;
         MinecraftServer srv = mc.method_1576();
@@ -226,6 +237,7 @@ final class FightTest {
                 net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_UNLOAD.register((e, w) -> flight(e, "goes " + e.method_35049()));
                 net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(x -> {
                     for (net.minecraft.class_1297 e : x.method_30002().method_27909()) if (e.field_6012 <= 2 && e instanceof net.minecraft.class_1665) flight(e, "flies");
+                    spear(x);
                 });
             }
             if (LOG) net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((a, w, hand, e, hr) -> {
@@ -426,6 +438,11 @@ final class FightTest {
             if (LOG) say("  " + tick + " HE POPS by " + cause(b, b));
             if (foePops < TOTEMS) foeRefill = 5 + dice.nextInt(6);
             else foeRefill = 1 << 20;
+        }
+        if (WEAK > 0 && b.method_5805() && b.field_6008 <= 0 && foeRefill == 0) { // drill: never more health than this
+            b.method_6033(WEAK);
+            b.method_6073(0);
+            hp = foeHp = WEAK;
         }
         if (foeHp >= 0 && hp < foeHp - 0.01F) {
             float d = foeHp - hp;

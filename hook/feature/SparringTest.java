@@ -274,6 +274,9 @@ final class SparringTest {
         }
     }
 
+    private static final float WEAK = Float.parseFloat(System.getProperty("hook.duel.weak", "0"));
+    private static final int BURY = Integer.getInteger("hook.duel.bury", 0);
+    private static int buriedAt;
     private static float allBefore = -1;
     private static void count(class_3222 b, class_3222 me) {
         float all = b.method_6032() + b.method_6067();
@@ -303,6 +306,22 @@ final class SparringTest {
                 worstRow = Math.max(worstRow, ++takenRow);
                 log("got  ", t, b, me);
             }
+        }
+        if (WEAK > 0 && b.method_5805()) { // the drill for double taps: he never has more than this
+            boolean fresh = tick - foePopAt < 30; // the totem gives its two yellow hearts, the second pop has to get through them
+            float most = fresh ? 4 : 0;
+            if (b.method_6067() > most) b.method_6073(most);
+            if (b.method_6032() > WEAK || !fresh && tick - foePopAt > 45 && b.field_6008 <= 0) b.method_6033(WEAK);
+        }
+        if (BURY > 0 && me.method_5805() && tick % BURY == BURY - 1) { // a block on the head: does he get out of there?
+            net.minecraft.class_2338 head = net.minecraft.class_2338.method_49638(me.method_33571());
+            for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = -1; y <= 0; y++) if (y == 0 || x != 0 || z != 0)
+                me.method_51469().method_8501(head.method_10069(x, y, z), (tick / BURY % 2 == 0 || x + z > 0 && x * z == 0 ? net.minecraft.class_2246.field_10340 : net.minecraft.class_2246.field_10540).method_9564());
+            buriedAt = tick;
+        }
+        if (buriedAt > 0 && tick > buriedAt + 1 && !me.method_5757()) {
+            System.out.println("CARTTEST BURY free after " + (tick - buriedAt) + " ticks");
+            buriedAt = 0;
         }
         foeHp = b.method_6032();
         meHp = me.method_6032();

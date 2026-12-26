@@ -134,7 +134,20 @@ final class BotsTest {
     private static final String FOE = "difficulty normal|tp SlamBot 0.5 200 12.5 180 0|attribute SlamBot max_health base set 1024|effect give SlamBot instant_health 1 20";
 
     // a block of stone between walls that must stay
-    private static final String DIG = "fill -6 200 4 5 204 14 smooth_stone|fill -5 200 4 4 204 13 stone|effect give @s haste 600 1|item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]|item replace entity @s hotbar.1 with cobblestone 64";
+    private static final String DIG = "fill -6 200 4 5 204 14 smooth_stone|fill -5 200 4 4 204 13 stone|effect give @s haste 600 1|item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]|item replace entity @s hotbar.1 with cobblestone 64|attribute @s max_health base set 20";
+    private static final String SHOVEL = "|item replace entity @s hotbar.2 with netherite_shovel[enchantments={efficiency:5}]";
+    // sand and gravel in the rock and three layers of it on top, which come down while the bot is digging
+    private static final String SAND = DIG + "|fill -5 205 4 4 207 13 gravel|fill -4 203 5 1 204 9 sand|fill 0 201 9 3 203 12 gravel|fill -5 202 11 -3 204 13 sand" + SHOVEL;
+    // rock below, a cave through the middle of the area and a deep hole where its floor would be
+    private static final String CAVE = "fill -8 190 2 7 199 16 stone|" + DIG + "|fill -3 200 7 2 203 10 air|fill -2 194 7 1 199 10 air|fill 2 201 4 4 202 7 air|fill -5 199 12 -4 197 13 air";
+    // two storeys with both
+    private static final String TALL = "fill -8 190 2 7 199 16 stone|fill -6 200 4 5 209 14 smooth_stone|fill -5 200 4 4 209 13 stone|fill -3 201 6 1 206 10 air|fill -4 207 5 2 208 12 gravel|fill 2 200 9 3 204 12 sand|fill -2 196 7 0 200 9 air|effect give @s haste 600 1|item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]|item replace entity @s hotbar.1 with cobblestone 64|attribute @s max_health base set 20|tp @s 0.5 200 0.5 0 0" + SHOVEL;
+    private static final String THREE = "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"3x3 Drill\",enchantments={efficiency:5}]", FIVE = THREE.replace("3x3", "5x5");
+
+    private static Run dig(String label, int most, String scene, int top, String tool) {
+        return new Run(label, "AutoAreaMiner", most, s(scene), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 " + top + " 13\""}, {"Pickaxe", "\"" + tool + "\""}}, () -> dug(top));
+    }
+
     private static int drill, hits;
 
     /** The test world has no drills, so what a server does is done here: the blocks around the broken one go too. */
@@ -145,7 +158,7 @@ final class BotsTest {
         if (drill == 0 || !(mc.field_1765 instanceof net.minecraft.class_3965 h)) return;
         var axis = h.method_17780().method_10166();
         int x = axis == net.minecraft.class_2350.class_2351.field_11048 ? 0 : drill, y = axis == net.minecraft.class_2350.class_2351.field_11052 ? 0 : drill, z = axis == net.minecraft.class_2350.class_2351.field_11051 ? 0 : drill;
-        for (String b : new String[]{"stone", "smooth_stone"}) cmd("fill " + (at.method_10263() - x) + " " + (at.method_10264() - y) + " " + (at.method_10260() - z) + " " + (at.method_10263() + x) + " " + (at.method_10264() + y) + " " + (at.method_10260() + z) + " air replace " + b);
+        for (String b : new String[]{"stone", "smooth_stone", "sand", "gravel"}) cmd("fill " + (at.method_10263() - x) + " " + (at.method_10264() - y) + " " + (at.method_10260() - z) + " " + (at.method_10263() + x) + " " + (at.method_10264() + y) + " " + (at.method_10260() + z) + " air replace " + b);
     }
 
     private static String digLast = "";
@@ -155,11 +168,22 @@ final class BotsTest {
         class_746 p = mc.field_1724;
         StringBuilder left = new StringBuilder();
         int n = 0;
-        for (class_2338 b : class_2338.method_10094(-5, 200, 4, 4, 204, 13)) if (!mc.field_1687.method_8320(b).method_26215() && n++ < 12) left.append(b.method_23854().replace(" ", "")).append(' ');
+        for (class_2338 b : class_2338.method_10094(-5, 200, 4, 4, 209, 13)) if (!mc.field_1687.method_8320(b).method_26215() && n++ < 12) left.append(b.method_23854().replace(" ", "")).append(' ');
         String hit = mc.field_1765 instanceof net.minecraft.class_3965 h ? h.method_17783() + " " + h.method_17777().method_23854() : String.valueOf(mc.field_1765);
         String now = "  dig left " + n + (n <= 12 ? " " + left : "") + "| look " + hit + " yaw " + Math.round(p.method_36454()) + " pitch " + Math.round(p.method_36455()) + " held " + p.method_6047() + " key " + mc.field_1690.field_1886.method_1434() + " screen " + mc.field_1755;
         if (!now.equals(digLast)) say(now);
         digLast = now;
+    }
+
+    private static int calm, idleFor;
+
+    /** Empty, and it stays empty: nothing more comes down. */
+    private static boolean dug(int top) {
+        calm = solid(-5, 200, 4, 4, top, 13) > 0 ? 0 : calm + 1;
+        if (calm < 60) return false;
+        calm = 0;
+        say("  dug with " + hits + " hits, walls missing " + (11 * (top - 199) * 2 + 10 * (top - 199) - solid(-6, 200, 4, -6, top, 14) - solid(5, 200, 4, 5, top, 14) - solid(-5, 200, 14, 4, top, 14)));
+        return true;
     }
 
     private static boolean dug() {
@@ -201,6 +225,9 @@ final class BotsTest {
         new Run("dighand", "AutoAreaMiner", 2600, s(DIG), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"Normal Pickaxe\""}}, BotsTest::dug),
         new Run("digthree", "AutoAreaMiner", 1700, s(DIG + "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"3x3 Drill\",enchantments={efficiency:5}]"), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"3x3 Drill\""}}, BotsTest::dug),
         new Run("digfive", "AutoAreaMiner", 1700, s(DIG + "|item replace entity @s hotbar.3 with netherite_pickaxe[custom_name=\"5x5 Drill\",enchantments={efficiency:5}]"), new String[][]{{"Corner 1", "\"-5 200 4\""}, {"Corner 2", "\"4 204 13\""}, {"Pickaxe", "\"5x5 Drill\""}}, BotsTest::dug),
+        dig("digsandhand", 7000, SAND, 204, "Normal Pickaxe"), dig("digsandthree", 5000, SAND + THREE, 204, "3x3 Drill"), dig("digsandfive", 5000, SAND + FIVE, 204, "5x5 Drill"),
+        dig("digcavehand", 4000, CAVE, 204, "Normal Pickaxe"), dig("digcavethree", 3000, CAVE + THREE, 204, "3x3 Drill"), dig("digcavefive", 3000, CAVE + FIVE, 204, "5x5 Drill"),
+        dig("digtallhand", 7000, TALL, 209, "Normal Pickaxe"), dig("digtallthree", 5000, TALL + THREE, 209, "3x3 Drill"), dig("digtallfive", 5000, TALL + FIVE, 209, "5x5 Drill"),
         new Run("pistons", "AutoBuilder", 2400, s("clear @s", "item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "item replace entity @s hotbar.3 with piston 64", "item replace entity @s hotbar.4 with observer 64", "item replace entity @s hotbar.5 with dropper 64", "item replace entity @s hotbar.6 with dispenser 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
         new Run("builder", "AutoBuilder", 1500, s("item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
         // nothing on the player, everything in two chests: how it works on servers without an auction house
@@ -421,6 +448,8 @@ final class BotsTest {
                 } else if (c.equals("TRADE")) ((hook.bots.categories.bots.VillagerTradeBot) m).addTargetIfAbsent(hook.bots.config.VillagerTradeRule.createSellItemRule("Farmer", "Wheat", 60));
                 else cmd(c);
                 if (MirrorTest.HOST && c.startsWith("item replace entity @s")) cmd(c.replace("@s", "SlamBot"));
+                // a team left over from a fight against two saves them from their own crystals
+                if (MirrorTest.HOST && !MirrorTest.TWO && c.contains("gamemode survival SlamBot")) cmd("team remove foes");
                 if (MirrorTest.HOST && MirrorTest.TWO) {
                     if (c.contains("@s") && (c.startsWith("item replace") || c.startsWith("clear") || c.startsWith("attribute") || c.startsWith("effect"))) cmd(c.replace("@s", "SlamBoy"));
                     if (c.contains("tp SlamBot")) cmd(c.substring(c.indexOf("tp SlamBot")).replace("tp SlamBot 0.5 200 12.5", "tp SlamBoy 3.5 200 14.5"));
@@ -472,7 +501,8 @@ final class BotsTest {
         }
         if (t == 60 || t == 300) shot("bots_" + r.label + "_" + t);
         boolean good = t > 20 && r.good.getAsBoolean();
-        if (!good && t < r.most && !died && (m.isEnabled() || t < 60)) return;
+        idleFor = m.isEnabled() ? 0 : idleFor + 1;
+        if (!good && t < r.most && !died && (m.isEnabled() || t < 60 || r.label.startsWith("dig") && idleFor < 70)) return;
         say((good ? "ok   " : "FAIL ") + r.label + " after " + t / 20.0 + " s" + (died ? " DIED" : "") + ", on=" + m.isEnabled() + ", foe lost " + Math.round(hurt()) + ", " + state(m));
         if (r.label.startsWith("duel")) {
             say((SparringTest.won() ? "WON  " : "LOST ") + (ArenaTest.now == null ? "" : "{" + ArenaTest.now.text() + "} ") + SparringTest.result());

@@ -62,7 +62,7 @@ public final class FlyModule extends Module {
     @EventListener
     public void onTick(TickEvent event) {
         class_746 p = this.mc.field_1724;
-        if (p == null || p.method_7325() || p.method_5765()) return;
+        if (p == null || p.method_7325() || p.method_5765() || ClientBots.fights()) return;
         var a = p.method_31549();
         if (this.tracked != p) {
             this.tracked = p;
@@ -91,7 +91,7 @@ public final class FlyModule extends Module {
     /** True when this tick's own movement packet was sent and the game's must stay away. */
     public static boolean dip(class_746 p) {
         FlyModule m = instance;
-        if (m == null || !m.isEnabled() || !m.antiKick.getValue() || p != m.tracked || p.method_31549().field_7478 || p.method_24828() || p.method_5765() || p.method_6128()) {
+        if (m == null || !m.isEnabled() || !m.antiKick.getValue() || p != m.tracked || p.method_31549().field_7478 || ClientBots.fights() || p.method_24828() || p.method_5765() || p.method_6128()) {
             if (m != null) m.sinceDip = 0;
             return false;
         }
