@@ -52,7 +52,7 @@ public abstract class FightBase extends Module {
     private transient List<Setting> tuning = new ArrayList<>();
     private transient BooleanSetting more;
 
-    final NumberSetting range = num("Fight Range", 8, 96, 48, 1, "How far away a player may be");
+    final NumberSetting range = num("Fight Range", 8, 96, 48, 1, "How far away he looks for somebody to fight. He keeps after a player he is already fighting.");
     final BooleanSetting strafe = flag("Strafe", true, "Goes left and right in short bursts, like a person does");
     final BooleanSetting mobs = flag("Fight Mobs", false, "Also hostile mobs, good for practice");
     final BooleanSetting friends = Friends.setting(true, "Never fights players on your friends list");
@@ -327,8 +327,10 @@ public abstract class FightBase extends Module {
 
     // ------------------------------------------------------------------ the enemy
 
+    private static final double KEEPS = Double.parseDouble(System.getProperty("hook.fight.keeps", "96"));
+
     private boolean okay(class_1297 e) {
-        if (!(e instanceof class_1309 l) || e == this.me || !l.method_5805() || l.method_31481() || e.method_5739(this.me) > this.range.getValue()) return false;
+        if (!(e instanceof class_1309 l) || e == this.me || !l.method_5805() || l.method_31481() || e.method_5739(this.me) > (e == this.foe ? Math.max(this.range.getValue(), KEEPS) : this.range.getValue())) return false; // whoever he fights already does not get away with one pearl
         if (e instanceof class_1657 p) {
             if (p.method_68878() || p.method_7325() || Friends.skip(this.friends, p)) return false;
             return !(p.method_5767() && this.bare(p));
@@ -387,6 +389,8 @@ public abstract class FightBase extends Module {
         this.foeAir = this.foe.method_24828() ? 0 : this.foeAir + 1;
     }
 
+    private static final double BRAKE = Double.parseDouble(System.getProperty("hook.fight.brake", "0"));
+
     /** Where their feet are in this many ticks. */
     class_243 later(int ticks) {
         class_243 p = this.foe.method_73189();
@@ -395,8 +399,9 @@ public abstract class FightBase extends Module {
         for (int i = 0; i < ticks; i++) {
             px += x;
             pz += z;
-            x *= keep;
-            z *= keep;
+            double fast = Math.hypot(x, z), slower = this.foeAir == 0 && BRAKE > 0.0 && fast > 0.3 ? (0.3 + (fast - 0.3) * BRAKE) / fast : 1.0; // nobody runs faster than that: the rest is a dash, and the ground takes it away
+            x *= keep * slower;
+            z *= keep * slower;
             if (this.foeAir > 0) {
                 y = (y - 0.08) * 0.98;
                 double ny = py + y;
@@ -648,21 +653,24 @@ public abstract class FightBase extends Module {
         }
         class_243 body = new class_243((box.field_1323 + box.field_1320) / 2, box.field_1322 + (box.field_1325 - box.field_1322) * 0.7, (box.field_1321 + box.field_1324) / 2);
         double yaw = this.shortWay(body, due), pitch = this.pitchTo(body), far = this.gap();
-        if (LEVEL < 90.0 && Math.abs(pitch) > LEVEL) {
+        boolean above = FIXED > 0.0 && !this.me.method_24828() && pitch > 0.0 && this.me.method_23318() > this.foe.method_23318() + 2.0; // from the air the eyes stay on them all the way down
+        double level = above ? Math.max(LEVEL, Math.min(86.0, pitch - FIXED)) : LEVEL;
+        if (level < 90.0 && Math.abs(pitch) > level) {
             if (Math.hypot(body.field_1352 - this.me.method_23317(), body.field_1350 - this.me.method_23321()) < 2.5 && Math.abs(wrap(yaw - this.me.method_36454())) > 25.0) yaw = this.me.method_36454(); // over the head: no turning around for it
-            pitch = Math.signum(pitch) * LEVEL;
+            pitch = Math.signum(pitch) * level;
         } else if (Math.abs(pitch) > 14.0) pitch -= Math.signum(pitch) * Math.min(8.0, (Math.abs(pitch) - 14.0) * 0.4); // the horizon stays in the picture
         double beneath = Math.abs(pitch) > 40.0 ? 0.0 : this.eyesBelow() * clamp((far - 2.2) / 3.0, 0.0, 1.0);
         pitch += beneath;
         boolean steers = STEER > 0.0 && !Double.isNaN(this.steerYaw) && Math.abs(pitch) > 48.0;
         if (steers) yaw = this.steerYaw; // falling: the eyes are over them anyway, the view points to where we want to get
         this.steerYaw = Double.NaN;
-        if (!steers) pitch = this.lazy(pitch, far < 3.0 ? NOD * 0.8 : NOD);
+        if (!steers) pitch = this.lazy(pitch, above ? Math.min(NOD, 6.0) : far < 3.0 ? NOD * 0.8 : NOD);
         double flatter = STEER > 0.0 ? Math.cos(Math.toRadians(this.me.method_36455())) : 1.0;
         double off = Math.hypot(wrap(yaw - this.me.method_36454()) * flatter, pitch - this.me.method_36455()), back = wrap(yaw - this.me.method_36454()) * flatter;
         if (steers && Math.abs(back) > 30.0 * flatter) off = Math.max(off, 22.0);
         if (CALM && this.now - this.bigAt < 9 && back * this.bigTurn < 0.0 && Math.abs(back) > 25.0) { // just turned here: nobody swings straight back again
-            this.look(this.me.method_36454() + Math.signum(back) * 2.0, this.me.method_36455(), 0.5);
+            double pace = far < 5.0 ? 9.0 : 2.0; // close to them the eyes come back at once, only not in one jerk
+            this.look(this.me.method_36454() + Math.signum(back) * Math.min(Math.abs(back) * 0.35, pace), this.me.method_36455() + clamp((pitch - this.me.method_36455()) * 0.3, -4.0, 4.0), far < 5.0 ? 0.9 : 0.5);
             return;
         }
         if (this.now - this.gazeAt > 3) { // nothing was watched until now: starts from where the view is
@@ -691,9 +699,11 @@ public abstract class FightBase extends Module {
     /** Nothing to aim at: the head goes up or down only as far as it takes to have them in the picture, it does not nod after every step of theirs. 0 = off. */
     private static final double NOD = Double.parseDouble(System.getProperty("hook.fight.nod", "14"));
 
+    private static final double FIXED = Double.parseDouble(System.getProperty("hook.fight.fixed", "0"));
+
     private double lazy(double pitch, double wide) {
         double now = this.me.method_36455();
-        return NOD <= 0.0 || Math.abs(now) > 62.0 ? pitch : clamp(now, pitch - wide, pitch + wide);
+        return NOD <= 0.0 || Math.abs(now) > 62.0 && FIXED <= 0.0 ? pitch : clamp(now, pitch - wide, pitch + wide);
     }
 
     private static final double EASE = Double.parseDouble(System.getProperty("hook.fight.ease", "1"));
@@ -1073,7 +1083,10 @@ public abstract class FightBase extends Module {
             }
         }
         if (this.path.isEmpty() || this.step >= this.path.size()) {
-            if (this.safe(yaw, 2.0, 5)) this.go(yaw, sprint);
+            for (double a : new double[]{0.0, 40.0, -40.0, 75.0, -75.0}) if (a == 0.0 ? this.free(yaw, 1.2) && this.safe(yaw, 2.0, 5) : this.free(yaw + a, 2.0)) { // never straight against a wall
+                this.go(yaw + a, sprint);
+                break;
+            }
             return;
         }
         class_2338 p = this.path.get(this.step);

@@ -229,6 +229,10 @@ final class BotsTest {
         dig("digcavehand", 4000, CAVE, 204, "Normal Pickaxe"), dig("digcavethree", 3000, CAVE + THREE, 204, "3x3 Drill"), dig("digcavefive", 3000, CAVE + FIVE, 204, "5x5 Drill"),
         dig("digtallhand", 7000, TALL, 209, "Normal Pickaxe"), dig("digtallthree", 5000, TALL + THREE, 209, "3x3 Drill"), dig("digtallfive", 5000, TALL + FIVE, 209, "5x5 Drill"),
         new Run("pistons", "AutoBuilder", 2400, s("clear @s", "item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "item replace entity @s hotbar.3 with piston 64", "item replace entity @s hotbar.4 with observer 64", "item replace entity @s hotbar.5 with dropper 64", "item replace entity @s hotbar.6 with dispenser 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
+        // a pond, a field with a water hole, a well and two waterlogged blocks (hook.bots.house=water.litematic); buckets: hook.bots.buckets
+        new Run("water", "AutoBuilder", 3600, s("clear @s", "item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "item replace entity @s hotbar.3 with cobblestone_stairs 8", "item replace entity @s hotbar.4 with cobblestone_slab 8", "item replace entity @s inventory.0 with cobblestone 64", "item replace entity @s inventory.1 with cobblestone 64", "give @s water_bucket " + Integer.getInteger("hook.bots.buckets", 8), "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> water() >= 8 && solid(-8, 200, -8, 16, 206, 16) >= 134),
+        // a whole farm out of chests (hook.bots.house=farm.litematic, hook.bots.farm=commands that fill the chests); at the end the world is written to farm_world.txt
+        new Run("farm", "AutoBuilder", Integer.getInteger("hook.bots.farmticks", 24000), s("clear @s", "FARM", "item replace entity @s hotbar.0 with netherite_pickaxe[enchantments={efficiency:5}]", "item replace entity @s hotbar.1 with netherite_axe[enchantments={efficiency:5}]", "item replace entity @s hotbar.2 with netherite_shovel[enchantments={efficiency:5}]", "tp @s 1.5 200 0.5 0 0", "BUILD"), null, BotsTest::farmed),
         new Run("builder", "AutoBuilder", 1500, s("item replace entity @s hotbar.0 with cobblestone 64", "item replace entity @s hotbar.1 with oak_planks 64", "item replace entity @s hotbar.2 with dirt 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
         // nothing on the player, everything in two chests: how it works on servers without an auction house
         new Run("chests", "AutoBuilder", 2400, s("clear @s", "setblock 3 200 -12 chest", "setblock 6 200 -12 barrel", "item replace block 3 200 -12 container.0 with cobblestone 64", "item replace block 3 200 -12 container.5 with dirt 64", "item replace block 6 200 -12 container.3 with oak_planks 64", "tp @s 3.5 200 3.5 0 0", "BUILD"), null, () -> solid(-8, 200, -8, 16, 206, 16) >= 55),
@@ -330,6 +334,42 @@ final class BotsTest {
     private static float hurt() {
         class_1309 f = foe();
         return f == null ? -1 : foeStart - f.method_6032();
+    }
+
+    private static int farmedFor;
+
+    private static boolean farmed() {
+        try {
+            var f = AutoBuilder.class.getDeclaredField("autoBuilderRampActive");
+            f.setAccessible(true);
+            farmedFor = f.getBoolean(bot("AutoBuilder")) ? farmedFor + 1 : 0;
+        } catch (ReflectiveOperationException e) {
+            say("  " + e);
+        }
+        if (farmedFor < Integer.getInteger("hook.bots.farmafter", 3000)) return false; // everything is placed: now the dirt has to go, and he switches himself off
+        farmedFor = 0;
+        return true;
+    }
+
+    private static void farmWorld() {
+        StringBuilder b = new StringBuilder();
+        for (class_2338 p : class_2338.method_10094(-14, 199, -4, 34, 212, 34)) {
+            var st = mc.field_1687.method_8320(p);
+            if (!st.method_26215()) b.append(p.method_10263()).append(' ').append(p.method_10264()).append(' ').append(p.method_10260()).append(' ').append(st.toString().replace("Block{", "").replace("}", "")).append('\n');
+        }
+        try {
+            Files.writeString(Path.of("farm_world.txt"), b.toString());
+        } catch (java.io.IOException e) {
+            say("  " + e);
+        }
+        say("  hoed " + hookbots.Fields.done);
+    }
+
+    /** Still water around the building, waterlogged blocks included. */
+    private static int water() {
+        int n = 0;
+        for (class_2338 p : class_2338.method_10094(-10, 199, -10, 18, 206, 18)) if (mc.field_1687.method_8316(p).method_15771()) n++;
+        return n;
     }
 
     private static int solid(int x, int y, int z, int a, int b, int c) {
@@ -439,6 +479,7 @@ final class BotsTest {
             for (String c : r.scene) {
                 if (c.equals("END")) for (String e : s("gamemode creative|execute in the_end run tp @s 1500.5 120 1500.5")) cmd(e);
                 else if (c.startsWith("GROUND")) SparringTest.ground(c.charAt(6) - '0');
+                else if (c.equals("FARM")) Files.readAllLines(Path.of(System.getProperty("hook.bots.farm", "farm_cmds.txt"))).forEach(BotsTest::cmd);
                 else if (c.equals("BUILD")) {
                     Path dir = hook.bots.config.SchematicLoader.getSchematicsDir();
                     Files.createDirectories(dir);
@@ -462,9 +503,9 @@ final class BotsTest {
         if ((r.label.startsWith("duelcpvp") || r.label.equals("duelwalk")) && at == 45 && !SparringTest.ground) at--; // a lot of earth takes a moment
         if (at < start) return;
         if (at == start) {
-            if (r.label.equals("chests")) {
+            if (r.label.equals("chests") || r.label.equals("farm")) {
                 hookbots.Chests.markNearby((AutoBuilder) m);
-                say("  marked " + hookbots.Chests.count((AutoBuilder) m) + " of 2 chests");
+                say("  marked " + hookbots.Chests.count((AutoBuilder) m) + " chests");
             }
             if (r.settings != null) for (String[] v : r.settings) for (ConfigSetting c : m.getSettings()) if (c.getSettingName().equals(v[0])) say("  set " + v[0] + " " + c.applyJsonValue(JsonParser.parseString(v[1])));
             for (String v : System.getProperty("hook.bots.set", "").split(";")) if (v.contains("=")) for (ConfigSetting c : m.getSettings())
@@ -499,6 +540,8 @@ final class BotsTest {
             int first = Integer.parseInt(film.split("-")[0]), every = Integer.parseInt(film.split("-")[1]);
             if (t >= first && t < first + every * 40 && (t - first) % every == 0) shot(String.format("film_%s_%04d", r.label, t));
         }
+        if (r.label.equals("farm") && t % 600 == 599) farmWorld();
+        if (r.label.equals("farm") && t % 200 == 100) shot("farm_" + t);
         if (t == 60 || t == 300) shot("bots_" + r.label + "_" + t);
         boolean good = t > 20 && r.good.getAsBoolean();
         idleFor = m.isEnabled() ? 0 : idleFor + 1;
@@ -509,6 +552,7 @@ final class BotsTest {
             FightTest.film(mc, null);
             SparringTest.stop();
         }
+        if (r.label.equals("farm")) farmWorld();
         done++;
         if (good) ok++;
         if (m.isEnabled()) w.toggle();

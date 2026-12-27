@@ -878,6 +878,12 @@ public final class CartBot extends FightBase {
         if (point != null) aim = point;
         else if (s.face == null || s.face == class_2350.field_11036) aim = CartPlanner.nearTop(s.cell, y, eye, eye.field_1351 - y < 1.3 ? 0.5 : 0.35);
         else aim = new class_243(s.cell.method_10263() + 0.5 + s.face.method_10148() * 0.5, s.cell.method_10264() + 0.5, s.cell.method_10260() + 0.5 + s.face.method_10165() * 0.5);
+        // thrown down into a crater: the spot is over his head now and nobody can click its top from below. The eyes stay on them, not on it
+        if (this.clickedCarts == 0 && this.lastShot < this.seqSince && point == null && (s.face == null || s.face == class_2350.field_11036) && y > eye.field_1351 + 0.1 && this.me.method_18798().field_1351 < 0.1) {
+            this.drop("over his head");
+            this.watch(0.3, 0.9, 99);
+            return;
+        }
         this.look(this.yawTo(aim), this.pitchTo(aim), this.bowKit ? FLICK : FAST);
         class_239 hit = this.me.method_5745(4.5, 1.0F, false);
         boolean on = hit instanceof class_3965 b && b.method_17783() == class_239.class_240.field_1332 && b.method_17777().equals(s.cell) && (s.face == null || b.method_17780() == s.face);
@@ -1759,7 +1765,7 @@ public final class CartBot extends FightBase {
         this.stopEating();
         int sword = this.bar(FightBase::sword);
         if (gap < 8.0 && (this.life() < 12.0 || this.shooter()) && this.now - this.pearledAt >= 25) {
-            if (this.refuge == null || this.now - this.refugeAt > 12) {
+            if (this.refuge == null || this.now - this.refugeAt > 12 && this.now - this.sweepAt > 1) {
                 this.refugeAt = this.now;
                 this.refuge = this.flatGround(9, 20, 6);
             }
@@ -1960,7 +1966,7 @@ public final class CartBot extends FightBase {
             this.guardCell = best;
             this.guardAt = this.now;
         }
-        if (this.now - this.guardAt > 8 || !CartPlanner.free(this.guardCell)) {
+        if (this.now - this.guardAt > 10 || !CartPlanner.free(this.guardCell)) {
             this.guardCell = null;
             return false;
         }
@@ -1974,7 +1980,10 @@ public final class CartBot extends FightBase {
         this.use = false;
         this.stopEating();
         this.take(CartBot::block);
+        this.sweepGain = 12.0;
+        this.sweepTop = 22.0;
         this.look(this.yawTo(at), this.pitchTo(at), GUARDPACE);
+        this.sweepTop = 0.0;
         double back = this.yawTo(this.blastOf(this.guarded)) + 180.0;
         if (this.safe(back, 1.5, 2)) this.go(back, false);
         class_239 h = this.me.method_5745(4.5, 1.0F, false);
@@ -2033,6 +2042,7 @@ public final class CartBot extends FightBase {
                     return;
                 }
             }
+            if (!this.me.method_6115() && apple(this.me.method_6047())) this.take(FightBase::sword); // the apple is eaten: nobody walks on with it in the hand
             this.lookAlong(yaw, 6.0);
             this.walkTo(this.foe.method_73189(), 3.0, !this.me.method_6115());
             if (this.run && flat > 12.0 && this.me.method_24828() && this.me.method_5624() && this.dice.nextInt(8) == 0 && this.free(yaw, 6.0)) this.jump = true;
@@ -2098,7 +2108,7 @@ public final class CartBot extends FightBase {
             int flat = 0;
             for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) if (CartPlanner.free(g.method_10069(x, 0, z)) && CartPlanner.sturdyTop(g.method_10069(x, -1, z))) flat++;
             if (flat < least) continue;
-            double w = flat - far * 0.3 - Math.abs(a > 180 ? a - 360 : a) * 0.03;
+            double w = flat - far * 0.3 - Math.abs(a > 180 ? a - 360 : a) * 0.03 - (this.life() < 9.0 ? Math.abs(wrap(back + a - this.me.method_36454())) * 0.12 : 0.0); // no time: where he looks already
             if (w <= most) continue;
             most = w;
             best = new class_243(g.method_10263() + 0.5, g.method_10264(), g.method_10260() + 0.5);
@@ -2300,10 +2310,81 @@ public final class CartBot extends FightBase {
     private class_243 refuge;
     private int refugeAt;
 
+    private double sweepYaw, sweepPitch, sweepPace, sweepGain, sweepTop;
+    private int sweepAt = -100;
+    /** The most the camera should turn in one tick of a sweep. */
+    private static final double SWEEPMOST = 23.0;
+
+    /** A wide look like a hand does it: slow start, even middle, slow end, never more than the top pace in one tick. The way is planned from where the view was at the start. */
+    private void sweep(double yaw, double pitch) {
+        if (this.now - this.sweepAt > 1) {
+            this.sweepYaw = this.me.method_36454();
+            this.sweepPitch = this.me.method_36455();
+            this.sweepPace = 0.0;
+        }
+        if (this.now != this.sweepAt) {
+            double dy = wrap(yaw - this.sweepYaw), dp = Math.max(-90.0, Math.min(90.0, pitch)) - this.sweepPitch, left = Math.hypot(dy * Math.max(0.35, Math.cos(Math.toRadians(this.sweepPitch))), dp);
+            // the camera runs one step ahead of the plan: if it is still behind, the plan waits for it, or it would catch up in one jerk
+            double lead = left < 0.01 ? 0.0 : (wrap(this.sweepYaw - this.me.method_36454()) * Math.cos(Math.toRadians(this.sweepPitch)) * dy * Math.cos(Math.toRadians(this.sweepPitch)) + (this.sweepPitch - this.me.method_36455()) * dp) / left;
+            double room = Math.max(1.0, (SWEEPMOST - lead) * 0.5);
+            this.sweepPace = Math.min(Math.min(left, room), Math.min(Math.min(this.sweepPace + this.sweepGain, this.sweepTop), left * 0.5 + 2.0));
+            double part = left < 0.01 ? 1.0 : this.sweepPace / left;
+            this.sweepYaw += dy * part;
+            this.sweepPitch += dp * part;
+        }
+        this.sweepAt = this.now;
+        super.look(this.sweepYaw, this.sweepPitch, 1.0);
+    }
+
+    @Override
+    void look(double yaw, double pitch, double faster) {
+        if (this.sweepTop > 0.0) this.sweep(yaw, pitch);
+        else super.look(yaw, pitch, faster);
+    }
+
+    /** The pearl leaves the hand only when the view has arrived, and the view gets there without a jerk. */
+    @Override
+    boolean pearlTo(class_243 to) {
+        this.sweepGain = 7.0;
+        this.sweepTop = 20.0;
+        try {
+            return super.pearlTo(to);
+        } finally {
+            this.sweepTop = 0.0;
+        }
+    }
+
+    private class_243 climbTo;
+
+    /** The edge to pearl to: rather one he nearly looks at than the one exactly behind him. */
+    private class_243 climbSpot() {
+        double way = this.away(), least = 1.0e9;
+        class_243 best = null;
+        for (double a = 0.0; a < 360.0; a += 30.0) {
+            double cost = Math.abs(wrap(way + a - this.me.method_36454())) + (Math.abs(wrap(a)) > 90.0 && this.life() > 8.0 ? 70.0 : 0.0);
+            if (cost >= least) continue;
+            class_243 d = dir(way + a, 0.0);
+            class_2338 p = class_2338.method_49637(this.me.method_23317() + d.field_1352 * 9.0, this.foe.method_23318() + 2.0, this.me.method_23321() + d.field_1350 * 9.0);
+            for (int i = 0; i < 4; i++) if (WalkPath.stand(this.world, p.method_10087(i))) {
+                class_243 v = new class_243(p.method_10263() + 0.5, p.method_10264() - i, p.method_10260() + 0.5);
+                if (this.pearlAim(v) == null) break;
+                least = cost;
+                best = v;
+                break;
+            }
+        }
+        return best;
+    }
+
+    private double climbFeet, climbLook;
+    private int climbSeen = -100;
+
     /** Out of a crater, when they stand on the edge above us. */
     private boolean climb() {
-        double up = this.foe.method_23318() - this.me.method_23318();
-        if (up < 1.5 || !this.me.method_24828() && this.lowSince < 0 || this.deep(this.me.method_24515()) == 0 && up < 2.5) {
+        // measured from where he jumped off: his own jump must not end it, or he looks down and up again without a block
+        if (this.me.method_24828() || !this.climbing || Math.abs(this.me.method_23318() - this.climbFeet) > 1.4) this.climbFeet = this.me.method_23318();
+        double up = this.foe.method_23318() - this.climbFeet;
+        if (up < 1.5 || !this.me.method_24828() && this.lowSince < 0 || this.deep(class_2338.method_49637(this.me.method_23317(), this.climbFeet + 0.01, this.me.method_23321())) == 0 && up < 2.5) {
             this.lowSince = -1;
             this.climbing = false;
             return false;
@@ -2311,29 +2392,32 @@ public final class CartBot extends FightBase {
         if (this.lowSince < 0) this.lowSince = this.now;
         int t = this.now - this.lowSince;
         if (t < 15) return false;
+        if (this.climbing && this.now - this.climbSeen > 2 && this.climbSeen > this.lowSince) { // a cart came in between: not straight back to the ground with the eyes, a moment for the fight first
+            this.climbing = false;
+            this.lowSince = this.now - 2;
+            return false;
+        }
         // they are already on the way down to us: no block for one tick and straight back to the sword
         if (FINISH > 0 && t >= 15 && !this.climbing && this.later(6).field_1351 - this.me.method_23318() < 1.5) return false;
         boolean starts = !this.climbing;
         this.climbing = true;
         this.doing = "Climbing out";
         if (SURE > 0 && starts) this.climbUp = this.now; // one way out: first the pearl, and if that finds no place, blocks until he is up
-        if (SURE > 0 ? this.climbUp > 0 && this.now - this.climbUp < 14 : t % 40 < 15) {
-            double way = this.away();
-            for (double a = 0.0; a < 360.0; a += 60.0) {
-                class_243 d = dir(way + a, 0.0);
-                class_2338 p = class_2338.method_49637(this.me.method_23317() + d.field_1352 * 9.0, this.foe.method_23318() + 2.0, this.me.method_23321() + d.field_1350 * 9.0);
-                for (int i = 0; i < 4; i++) if (WalkPath.stand(this.world, p.method_10087(i))) {
-                    if (this.pearlTo(new class_243(p.method_10263() + 0.5, p.method_10264() - i, p.method_10260() + 0.5))) return true;
-                    break;
-                }
-            }
+        if (SURE > 0 ? this.climbUp > 0 && this.now - this.climbUp < 24 : t % 40 < 25) {
+            if (starts || this.climbTo == null) this.climbTo = this.climbSpot(); // one spot, kept while the view turns there
+            if (this.climbTo != null && this.pearlTo(this.climbTo)) return true;
         }
+        this.climbTo = null;
         this.climbUp = 0;
         int s = this.bar(CartBot::block);
         if (s < 0) return false;
         this.slot(s);
-        this.look(this.me.method_36454(), 86.0, SURE > 0 ? 1.5 : FAST);
-        if (this.me.method_24828()) this.jump = true;
+        // the eyes wander down in about eight ticks instead of dropping in two
+        if (starts || this.now - this.climbSeen > 2) this.climbLook = this.me.method_36455();
+        this.climbSeen = this.now;
+        this.climbLook = Math.min(84.0, this.climbLook + 10.0);
+        this.look(this.me.method_36454(), this.climbLook, 1.0);
+        if (this.me.method_24828()) this.jump = this.me.method_36455() > 45.0F; // first the eyes, then the feet: no jerk down in the middle of the jump
         else if (this.me.method_18798().field_1351 < 0.12) {
             class_239 h = this.me.method_5745(4.5, 1.0F, false);
             if (h instanceof class_3965 b && b.method_17783() == class_239.class_240.field_1332 && b.method_17780() == class_2350.field_11036 && b.method_17777().method_10264() + 1.0 <= this.me.method_23318() - 0.98) CartPlanner.useOn(b);
@@ -2379,7 +2463,7 @@ public final class CartBot extends FightBase {
         this.doing = "Getting away";
         double way = this.away();
         if (this.now - this.pearledAt >= 25 && !this.pearlFlies()) {
-            if (this.refuge == null || this.now - this.refugeAt > 12) {
+            if (this.refuge == null || this.now - this.refugeAt > 12 && this.now - this.sweepAt > 1) {
                 this.refugeAt = this.now;
                 this.refuge = this.flatGround(17, 25, 6);
                 if (this.refuge == null) this.refuge = this.flatGround(9, 16, 6);

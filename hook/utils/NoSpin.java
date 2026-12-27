@@ -7,7 +7,7 @@ package hook.utils;
  */
 public final class NoSpin {
     /** Most degrees one way within the span, and what it may still turn per tick after that. */
-    private static final double MOST = Double.parseDouble(System.getProperty("hook.nospin", "235")), LONG = Double.parseDouble(System.getProperty("hook.nospin.long", "300")), SLOW = 1.5, SOFT = 0.55;
+    private static final double MOST = Double.parseDouble(System.getProperty("hook.nospin", "235")), LONG = Double.parseDouble(System.getProperty("hook.nospin.long", "300")), SLOW = Double.parseDouble(System.getProperty("hook.nospin.slow", "4")), SOFT = 0.55;
     private static final int NEAR = 40, SPAN = 70;
     private final double[] turns = new double[SPAN];
     private long now = Long.MIN_VALUE;

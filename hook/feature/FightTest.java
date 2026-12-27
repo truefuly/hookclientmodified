@@ -25,7 +25,7 @@ final class FightTest {
     private static final int LONG = Integer.getInteger("hook.fight.ticks", 1600), TOTEMS = Integer.getInteger("hook.fight.totems", 5), TIMES = Integer.getInteger("hook.fight.times", 1);
     private static final boolean LOG = Boolean.getBoolean("hook.duel.log");
     private static final float WEAK = Float.parseFloat(System.getProperty("hook.duel.weak", "0"));
-    private static final String[] FOES = {"rush", "crit", "space", "circle", "jump", "still", "shield", "flee", "mace", "cart"};
+    private static final String[] FOES = {"rush", "crit", "space", "circle", "jump", "still", "shield", "flee", "mace", "cart", "perch"};
     private static final int[] GROUNDS = {1, 4, 2, 1, 4, 5, 1, 4, 1, 1};
 
     private record Fight(String kit, String foe, int ground, int seed) {
@@ -311,6 +311,7 @@ final class FightTest {
             if (Boolean.getBoolean("hook.fight.low")) for (int i = 0; i < 27; i++) cmd("execute if items entity @s inventory." + i + " minecraft:tnt_minecart run item replace entity @s inventory." + i + " with air");
             if (Boolean.getBoolean("hook.fight.rain")) all("weather rain|gamerule max_block_modifications 200000|fillbiome -40 192 -40 40 216 40 jungle");
             all("tp @s 0.5 " + y + " 0.5 0 0|tp SlamBot 0.5 " + y + " 13.5 180 0|attribute @s max_health base set 20|attribute SlamBot max_health base set 20|effect give @s instant_health 1 20|effect give SlamBot instant_health 1 20|effect give @s saturation 1 20|effect give SlamBot saturation 1 20");
+            if (f.foe.equals("perch")) all("fill -4 200 8 5 205 9 stone_bricks"); // a wall between the two
             if (!SECOND.isEmpty()) all("tp SlamBot2 5.5 " + y + " 12.5 180 0|attribute SlamBot2 max_health base set 20|effect give SlamBot2 instant_health 1 20|effect give SlamBot2 saturation 1 20");
         }
         if (at < 60) return;
@@ -529,6 +530,11 @@ final class FightTest {
         if (tick < 12) return;
         double px = old[0] + (now[0] - old[0]) * 0.7, pz = old[2] + (now[2] - old[2]) * 0.7;
         String mode = f.foe;
+        if (mode.equals("perch") && tick % 120 == 40) { // his pearls: up on the wall, down behind it
+            boolean top = tick % 240 == 40;
+            b.method_5859(0.5 + dice.nextInt(5) - 2, top ? 206.1 : 200.1, top ? 9.0 : me.method_23321() > 9.0 ? 5.5 : 12.5);
+            say("  " + tick + " PERCH " + (top ? "on the wall" : "behind the wall"));
+        }
         double dx = old[0] - b.method_23317(), dz = old[2] - b.method_23321(), dist = Math.max(0, Math.hypot(dx, dz) - 0.3);
         boolean ground = b.method_24828(), falling = !ground && b.field_6017 > 0;
         if (mode.equals("mace") && mace(srv, b, me, real, ground, px, old[1], pz)) return;
@@ -566,7 +572,7 @@ final class FightTest {
                 step = real > 3.6 ? "forward" : real < 2.4 ? "backward" : "";
             }
             case "jump" -> jump = ground;
-            case "still" -> {
+            case "still", "perch" -> {
                 step = real > 4.5 ? "forward" : "";
                 sprint = false;
             }
